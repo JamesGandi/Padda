@@ -96,7 +96,7 @@ export async function issueSalesInvoice(tenant: TenantContext, invoiceId: string
     const now = new Date();
     const revenue = invoice.lines.reduce((sum, line) => sum.plus(line.subtotal), new Prisma.Decimal(0));
     const tax = invoice.lines.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
-    const journalLines: Array<{ accountCode: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> = [
+    const journalLines: Array<{ accountCode: string; mappingKey?: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> = [
       { accountCode: "1100", mappingKey: "ACCOUNTS_RECEIVABLE", debit: invoice.total, description: "Customer receivable" },
       { accountCode: "4000", mappingKey: "SALES_REVENUE", credit: revenue, description: "Sales revenue" },
     ];
