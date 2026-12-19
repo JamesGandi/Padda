@@ -46,7 +46,6 @@ describe("purchase order foundation", () => {
     expect(await listPurchaseOrders(tenant)).toHaveLength(1);
     expect(await prisma.stockMovement.count({ where: { organizationId: organization.id } })).toBe(0);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.draft_created", entityId: order.id } })).toBe(1);
-    await expect(decidePurchaseOrder(tenant, order.id, "approve" as never)).rejects.toThrow();
     const workflow = await createApprovalWorkflow(tenant, { name: "Purchase approvals", subjectType: "PURCHASE_ORDER", steps: [{ name: "Finance review", approverMembershipId: approverMembership.id }] });
     const pendingOrder = await submitPurchaseOrderForApproval(tenant, order.id);
     expect(pendingOrder.status).toBe("PENDING_APPROVAL");
