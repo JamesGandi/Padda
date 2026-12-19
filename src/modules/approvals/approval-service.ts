@@ -274,6 +274,30 @@ export async function decideApprovalRequest(
         },
       });
     }
+    if (request.subjectType === "EXPENSE" && nextStatus !== "PENDING") {
+      const expenseStatus = nextStatus === "APPROVED" ? "APPROVED" : "REJECTED";
+      const expenseChanged = await tx.expense.updateMany({
+        where: {
+          id: request.subjectId,
+          organizationId: tenant.organizationId,
+          status: "PENDING_APPROVAL",
+        },
+        data: { status: expenseStatus },
+      });
+      if (expenseChanged.count !== 1) {
+        throw new Error("The expense linked to this approval is no longer awaiting approval.");
+      }
+      await tx.auditEvent.create({
+        data: {
+          organizationId: tenant.organizationId,
+          actorUserId: tenant.userId,
+          action: expenseStatus === "APPROVED" ? "finance.expense.approved" : "finance.expense.rejected",
+          entityType: "Expense",
+          entityId: request.subjectId,
+          metadata: { approvalRequestId: request.id },
+        },
+      });
+    }
     if (nextStatus === "PENDING" && nextStep) {
       await notifyApprovalStepAssignees(
         tx,
