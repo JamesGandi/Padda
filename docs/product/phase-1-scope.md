@@ -99,7 +99,8 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Guarded member suspension/reactivation service and workspace controls, with self-suspension and final-active-Owner protections plus audit events
 - Pending invitation revocation control, with server-side tenant and permission checks
 - Tenant-scoped member removal service and administrator control, preserving the person's Padda identity and other organization memberships; protects self-removal and the final active Owner, and records an audit event (integration test added; CI pending)
-- Organization and user audit-event foundation
+- Tenant-scoped audit history query and administrator page, protected by a dedicated `audit.read` permission (integration test added; CI pending)
+- Organization and user audit-event foundation, with a permission-gated organization audit history view
 
 ### Implemented ERP capabilities
 
