@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
 import { createBankAccount, importBankTransactions } from "@/modules/finance/bank-management";
+import { matchBankTransactionToLedgerLine } from "@/modules/finance/bank-reconciliation";
 
 export async function createBankAccountAction(formData: FormData): Promise<void> {
   try {
@@ -69,4 +70,19 @@ export async function importBankStatementAction(formData: FormData): Promise<voi
   }
   revalidatePath("/workspace/finance/banking");
   redirect("/workspace/finance/banking?imported=1");
+}
+
+export async function matchBankTransactionAction(formData: FormData): Promise<void> {
+  const bankTransactionId = String(formData.get("bankTransactionId") ?? "");
+  const journalEntryLineId = String(formData.get("journalEntryLineId") ?? "");
+  try {
+    if (!bankTransactionId || !journalEntryLineId) throw new Error("Select a ledger match.");
+    await matchBankTransactionToLedgerLine(await requireTenantContext(), bankTransactionId, journalEntryLineId);
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/banking?error=forbidden");
+    if (error instanceof Error && /not found|already|does not match|select|changed|conflicted/i.test(error.message)) redirect("/workspace/finance/banking?error=match");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/banking");
+  redirect("/workspace/finance/banking?matched=1");
 }
