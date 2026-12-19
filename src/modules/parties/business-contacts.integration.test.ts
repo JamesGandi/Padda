@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { archiveCustomer, archiveSupplier, BusinessContactCodeUnavailableError, createCustomer, createSupplier, listCustomers, listSuppliers } from "./business-contacts";
+import { archiveCustomer, archiveSupplier, BusinessContactCodeUnavailableError, createCustomer, createSupplier, listCustomers, listSuppliers, updateCustomer, updateSupplier } from "./business-contacts";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -32,6 +32,10 @@ describe("customer and supplier master data", () => {
     await expect(createCustomer(tenant, { code: "CUS-001", name: "Duplicate" })).rejects.toBeInstanceOf(BusinessContactCodeUnavailableError);
     await expect(listCustomers({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
     await expect(archiveCustomer(tenant, "not-owned-by-tenant")).rejects.toThrow("Customer not found.");
+    const updatedCustomer = await updateCustomer(tenant, customer.id, { code: "CUS-001", name: "Northern Stores Ltd" });
+    const updatedSupplier = await updateSupplier(tenant, supplier.id, { code: "SUP-001", name: "Grain Partners Ltd" });
+    expect(updatedCustomer.name).toBe("Northern Stores Ltd");
+    expect(updatedSupplier.name).toBe("Grain Partners Ltd");
     await archiveCustomer(tenant, customer.id);
     await archiveSupplier(tenant, supplier.id);
     expect(await listCustomers(tenant)).toHaveLength(0);
@@ -39,6 +43,6 @@ describe("customer and supplier master data", () => {
     expect(await listCustomers(tenant, undefined, true)).toHaveLength(1);
     expect(await listSuppliers(tenant, undefined, true)).toHaveLength(1);
     const events = await prisma.auditEvent.findMany({ where: { organizationId: organization.id, entityId: { in: [customer.id, supplier.id] } } });
-    expect(events.map((event) => event.action).sort()).toEqual(["customer.archived", "customer.created", "supplier.archived", "supplier.created"]);
+    expect(events.map((event) => event.action).sort()).toEqual(["customer.archived", "customer.created", "customer.updated", "supplier.archived", "supplier.created", "supplier.updated"]);
   });
 });
