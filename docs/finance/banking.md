@@ -29,4 +29,10 @@ Finance managers can match an imported statement row to an existing posted gener
 
 Matching is always a user-confirmed action. A candidate must still be posted, belong to the same organisation, use the linked bank asset account and match the exact amount and direction at the moment the user confirms. Each ledger line can be linked to at most one statement transaction. Match decisions are timestamped and audited; duplicate or concurrent attempts are rejected.
 
-A matched row is not yet a fully reconciled bank statement. Formal reconciliation sessions, statement opening/closing balance checks, unmatched/duplicate review, and controlled bank-fee or interest postings remain separate work. Importing or matching a row never creates a journal automatically.
+## Reconciliation sessions
+
+Finance managers can create a reconciliation session for a bank account and statement date range, entering the statement opening and closing balances. All imported rows for that account within the date range are attached to the session. A statement row can belong to only one session.
+
+A session can be completed only when every included statement row is matched and the closing balance equals the opening balance plus statement credits minus statement debits. Completion timestamps the included matched rows and records an audit event. Open sessions can be reviewed and completed later; a failed balance check or unresolved row prevents completion.
+
+A completed session is not a substitute for review of missing transactions that never appeared in the imported statement, nor does it create journals for bank fees or interest. Importing or matching a row never creates a journal automatically.
