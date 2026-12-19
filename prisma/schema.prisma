@@ -91,6 +91,7 @@ model Organization {
   stockReservations StockReservation[]
   salesDispatches SalesOrderDispatch[]
   salesInvoices SalesInvoice[]
+  customerPayments CustomerPayment[]
 
   @@index([createdAt])
 }
@@ -249,6 +250,7 @@ model Customer {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   salesOrders    SalesOrder[]
   salesInvoices  SalesInvoice[]
+  payments       CustomerPayment[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -406,6 +408,7 @@ model SalesInvoice {
   customer       Customer         @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
   salesOrder     SalesOrder       @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Restrict)
   lines          SalesInvoiceLine[]
+  allocations    CustomerPaymentAllocation[]
   @@unique([organizationId, id])
   @@unique([organizationId, invoiceNumber])
   @@index([organizationId, status, createdAt])
@@ -432,6 +435,43 @@ model SalesInvoiceLine {
   dispatchLine       SalesOrderDispatchLine @relation(fields: [organizationId, dispatchLineId], references: [organizationId, id], onDelete: Restrict)
   @@unique([organizationId, id])
   @@index([organizationId, dispatchLineId])
+  @@index([organizationId, invoiceId])
+}
+
+
+/// Customer receipt records funds received; allocation is separate and auditable.
+model CustomerPayment {
+  id               String      @id @default(cuid())
+  organizationId   String
+  customerId       String
+  paymentNumber    String
+  amount           Decimal     @db.Decimal(20, 4)
+  currency         String
+  paymentMethod    String
+  reference        String?
+  receivedAt       DateTime
+  notes            String?
+  createdAt        DateTime    @default(now())
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer         Customer    @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  allocations      CustomerPaymentAllocation[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, paymentNumber])
+  @@index([organizationId, customerId, receivedAt])
+}
+
+/// An allocation applies part of a receipt to one customer invoice.
+model CustomerPaymentAllocation {
+  id               String         @id @default(cuid())
+  organizationId   String
+  paymentId        String
+  invoiceId        String
+  amount           Decimal        @db.Decimal(20, 4)
+  createdAt        DateTime       @default(now())
+  payment          CustomerPayment @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Cascade)
+  invoice          SalesInvoice   @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([organizationId, id])
+  @@unique([organizationId, paymentId, invoiceId])
   @@index([organizationId, invoiceId])
 }
 
