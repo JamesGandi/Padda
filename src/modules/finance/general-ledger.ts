@@ -128,6 +128,7 @@ const STARTER_ACCOUNTS: Array<{ code: string; name: string; type: AccountType; d
   { code: "1100", name: "Accounts receivable", type: "ASSET", description: "Amounts due from customers.", isControl: true },
   { code: "1200", name: "Inventory", type: "ASSET", description: "Inventory held for sale or production.", isControl: true },
   { code: "1300", name: "Input tax recoverable", type: "ASSET", description: "Recoverable indirect taxes, where applicable." },
+  { code: "1400", name: "Supplier advances", type: "ASSET", description: "Supplier payments not yet allocated to bills." },
   { code: "2000", name: "Accounts payable", type: "LIABILITY", description: "Amounts owed to suppliers.", isControl: true },
   { code: "2100", name: "Output tax payable", type: "LIABILITY", description: "Indirect taxes payable, where applicable." },
   { code: "2200", name: "Goods received not invoiced", type: "LIABILITY", description: "Supplier goods received pending supplier invoice." },
@@ -148,7 +149,7 @@ export async function seedStarterChartOfAccounts(tenant: TenantContext) {
       if (existing) { created.push(existing); continue; }
       created.push(await tx.chartOfAccount.create({ data: { organizationId: tenant.organizationId, ...account } }));
     }
-    const defaults: Record<string, string> = { INPUT_TAX_RECOVERABLE: "1300", CASH: "1000", ACCOUNTS_RECEIVABLE: "1100", INVENTORY: "1200", ACCOUNTS_PAYABLE: "2000", OUTPUT_TAX_PAYABLE: "2100", GOODS_RECEIVED_NOT_INVOICED: "2200", CUSTOMER_ADVANCES: "2300", SALES_REVENUE: "4000", COST_OF_GOODS_SOLD: "5000" };
+    const defaults: Record<string, string> = { SUPPLIER_ADVANCES: "1400", INPUT_TAX_RECOVERABLE: "1300", CASH: "1000", ACCOUNTS_RECEIVABLE: "1100", INVENTORY: "1200", ACCOUNTS_PAYABLE: "2000", OUTPUT_TAX_PAYABLE: "2100", GOODS_RECEIVED_NOT_INVOICED: "2200", CUSTOMER_ADVANCES: "2300", SALES_REVENUE: "4000", COST_OF_GOODS_SOLD: "5000" };
     for (const [key, code] of Object.entries(defaults)) {
       const account = created.find((item) => item.code === code);
       if (account) await tx.ledgerAccountMapping.upsert({ where: { organizationId_key: { organizationId: tenant.organizationId, key } }, create: { organizationId: tenant.organizationId, key, accountId: account.id }, update: {} });
@@ -221,6 +222,7 @@ export const OPERATIONAL_ACCOUNT_MAPPING_TYPES: Record<string, AccountType> = {
   ACCOUNTS_RECEIVABLE: AccountType.ASSET,
   INVENTORY: AccountType.ASSET,
   INPUT_TAX_RECOVERABLE: AccountType.ASSET,
+  SUPPLIER_ADVANCES: AccountType.ASSET,
   ACCOUNTS_PAYABLE: AccountType.LIABILITY,
   OUTPUT_TAX_PAYABLE: AccountType.LIABILITY,
   GOODS_RECEIVED_NOT_INVOICED: AccountType.LIABILITY,
