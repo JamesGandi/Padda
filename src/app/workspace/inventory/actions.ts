@@ -66,13 +66,13 @@ export async function createStockMovementAction(formData: FormData): Promise<voi
   const reference = String(formData.get("reference") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
 
-  const allowedTypes = [
+  const allowedTypes = new Set<StockMovementType>([
     StockMovementType.RECEIPT,
     StockMovementType.ISSUE,
     StockMovementType.ADJUSTMENT_IN,
     StockMovementType.ADJUSTMENT_OUT,
-  ];
-  if (!productId || !warehouseId || !quantity || !allowedTypes.includes(type as StockMovementType)) {
+  ]);
+  if (!productId || !warehouseId || !quantity || !allowedTypes.has(type as StockMovementType)) {
     redirect("/workspace/inventory?error=movement-fields");
   }
 
