@@ -5,7 +5,11 @@ import { prisma } from "@/lib/prisma";
 import { getCurrentSession } from "@/lib/session";
 import { PERMISSION_DEFINITIONS } from "@/lib/permissions";
 
-function membershipsOwnerRoleIds(roles: Array<{ role: { id: string; name: string; isSystem: boolean }; roleId: string }>): string[] {\n  return roles.filter((item) => item.role.isSystem && item.role.name === "Owner").map((item) => item.roleId);\n}\n\nexport const ACTIVE_ORGANIZATION_COOKIE = "nexuserp_active_org";
+function membershipsOwnerRoleIds(roles: Array<{ role: { id: string; name: string; isSystem: boolean }; roleId: string }>): string[] {
+  return roles.filter((item) => item.role.isSystem && item.role.name === "Owner").map((item) => item.roleId);
+}
+
+export const ACTIVE_ORGANIZATION_COOKIE = "nexuserp_active_org";
 
 export type TenantContext = {
   organizationId: string;
