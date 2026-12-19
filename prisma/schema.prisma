@@ -1008,3 +1008,25 @@ model BankTransaction {
   @@index([organizationId, bankAccountId, transactionDate])
   @@index([organizationId, status])
 }
+
+
+/// Statement-period reconciliation with explicit balance and completion controls.
+model BankReconciliation {
+  id             String       @id @default(cuid())
+  organizationId String
+  bankAccountId  String
+  periodStart    DateTime
+  periodEnd      DateTime
+  openingBalance Decimal      @db.Decimal(20, 4)
+  closingBalance Decimal      @db.Decimal(20, 4)
+  status         String       @default("OPEN")
+  completedAt    DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  bankAccount    BankAccount  @relation(fields: [organizationId, bankAccountId], references: [organizationId, id], onDelete: Restrict)
+  transactions   BankTransaction[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, bankAccountId, periodStart, periodEnd])
+  @@index([organizationId, bankAccountId, status])
+}
