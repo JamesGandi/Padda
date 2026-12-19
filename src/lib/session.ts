@@ -4,7 +4,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 
-export const SESSION_COOKIE = "nexuserp_session";
+export const SESSION_COOKIE = "padda_session";
+const LEGACY_SESSION_COOKIE = "nexuserp_session";
 const SESSION_DURATION_MS = 1000 * 60 * 60 * 24 * 30;
 
 function hashToken(token: string): string {
@@ -43,11 +44,12 @@ export async function issueSession(
     path: "/",
     expires: expiresAt,
   });
+  cookieStore.delete(LEGACY_SESSION_COOKIE);
 }
 
 export async function getCurrentSession() {
   const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE)?.value;
+  const token = cookieStore.get(SESSION_COOKIE)?.value ?? cookieStore.get(LEGACY_SESSION_COOKIE)?.value;
   if (!token) return null;
 
   const session = await prisma.session.findUnique({
@@ -80,4 +82,5 @@ export async function revokeCurrentSession(): Promise<void> {
   }
 
   cookieStore.delete(SESSION_COOKIE);
+  cookieStore.delete(LEGACY_SESSION_COOKIE);
 }
