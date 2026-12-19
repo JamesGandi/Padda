@@ -1,0 +1,48 @@
+# Expense management
+
+## Lifecycle
+
+An expense claim is tenant-scoped and follows this lifecycle:
+
+`DRAFT → PENDING_APPROVAL → APPROVED → REIMBURSED`
+
+A claim may instead end as `REJECTED`. Approval and reimbursement are separate financial events: approval recognizes the expense and the liability owed to the employee; reimbursement records the actual payment and clears that liability.
+
+## Approval accounting
+
+When the final approval step completes, Padda posts an operational journal in the same serializable database transaction as the approval outcome:
+
+| Account | Debit | Credit |
+| --- | ---: | ---: |
+| Operating expenses (default 6000) | Claim amount | — |
+| Employee reimbursements payable (2400) | — | Claim amount |
+
+The expense journal uses source type `EXPENSE_APPROVAL` and the expense ID as its source ID. The source reference is unique per organization, making retries idempotent. If the journal cannot be posted, the approval transaction rolls back rather than leaving an approved claim without its accounting entry.
+
+## Reimbursement accounting
+
+A user with expense-management permission can record one full reimbursement for an approved claim. The payment record captures its payment number, method, optional reference, date, amount, currency and paying user.
+
+The reimbursement journal is posted in the same transaction as the payment record and expense status change:
+
+| Account | Debit | Credit |
+| --- | ---: | ---: |
+| Employee reimbursements payable (2400) | Claim amount | — |
+| Cash and cash equivalents (default 1000) | — | Claim amount |
+
+The reimbursement journal uses source type `EXPENSE_REIMBURSEMENT` and the payment ID as its source ID. A unique organization/expense constraint prevents paying the same claim twice. A missing or inactive ledger account causes the complete payment transaction to roll back.
+
+## Default ledger mappings
+
+- `OPERATING_EXPENSE` → account 6000 (expense)
+- `CASH` → account 1000 (asset)
+
+The starter chart also creates account 2400 for employee reimbursements payable. Organizations can configure their cash and operating-expense mappings to match their chart of accounts.
+
+## Permissions and tenant boundaries
+
+Expense reads require `expenses.read`; draft creation, submission and reimbursement require `expenses.manage`. Approval decisions continue to use the generic approval permissions and configured workflow assignees. Expense and payment queries are scoped to the active organization. Operational journals are created through the caller's transaction and inherit the organization scope.
+
+## Current scope and follow-up
+
+The current reimbursement workflow supports one full payment per claim. Partial reimbursements, receipt/document attachments, advance payments, claim amendments after submission, and formal reversal/refund workflows are not yet implemented. They must be designed as explicit financial events rather than silently editing posted history.
