@@ -32,6 +32,10 @@ export const PERMISSIONS = {
   reportsRead: "reports.read",
   documentsRead: "documents.read",
   documentsManage: "documents.manage",
+  approvalsRead: "approvals.read",
+  approvalsManage: "approvals.manage",
+  approvalsSubmit: "approvals.submit",
+  approvalsDecide: "approvals.decide",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -71,6 +75,10 @@ export const PERMISSION_DEFINITIONS: ReadonlyArray<{
   { key: PERMISSIONS.reportsRead, description: "View business reports." },
   { key: PERMISSIONS.documentsRead, description: "View organization documents and download authorized files." },
   { key: PERMISSIONS.documentsManage, description: "Upload, update and archive organization documents." },
+  { key: PERMISSIONS.approvalsRead, description: "View approval requests and workflow history." },
+  { key: PERMISSIONS.approvalsManage, description: "Configure organization approval workflows." },
+  { key: PERMISSIONS.approvalsSubmit, description: "Submit business records for approval." },
+  { key: PERMISSIONS.approvalsDecide, description: "Approve or reject assigned workflow steps." },
 ];
 
 export class ForbiddenPermissionError extends Error {
