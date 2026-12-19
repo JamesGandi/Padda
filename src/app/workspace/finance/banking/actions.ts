@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
 import { createBankAccount, importBankTransactions } from "@/modules/finance/bank-management";
-import { matchBankTransactionToLedgerLine } from "@/modules/finance/bank-reconciliation";
+import { matchBankTransactionToLedgerLine, createBankReconciliation, completeBankReconciliation } from "@/modules/finance/bank-reconciliation";
 
 export async function createBankAccountAction(formData: FormData): Promise<void> {
   try {
@@ -85,4 +85,34 @@ export async function matchBankTransactionAction(formData: FormData): Promise<vo
   }
   revalidatePath("/workspace/finance/banking");
   redirect("/workspace/finance/banking?matched=1");
+}
+
+export async function createBankReconciliationAction(formData: FormData): Promise<void> {
+  try {
+    await createBankReconciliation(await requireTenantContext(), {
+      bankAccountId: String(formData.get("bankAccountId") ?? ""),
+      periodStart: String(formData.get("periodStart") ?? ""),
+      periodEnd: String(formData.get("periodEnd") ?? ""),
+      openingBalance: String(formData.get("openingBalance") ?? ""),
+      closingBalance: String(formData.get("closingBalance") ?? ""),
+    });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/banking?error=forbidden");
+    if (error instanceof Error && /valid|active bank|already belong|statement rows/i.test(error.message)) redirect("/workspace/finance/banking?error=reconciliation");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/banking");
+  redirect("/workspace/finance/banking?reconciliationCreated=1");
+}
+
+export async function completeBankReconciliationAction(formData: FormData): Promise<void> {
+  try {
+    await completeBankReconciliation(await requireTenantContext(), String(formData.get("reconciliationId") ?? ""));
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/banking?error=forbidden");
+    if (error instanceof Error && /not found|already completed|must be matched|closing balance|changed/i.test(error.message)) redirect("/workspace/finance/banking?error=reconciliation");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/banking");
+  redirect("/workspace/finance/banking?reconciliationCompleted=1");
 }
