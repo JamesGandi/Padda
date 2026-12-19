@@ -66,3 +66,22 @@ export async function listPurchaseOrders(tenant: TenantContext) {
     orderBy: [{ createdAt: "desc" }, { orderNumber: "asc" }], take: 100,
   });
 }
+
+export type PurchaseOrderDecision = "approve" | "cancel";
+
+/** Moves a draft into an explicit controlled state; this does not receive stock or post liabilities. */
+export async function decidePurchaseOrder(tenant: TenantContext, purchaseOrderId: string, decision: PurchaseOrderDecision) {
+  assertPermission(tenant, PERMISSIONS.procurementManage);
+  if (!purchaseOrderId.trim()) throw new Error("Purchase order is required.");
+  const nextStatus = decision === "approve" ? "APPROVED" : "CANCELLED";
+  const action = decision === "approve" ? "procurement.order.approved" : "procurement.order.cancelled";
+  return prisma.$transaction(async (tx) => {
+    const changed = await tx.purchaseOrder.updateMany({
+      where: { id: purchaseOrderId, organizationId: tenant.organizationId, status: "DRAFT" },
+      data: { status: nextStatus },
+    });
+    if (changed.count !== 1) throw new Error("Only a draft purchase order in this organization can be approved or cancelled.");
+    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action, entityType: "PurchaseOrder", entityId: purchaseOrderId, metadata: { from: "DRAFT", to: nextStatus } } });
+    return tx.purchaseOrder.findFirstOrThrow({ where: { id: purchaseOrderId, organizationId: tenant.organizationId }, include: { supplier: { select: { id: true, code: true, name: true } }, lines: { orderBy: { lineNumber: "asc" } } } });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
