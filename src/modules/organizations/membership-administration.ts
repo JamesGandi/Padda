@@ -44,6 +44,9 @@ export async function setOrganizationMembershipStatus(
       throw new MembershipAdministrationError("You cannot suspend your own active account.");
     }
     if (membership.status === input.status) return membership;
+    if (membership.status !== "ACTIVE" && membership.status !== "SUSPENDED") {
+      throw new MembershipAdministrationError("Pending memberships must be accepted through the invitation flow.");
+    }
 
     const isOwner = membership.roles.some(({ role }) => role.isSystem && role.name === "Owner");
     if (isOwner && input.status === "SUSPENDED") {
