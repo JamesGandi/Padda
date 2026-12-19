@@ -203,3 +203,13 @@ The Phase 1 foundation now includes separate organization-owned Customer and Sup
 The first document-management increment adds organization-scoped document metadata with an opaque storage key, original filename, media type, byte size, optional SHA-256 checksum and lifecycle status (pending, available, quarantined or deleted). Document metadata is linked to the uploading Padda identity and indexed within its organization. Dedicated `documents.read` and `documents.manage` permissions are defined. The workspace now has a permission-aware document register that lists metadata only and deliberately does not expose storage keys or public file URLs.
 
 This is not yet a complete upload/download system. The next increments must add a private object-storage adapter, server-generated storage keys, upload size/type validation, content scanning/quarantine, authorized download streaming or short-lived signed access, lifecycle cleanup, audit events and integration tests. No document should be publicly addressable by default.
+
+
+### Document metadata lifecycle increment
+
+- Added a tenant-scoped archive operation guarded by `documents.manage`; it writes a `document.archived` audit event and retains the metadata tombstone.
+- Added a manager-only Archive control to the document register.
+- Added shared metadata validation for a conservative allowlist of document types, path-safe filenames and a 25 MB per-file ceiling.
+- Added unit tests for normalization, invalid names, unsupported types and size boundaries.
+
+The archive operation does not yet delete stored bytes. Physical cleanup must be coordinated with a private storage adapter and retention policy. The metadata validator is not a content scanner; files must not become downloadable until a trusted scanning workflow marks them clean. Upload and download remain unimplemented.
