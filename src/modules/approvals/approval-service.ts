@@ -57,7 +57,7 @@ async function assertStepTargetsBelongToTenant(
   if (memberships.length !== membershipIds.length) throw new Error("An approval assignee must be an active member of this organization.");
 }
 
-async function notifyApprovalStep(
+export async function notifyApprovalStepAssignees(
   tx: Prisma.TransactionClient,
   organizationId: string,
   step: { approverMembershipId: string | null; approverRoleId: string | null },
@@ -165,7 +165,7 @@ export async function submitApprovalRequest(
         metadata: { subjectType, subjectId, workflowId: workflow.id },
       },
     });
-    await notifyApprovalStep(
+    await notifyApprovalStepAssignees(
       tx,
       tenant.organizationId,
       workflow.steps[0],
