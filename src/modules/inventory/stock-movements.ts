@@ -275,3 +275,114 @@ export async function transferStock(
     return { reference, outbound, inbound };
   });
 }
+
+
+export type ReconcileStockInput = {
+  productId: string;
+  warehouseId: string;
+  countedQuantity: string;
+  note?: string;
+};
+
+/**
+ * Reconciles a physical count against the ledger and appends an adjustment.
+ * The balance read and adjustment write share a serializable transaction so
+ * concurrent stock postings cannot silently invalidate the count comparison.
+ */
+export async function reconcileStock(
+  tenant: TenantContext,
+  input: ReconcileStockInput,
+) {
+  assertPermission(tenant, PERMISSIONS.stockAdjust);
+
+  const countedQuantity = new Prisma.Decimal(input.countedQuantity);
+  if (!countedQuantity.isFinite() || countedQuantity.lt(0)) {
+    throw new Error("Counted quantity must be a non-negative decimal.");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const [product, warehouse, entries] = await Promise.all([
+      tx.product.findFirst({
+        where: { id: input.productId, organizationId: tenant.organizationId, isActive: true },
+        select: { id: true },
+      }),
+      tx.warehouse.findFirst({
+        where: { id: input.warehouseId, organizationId: tenant.organizationId, isActive: true },
+        select: { id: true },
+      }),
+      tx.stockMovement.findMany({
+        where: {
+          organizationId: tenant.organizationId,
+          productId: input.productId,
+          warehouseId: input.warehouseId,
+        },
+        select: { type: true, quantity: true },
+      }),
+    ]);
+
+    if (!product || !warehouse) {
+      throw new Error("Product or warehouse was not found in this organization.");
+    }
+
+    const systemQuantity = entries.reduce(
+      (balance, entry) => balance.plus(signedQuantity(entry.type, entry.quantity)),
+      new Prisma.Decimal(0),
+    );
+    const difference = countedQuantity.minus(systemQuantity);
+    const reference = `REC-${randomUUID()}`;
+
+    if (difference.isZero()) {
+      await tx.auditEvent.create({
+        data: {
+          organizationId: tenant.organizationId,
+          actorUserId: tenant.userId,
+          action: "inventory.stock_reconciliation.no_change",
+          entityType: "StockReconciliation",
+          entityId: reference,
+          metadata: {
+            productId: product.id,
+            warehouseId: warehouse.id,
+            systemQuantity: systemQuantity.toString(),
+            countedQuantity: countedQuantity.toString(),
+            difference: "0",
+          },
+        },
+      });
+      return { reference, systemQuantity, countedQuantity, difference, movement: null };
+    }
+
+    const movement = await tx.stockMovement.create({
+      data: {
+        organizationId: tenant.organizationId,
+        productId: product.id,
+        warehouseId: warehouse.id,
+        type: difference.isPositive()
+          ? StockMovementType.ADJUSTMENT_IN
+          : StockMovementType.ADJUSTMENT_OUT,
+        quantity: difference.abs(),
+        reference,
+        note: input.note?.trim() || "Physical stock reconciliation",
+      },
+    });
+
+    await tx.auditEvent.create({
+      data: {
+        organizationId: tenant.organizationId,
+        actorUserId: tenant.userId,
+        action: "inventory.stock_reconciliation.posted",
+        entityType: "StockReconciliation",
+        entityId: reference,
+        metadata: {
+          productId: product.id,
+          warehouseId: warehouse.id,
+          systemQuantity: systemQuantity.toString(),
+          countedQuantity: countedQuantity.toString(),
+          difference: difference.toString(),
+          movementId: movement.id,
+        },
+      },
+    });
+
+    return { reference, systemQuantity, countedQuantity, difference, movement };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
