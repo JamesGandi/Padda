@@ -92,6 +92,8 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Personal profile editing for display name; account email remains read-only pending verified email lifecycle
 - Active organization switching for users with multiple active memberships, with server-side membership verification
 - Tenant-scoped organization member directory with `members.read` permission enforcement
+- Secure invitation records with hashed, seven-day single-use tokens; acceptance requires a matching account with a verified email, assigns the invited role transactionally and writes audit events
+- Pending invitation summaries that never expose token hashes or bearer tokens
 - Organization and user audit-event foundation
 
 ### Implemented ERP capabilities
@@ -107,9 +109,10 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 ### Still required before Phase 1 is complete
 
 - Production-ready Padda ID authentication provider and complete account lifecycle
-- Verified email lifecycle and account email changes
+- Production verified-email issuance and verification flow (the verified timestamp is currently a trusted prerequisite, not a live verification service)
+- Email delivery and administrator-facing invitation issue/revoke controls
 - Personal workspace data model and personal/organization workspace switcher
-- Invitation issuance, secure acceptance, membership status/role administration and member-management actions
+- Membership status/role administration and member-management actions
 - Role administration UI and permission review
 - Reviewed, checked-in database migration history
 - File/document storage and access controls
