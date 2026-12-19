@@ -124,12 +124,12 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Invitation issuance and delivery; member removal implementation and integration coverage are committed, pending CI validation
 - Role permission grant editing UI is implemented for custom roles; system roles remain immutable and grant changes are protected and audited
 - Reviewed, checked-in database migration history
-- File/document storage and access controls
+- Secure file upload/download workflows, object-storage adapter and malware/content validation (tenant-scoped document metadata, permission definitions and read-only document register are now implemented)
 - Notification delivery
 - Versioned API and scoped credentials
 - Basic permission-aware AI integration boundary
-- Expenses, accounting, financial reports, dashboard, employee records and approval workflows
-- Financial reports, dashboard, employee records and approval workflows
+- Dedicated expense workflows, complete financial statements, employee records and reusable approval workflows
+- Broader dashboard analytics beyond the permission-aware operational snapshot
 - Broader tenant-isolation, concurrency, security and end-to-end tests
 
 ## Release discipline
@@ -196,3 +196,10 @@ The Phase 1 foundation now includes separate organization-owned Customer and Sup
 - Each metric is queried only when the active member has the corresponding read permission. Unauthorized module counts are omitted rather than exposed as zero, so the dashboard does not leak the existence or volume of records outside a member's role.
 - The dashboard is a first operational overview, not yet a financial analytics report. Monetary totals, trends, cash-flow measures and configurable widgets remain future work and must use reconciled, permission-checked data.
 - Integration coverage verifies that permitted metrics are returned and unauthorized metrics are withheld.
+
+
+## Document foundation
+
+The first document-management increment adds organization-scoped document metadata with an opaque storage key, original filename, media type, byte size, optional SHA-256 checksum and lifecycle status (pending, available, quarantined or deleted). Document metadata is linked to the uploading Padda identity and indexed within its organization. Dedicated `documents.read` and `documents.manage` permissions are defined. The workspace now has a permission-aware document register that lists metadata only and deliberately does not expose storage keys or public file URLs.
+
+This is not yet a complete upload/download system. The next increments must add a private object-storage adapter, server-generated storage keys, upload size/type validation, content scanning/quarantine, authorized download streaming or short-lived signed access, lifecycle cleanup, audit events and integration tests. No document should be publicly addressable by default.
