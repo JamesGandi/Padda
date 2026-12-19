@@ -3,10 +3,10 @@ import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
-import { getTrialBalance, listJournalEntries, listLedgerAccounts } from "@/modules/finance/general-ledger";
-import { createJournalDraftAction, postJournalDraftAction, seedStarterChartAction } from "./actions";
+import { getTrialBalance, listJournalEntries, listLedgerAccounts, listLedgerAccountMappings } from "@/modules/finance/general-ledger";
+import { createJournalDraftAction, postJournalDraftAction, seedStarterChartAction, saveLedgerAccountMappingAction } from "./actions";
 
-type Props = { searchParams: Promise<{ error?: string; seeded?: string; drafted?: string; posted?: string; currency?: string }> };
+type Props = { searchParams: Promise<{ error?: string; seeded?: string; drafted?: string; posted?: string; mapped?: string; currency?: string }> };
 
 export default async function GeneralLedgerPage({ searchParams }: Props) {
   if (!(await getCurrentSession())) redirect("/onboarding");
@@ -17,7 +17,7 @@ export default async function GeneralLedgerPage({ searchParams }: Props) {
   const currency = (params.currency || "NGN").toUpperCase();
   const canRead = hasPermission(tenant, PERMISSIONS.ledgerRead);
   const canManage = hasPermission(tenant, PERMISSIONS.ledgerManage);
-  const [accounts, journal, trialBalance] = canRead ? await Promise.all([listLedgerAccounts(tenant), listJournalEntries(tenant), getTrialBalance(tenant, undefined, currency)]) : [[], [], null];
+  const [accounts, journal, trialBalance, mappings] = canRead ? await Promise.all([listLedgerAccounts(tenant), listJournalEntries(tenant), getTrialBalance(tenant, undefined, currency), listLedgerAccountMappings(tenant)]) : [[], [], null, []];
   return <main className="mx-auto min-h-screen max-w-7xl px-5 py-10">
     <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
       <div><Link href="/workspace/finance/receivables" className="text-sm font-medium text-emerald-800">← Finance / Receivables</Link><h1 className="mt-2 text-2xl font-bold tracking-tight">General ledger</h1><p className="mt-1 text-sm text-slate-500">Chart of accounts, posted journal balances and trial balance.</p></div>
@@ -27,6 +27,8 @@ export default async function GeneralLedgerPage({ searchParams }: Props) {
     {params.seeded && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Starter chart checked. Existing account codes were preserved.</p>}
     {params.drafted && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Journal draft created. It has not affected account balances.</p>}
     {params.posted && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Journal posted. Trial balance has been refreshed.</p>}
+    {params.mapped && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Operational account mapping saved.</p>}
+    {params.error === "mapping" && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">The mapping could not be saved. Choose an active account of the required type.</p>}
     {params.error === "duplicate" && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">That journal number or source reference is already in use.</p>}
     {params.error === "invalid" && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">Check the journal details, amount, currency and selected accounts.</p>}
     {params.error === "post" && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">The journal could not be posted. Confirm it is a balanced draft.</p>}
@@ -37,6 +39,9 @@ export default async function GeneralLedgerPage({ searchParams }: Props) {
         <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Trial balance status</p><p className="mt-2 text-2xl font-semibold">{journal.some((entry) => entry.status === "POSTED" && entry.currency === currency) ? (trialBalance?.isBalanced ? "Balanced" : "Out of balance") : "No posted entries"}</p><p className="mt-1 text-xs text-slate-500">As of {trialBalance?.asOf.toLocaleDateString("en-NG")}</p></article>
       </section>
       {canManage && <form action={seedStarterChartAction} className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-5"><div><h2 className="font-semibold">Starter chart of accounts</h2><p className="mt-1 text-sm text-slate-500">Adds standard SME account codes without overwriting existing accounts.</p></div><button className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Set up starter chart</button></form>}
+      {canManage && <section className="mb-8 rounded-xl border border-slate-200 bg-white p-5"><h2 className="text-lg font-semibold">Operational account mappings</h2><p className="mt-1 mb-4 text-sm text-slate-500">Choose which ledger accounts receive automatic postings from sales, receipts, procurement and inventory. Defaults are seeded from the starter chart; mappings can be changed without changing past journals.</p><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {([{key:"CASH",label:"Cash / bank",type:"ASSET"},{key:"ACCOUNTS_RECEIVABLE",label:"Accounts receivable",type:"ASSET"},{key:"INVENTORY",label:"Inventory",type:"ASSET"},{key:"ACCOUNTS_PAYABLE",label:"Accounts payable",type:"LIABILITY"},{key:"OUTPUT_TAX_PAYABLE",label:"Output tax payable",type:"LIABILITY"},{key:"GOODS_RECEIVED_NOT_INVOICED",label:"Goods received not invoiced",type:"LIABILITY"},{key:"CUSTOMER_ADVANCES",label:"Customer advances",type:"LIABILITY"},{key:"SALES_REVENUE",label:"Sales revenue",type:"REVENUE"},{key:"COST_OF_GOODS_SOLD",label:"Cost of goods sold",type:"EXPENSE"}] as const).map((item) => <form key={item.key} action={saveLedgerAccountMappingAction} className="grid gap-2 rounded-lg border border-slate-200 p-3"><input type="hidden" name="mappingKey" value={item.key} /><label className="text-sm font-medium">{item.label}</label><select name="accountId" required defaultValue={mappings.find((mapping) => mapping.key === item.key)?.accountId ?? ""} className="rounded border border-slate-300 px-3 py-2 text-sm"><option value="" disabled>Select account</option>{accounts.filter((account) => account.isActive && account.type === item.type).map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}</select><button className="justify-self-start rounded border border-emerald-800 px-3 py-1.5 text-xs font-semibold text-emerald-800">Save mapping</button></form>)}
+      </div></section>}
       {canManage && accounts.filter((account) => account.isActive).length >= 2 && <section className="mb-8 rounded-xl border border-slate-200 bg-white p-5"><h2 className="text-lg font-semibold">Create journal draft</h2><p className="mt-1 mb-4 text-sm text-slate-500">This quick-entry form creates a two-line balanced draft. Review it in the journal register before posting.</p><form action={createJournalDraftAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label className="grid gap-1 text-sm">Journal number<input name="journalNumber" required maxLength={64} placeholder="JRN-0001" className="rounded border border-slate-300 px-3 py-2" /></label>
         <label className="grid gap-1 text-sm">Posting date<input name="postingDate" required type="date" className="rounded border border-slate-300 px-3 py-2" /></label>
