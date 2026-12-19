@@ -4,6 +4,7 @@ import { InventoryCostingMethod, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import { postValuedStockMovement, postValuedStockTransfer } from "./valuation-posting";
+import { listInventoryValuationSummary } from "./valuation-report";
 import type { TenantContext } from "@/lib/tenant";
 
 const organizationIds: string[] = [];
@@ -78,6 +79,9 @@ describe("inventory valuation database integration", () => {
     expect(entries.reduce((sum, entry) => sum.plus(entry.quantityDelta), new Prisma.Decimal(0)).toString()).toBe("9");
     expect(entries.reduce((sum, entry) => sum.plus(entry.valueDelta), new Prisma.Decimal(0)).toString()).toBe("112.5");
     expect(await prisma.inventoryCostAllocation.count({ where: { organizationId } })).toBe(2);
+    const report = await listInventoryValuationSummary(tenant);
+    expect(report.rows).toHaveLength(2);
+    expect(report.rows.reduce((sum, row) => sum.plus(row.carryingValue ?? 0), new Prisma.Decimal(0)).toString()).toBe("112.5");
   });
 
   it("keeps weighted-average value consistent through receipt, transfer and issue", async () => {
@@ -100,5 +104,8 @@ describe("inventory valuation database integration", () => {
     const totalValue = balances.reduce((sum, balance) => sum.plus(balance.inventoryValue), new Prisma.Decimal(0));
     expect(totalQuantity.toString()).toBe("18");
     expect(totalValue.toString()).toBe("270");
+    const report = await listInventoryValuationSummary(tenant);
+    expect(report.rows).toHaveLength(2);
+    expect(report.rows.reduce((sum, row) => sum.plus(row.carryingValue ?? 0), new Prisma.Decimal(0)).toString()).toBe("270");
   });
 });
