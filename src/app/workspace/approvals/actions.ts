@@ -26,3 +26,30 @@ export async function decideApprovalAction(formData: FormData): Promise<void> {
   revalidatePath("/workspace/approvals");
   redirect("/workspace/approvals?updated=1");
 }
+
+
+export async function createApprovalWorkflowAction(formData: FormData): Promise<void> {
+  const name = String(formData.get("name") ?? "").trim();
+  const subjectType = String(formData.get("subjectType") ?? "").trim();
+  const steps: { name: string; approverRoleId?: string; approverMembershipId?: string }[] = [];
+  for (let index = 1; index <= 5; index += 1) {
+    const stepName = String(formData.get(`step${index}Name`) ?? "").trim();
+    const target = String(formData.get(`step${index}Target`) ?? "").trim();
+    if (!stepName && !target) continue;
+    if (!stepName || !target) redirect("/workspace/approvals?error=workflow");
+    if (target.startsWith("role:")) steps.push({ name: stepName, approverRoleId: target.slice(5) });
+    else if (target.startsWith("member:")) steps.push({ name: stepName, approverMembershipId: target.slice(7) });
+    else redirect("/workspace/approvals?error=workflow");
+  }
+  try {
+    const { createApprovalWorkflow } = await import("@/modules/approvals/approval-service");
+    await createApprovalWorkflow(await requireTenantContext(), { name, subjectType, steps });
+  } catch (error) {
+    if (error instanceof UnauthorizedTenantContextError) redirect("/onboarding");
+    if (error instanceof Error && /permission/i.test(error.message)) redirect("/workspace/approvals?error=forbidden");
+    if (error instanceof Error && /workflow|step|approver|role|member|subject/i.test(error.message)) redirect("/workspace/approvals?error=workflow");
+    throw error;
+  }
+  revalidatePath("/workspace/approvals");
+  redirect("/workspace/approvals?configured=1");
+}
