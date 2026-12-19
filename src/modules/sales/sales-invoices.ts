@@ -110,7 +110,8 @@ export async function issueSalesInvoice(tenant: TenantContext, invoiceId: string
       currency: invoice.currency,
       lines: journalLines,
     });
-    await tx.salesInvoice.updateMany({ where: { id: invoice.id, organizationId: tenant.organizationId, status: SalesInvoiceStatus.DRAFT }, data: { status: SalesInvoiceStatus.ISSUED, issueDate: now, issuedAt: now } });
+    const issued = await tx.salesInvoice.updateMany({ where: { id: invoice.id, organizationId: tenant.organizationId, status: SalesInvoiceStatus.DRAFT }, data: { status: SalesInvoiceStatus.ISSUED, issueDate: now, issuedAt: now } });
+    if (issued.count !== 1) throw new Error("Invoice was changed by another request. Refresh and retry.");
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "sales.invoice.issued", entityType: "SalesInvoice", entityId: invoice.id, metadata: { invoiceNumber: invoice.invoiceNumber, customerId: invoice.customerId, total: invoice.total.toString(), currency: invoice.currency } } });
     return tx.salesInvoice.findFirstOrThrow({ where: { id: invoice.id, organizationId: tenant.organizationId }, include: { customer: true, lines: true } });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
