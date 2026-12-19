@@ -1,0 +1,73 @@
+import { Prisma, SalesInvoiceStatus } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import type { TenantContext } from "@/lib/tenant";
+import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+
+export type RecordCustomerPaymentInput = { customerId: string; paymentNumber: string; amount: string; currency?: string; paymentMethod: string; reference?: string; receivedAt?: string; notes?: string; allocations: Array<{ invoiceId: string; amount: string }> };
+
+function decimalAmount(value: string, label: string) {
+  let amount: Prisma.Decimal;
+  try { amount = new Prisma.Decimal(value); } catch { throw new Error(label + " must be a valid amount."); }
+  if (!amount.isFinite() || amount.lte(0) || amount.decimalPlaces() > 4) throw new Error(label + " must be positive with no more than four decimal places.");
+  return amount;
+}
+
+/** Records a customer receipt and allocates it only to that customers issued invoices. */
+export async function recordCustomerPayment(tenant: TenantContext, input: RecordCustomerPaymentInput) {
+  assertPermission(tenant, PERMISSIONS.financeManage);
+  const paymentNumber = input.paymentNumber.trim().toUpperCase();
+  const paymentMethod = input.paymentMethod.trim();
+  if (!paymentNumber || paymentNumber.length > 64) throw new Error("Payment number must contain between 1 and 64 characters.");
+  if (!paymentMethod || paymentMethod.length > 40) throw new Error("Payment method must contain between 1 and 40 characters.");
+  if (!Array.isArray(input.allocations) || input.allocations.length > 100) throw new Error("A payment can contain at most 100 invoice allocations.");
+  const amount = decimalAmount(input.amount, "Payment amount");
+  const allocations = input.allocations.map((item) => ({ invoiceId: item.invoiceId.trim(), amount: decimalAmount(item.amount, "Allocation amount") }));
+  if (new Set(allocations.map((item) => item.invoiceId)).size !== allocations.length) throw new Error("An invoice can appear only once in a payment allocation.");
+  const allocationTotal = allocations.reduce((sum, item) => sum.plus(item.amount), new Prisma.Decimal(0));
+  if (allocationTotal.gt(amount)) throw new Error("Allocated amount cannot exceed the received payment.");
+  const receivedAt = input.receivedAt ? new Date(input.receivedAt) : new Date();
+  if (!Number.isFinite(receivedAt.getTime())) throw new Error("Payment date is invalid.");
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const customer = await tx.customer.findFirst({ where: { id: input.customerId, organizationId: tenant.organizationId, isActive: true } });
+      if (!customer) throw new Error("Active customer not found in this organization.");
+      const organization = await tx.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } });
+      if (!organization) throw new Error("Organization not found.");
+      const currency = (input.currency ?? organization.currency).trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must be a three-letter ISO currency code.");
+      const payment = await tx.customerPayment.create({ data: { organizationId: tenant.organizationId, customerId: customer.id, paymentNumber, amount, currency, paymentMethod, reference: input.reference?.trim() || null, receivedAt, notes: input.notes?.trim() || null } });
+      for (const allocation of allocations) {
+        const invoice = await tx.salesInvoice.findFirst({ where: { id: allocation.invoiceId, organizationId: tenant.organizationId, customerId: customer.id } });
+        if (!invoice) throw new Error("Invoice not found for this customer and organization.");
+        if (![SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID].includes(invoice.status)) throw new Error("Only issued or partially paid invoices can receive payments.");
+        if (invoice.currency !== currency) throw new Error("Payment and invoice currencies must match.");
+        const prior = await tx.customerPaymentAllocation.aggregate({ where: { organizationId: tenant.organizationId, invoiceId: invoice.id }, _sum: { amount: true } });
+        const outstanding = invoice.total.minus(prior._sum.amount ?? new Prisma.Decimal(0));
+        if (allocation.amount.gt(outstanding)) throw new Error("Allocation exceeds the invoice outstanding balance.");
+        await tx.customerPaymentAllocation.create({ data: { organizationId: tenant.organizationId, paymentId: payment.id, invoiceId: invoice.id, amount: allocation.amount } });
+        const paid = (prior._sum.amount ?? new Prisma.Decimal(0)).plus(allocation.amount);
+        await tx.salesInvoice.update({ where: { id: invoice.id }, data: { status: paid.gte(invoice.total) ? SalesInvoiceStatus.PAID : SalesInvoiceStatus.PARTIALLY_PAID } });
+      }
+      await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.customer_payment.recorded", entityType: "CustomerPayment", entityId: payment.id, metadata: { paymentNumber, customerId: customer.id, amount: amount.toString(), currency, allocated: allocationTotal.toString(), unapplied: amount.minus(allocationTotal).toString(), allocationCount: allocations.length } } });
+      return tx.customerPayment.findFirstOrThrow({ where: { id: payment.id, organizationId: tenant.organizationId }, include: { customer: { select: { id: true, code: true, name: true } }, allocations: { include: { invoice: { select: { id: true, invoiceNumber: true, total: true, status: true } } } } } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new Error("Payment number is already in use.");
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") throw new Error("Payment allocation conflicted with another update. Please retry.");
+    throw error;
+  }
+}
+
+export async function listCustomerPayments(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  return prisma.customerPayment.findMany({ where: { organizationId: tenant.organizationId }, include: { customer: { select: { id: true, code: true, name: true } }, allocations: { include: { invoice: { select: { id: true, invoiceNumber: true, total: true, status: true } } } } }, orderBy: [{ receivedAt: "desc" }, { paymentNumber: "asc" }], take: 100 });
+}
+
+export async function listAccountsReceivable(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  const invoices = await prisma.salesInvoice.findMany({ where: { organizationId: tenant.organizationId, status: { in: [SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID, SalesInvoiceStatus.PAID] } }, include: { customer: { select: { id: true, code: true, name: true } }, allocations: true }, orderBy: [{ dueDate: "asc" }, { issueDate: "asc" }], take: 500 });
+  return invoices.map((invoice) => {
+    const paid = invoice.allocations.reduce((sum, allocation) => sum.plus(allocation.amount), new Prisma.Decimal(0));
+    return { ...invoice, paidAmount: paid, outstandingAmount: invoice.total.minus(paid), isOverdue: invoice.status !== SalesInvoiceStatus.PAID && Boolean(invoice.dueDate && invoice.dueDate.getTime() < Date.now()) };
+  });
+}
