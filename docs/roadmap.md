@@ -40,7 +40,8 @@
 - [x] Stock-on-hand balance query and filtered movement history
 - [x] Recent movement ledger view
 - [x] Stock receipt, issue, adjustment and transfer entry screens (permission-gated, tenant-scoped server actions)
-- [ ] Reconciliation, costing and adjustment approvals
+- [x] Physical stock-count reconciliation posts the variance as an audited ledger adjustment
+- [ ] Costing and adjustment approvals
 
 ## Phase 3 — Sales and procurement
 - [ ] Customers and suppliers
