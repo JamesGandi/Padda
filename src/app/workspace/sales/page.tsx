@@ -7,7 +7,8 @@ import { listCustomers } from "@/modules/parties/business-contacts";
 import { listProducts } from "@/modules/inventory/products";
 import { listSalesOrders } from "@/modules/sales/sales-orders";
 import { listWarehouses } from "@/modules/inventory/warehouses";
-import { createSalesOrderAction, confirmSalesOrderAction, cancelSalesOrderAction, dispatchSalesOrderAction, createSalesInvoiceAction, issueSalesInvoiceAction } from "./actions";\nimport { listSalesInvoices } from "@/modules/sales/sales-invoices";
+import { createSalesOrderAction, confirmSalesOrderAction, cancelSalesOrderAction, dispatchSalesOrderAction, createSalesInvoiceAction, issueSalesInvoiceAction } from "./actions";
+import { listSalesInvoices } from "@/modules/sales/sales-invoices";
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; confirmed?: string; cancelled?: string; dispatched?: string; invoiced?: string; issued?: string }> };
 
@@ -19,7 +20,9 @@ export default async function SalesPage({ searchParams }: Props) {
   const params = await searchParams;
   const canRead = hasPermission(tenant, PERMISSIONS.salesRead);
   const canManage = hasPermission(tenant, PERMISSIONS.salesManage);
-  const canConfirm = canManage && hasPermission(tenant, PERMISSIONS.stockRead) && hasPermission(tenant, PERMISSIONS.warehousesRead);\n  const canManageInvoices = hasPermission(tenant, PERMISSIONS.invoicesManage);\n  const canReadInvoices = hasPermission(tenant, PERMISSIONS.invoicesRead);
+  const canConfirm = canManage && hasPermission(tenant, PERMISSIONS.stockRead) && hasPermission(tenant, PERMISSIONS.warehousesRead);
+  const canManageInvoices = hasPermission(tenant, PERMISSIONS.invoicesManage);
+  const canReadInvoices = hasPermission(tenant, PERMISSIONS.invoicesRead);
   const [customers, orders, warehouses, products, invoices] = await Promise.all([
     canManage ? listCustomers(tenant) : Promise.resolve([]),
     canRead ? listSalesOrders(tenant) : Promise.resolve([]),
