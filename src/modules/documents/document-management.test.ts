@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateDocumentMetadata } from "./document-management";
+import { validateDocumentMetadata } from "./document-validation";
 
 describe("document metadata validation", () => {
   it("normalizes allowed metadata", () => {
