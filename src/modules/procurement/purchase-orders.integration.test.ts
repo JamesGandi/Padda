@@ -1,0 +1,42 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/prisma";
+import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
+import type { TenantContext } from "@/lib/tenant";
+import { createPurchaseOrder, listPurchaseOrders, PurchaseOrderNumberUnavailableError } from "./purchase-orders";
+
+const organizationIds: string[] = [];
+const userIds: string[] = [];
+
+describe("purchase order foundation", () => {
+  afterAll(async () => {
+    for (const id of organizationIds) await prisma.organization.delete({ where: { id } }).catch(() => undefined);
+    for (const id of userIds) await prisma.user.delete({ where: { id } }).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  it("creates auditable tenant-scoped drafts without changing inventory", async () => {
+    const suffix = randomUUID();
+    const user = await prisma.user.create({ data: { email: `procurement-${suffix}@example.invalid` } });
+    userIds.push(user.id);
+    const organization = await prisma.organization.create({ data: { name: "Procurement tenant", slug: `procurement-${suffix}` } });
+    const other = await prisma.organization.create({ data: { name: "Other procurement tenant", slug: `other-procurement-${suffix}` } });
+    organizationIds.push(organization.id, other.id);
+    const supplier = await prisma.supplier.create({ data: { organizationId: organization.id, code: "SUP-1", name: "Northern Mills" } });
+    const foreignSupplier = await prisma.supplier.create({ data: { organizationId: other.id, code: "SUP-1", name: "Foreign Supplier" } });
+    const product = await prisma.product.create({ data: { organizationId: organization.id, sku: "FLOUR-1", name: "Flour 25kg" } });
+    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.procurementRead, PERMISSIONS.procurementManage]) };
+    const order = await createPurchaseOrder(tenant, { supplierId: supplier.id, orderNumber: "po-001", lines: [{ productId: product.id, quantity: "4", unitCost: "8500.25" }] });
+    expect(order.orderNumber).toBe("PO-001");
+    expect(order.status).toBe("DRAFT");
+    expect(order.currency).toBe("NGN");
+    expect(order.subtotal.toString()).toBe("34001");
+    expect(order.lines).toHaveLength(1);
+    await expect(createPurchaseOrder(tenant, { supplierId: supplier.id, orderNumber: "PO-001", lines: [{ description: "Duplicate", quantity: "1", unitCost: "1" }] })).rejects.toBeInstanceOf(PurchaseOrderNumberUnavailableError);
+    await expect(createPurchaseOrder(tenant, { supplierId: foreignSupplier.id, orderNumber: "PO-002", lines: [{ description: "Invalid tenant", quantity: "1", unitCost: "1" }] })).rejects.toThrow("Active supplier not found");
+    expect(await listPurchaseOrders(tenant)).toHaveLength(1);
+    expect(await prisma.stockMovement.count({ where: { organizationId: organization.id } })).toBe(0);
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.draft_created", entityId: order.id } })).toBe(1);
+    await expect(listPurchaseOrders({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
+  });
+});
