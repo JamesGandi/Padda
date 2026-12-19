@@ -107,6 +107,7 @@ model Organization {
   customerPayments CustomerPayment[]
   chartOfAccounts ChartOfAccount[]
   journalEntries JournalEntry[]
+  ledgerAccountMappings LedgerAccountMapping[]
   journalLines JournalEntryLine[]
 
   @@index([createdAt])
@@ -792,9 +793,26 @@ model ChartOfAccount {
   parent         ChartOfAccount? @relation("AccountHierarchy", fields: [organizationId, parentId], references: [organizationId, id], onDelete: Restrict)
   children       ChartOfAccount[] @relation("AccountHierarchy")
   journalLines   JournalEntryLine[]
+  accountMappings LedgerAccountMapping[]
   @@unique([organizationId, id])
   @@unique([organizationId, code])
   @@index([organizationId, type, isActive])
+}
+
+
+/// Organization-specific mapping from operational posting purposes to ledger accounts.
+model LedgerAccountMapping {
+  id             String       @id @default(cuid())
+  organizationId String
+  key            String
+  accountId      String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  account        ChartOfAccount @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([organizationId, id])
+  @@unique([organizationId, key])
+  @@index([organizationId, accountId])
 }
 
 /// Journal headers are append-only after posting. Corrections use linked reversing entries.
