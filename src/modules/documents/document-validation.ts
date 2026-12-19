@@ -19,7 +19,7 @@ export function validateDocumentMetadata(input: {
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   ]);
-  if (!originalName || originalName.length > 255 || /[\\/\\0-\\x1f]/.test(originalName)) {
+  if (!originalName || originalName.length > 255 || /[\\/\0-\x1f]/.test(originalName)) {
     throw new Error("The document filename is invalid.");
   }
   if (!allowedTypes.has(mediaType)) throw new Error("This document type is not allowed.");
