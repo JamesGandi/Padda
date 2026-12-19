@@ -41,6 +41,7 @@ Invoice issuance and customer receipts now create their posted general-ledger jo
 
 - Issued sales invoice: debit Accounts receivable (1100), credit Sales revenue (4000), and credit Output tax payable (2100) only for the tax amount snapshotted on the invoice.
 - Customer receipt: debit Cash and cash equivalents (1000); credit Accounts receivable (1100) for allocated funds; credit Customer advances and unapplied receipts (2300) for any unallocated balance.
+- Goods receipt: debit Inventory (1200) and credit Goods received not invoiced (2200) for the received purchase-order quantity at its recorded unit cost. This recognizes inventory before the supplier bill is entered.
 - Inventory dispatch: debit Cost of goods sold (5000) and credit Inventory (1200) for the actual FIFO or weighted-average issue value. Zero-value dispatches do not create a zero-value journal.
 - Each generated journal carries a source type and source ID protected by the organization-scoped unique key. The journal, business state change, and audit events commit or roll back together.
 
