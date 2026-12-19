@@ -3,7 +3,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createPurchaseOrder, decidePurchaseOrder } from "@/modules/procurement/purchase-orders";
+import { createPurchaseOrder, submitPurchaseOrderForApproval } from "@/modules/procurement/purchase-orders";
+import { createApprovalWorkflow, decideApprovalRequest } from "@/modules/approvals/approval-service";
 import { receivePurchaseOrder } from "@/modules/procurement/goods-receipts";
 import { seedStarterChartOfAccounts } from "./general-ledger";
 import { createSupplierBillDraft, issueSupplierBill, listAccountsPayable, recordSupplierPayment } from "./accounts-payable";
@@ -20,17 +21,27 @@ describe("accounts payable and GRNI clearing", () => {
 
   it("matches supplier bills to received goods and posts GRNI to accounts payable", async () => {
     const suffix = randomUUID();
-    const user = await prisma.user.create({ data: { email: "ap-" + suffix + "@example.invalid" } });
-    userIds.push(user.id);
+    const [user, approver] = await Promise.all([
+      prisma.user.create({ data: { email: "ap-" + suffix + "@example.invalid" } }),
+      prisma.user.create({ data: { email: "ap-approver-" + suffix + "@example.invalid" } }),
+    ]);
+    userIds.push(user.id, approver.id);
     const organization = await prisma.organization.create({ data: { name: "AP tenant", slug: "ap-" + suffix } });
     organizationIds.push(organization.id);
+    const [requesterMembership, approverMembership] = await Promise.all([
+      prisma.membership.create({ data: { organizationId: organization.id, userId: user.id, status: "ACTIVE", joinedAt: new Date() } }),
+      prisma.membership.create({ data: { organizationId: organization.id, userId: approver.id, status: "ACTIVE", joinedAt: new Date() } }),
+    ]);
     const supplier = await prisma.supplier.create({ data: { organizationId: organization.id, code: "SUP-1", name: "Supplier One" } });
     const product = await prisma.product.create({ data: { organizationId: organization.id, sku: "AP-PRODUCT", name: "AP product" } });
     const warehouse = await prisma.warehouse.create({ data: { organizationId: organization.id, code: "MAIN", name: "Main warehouse" } });
-    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.procurementManage, PERMISSIONS.stockReceive, PERMISSIONS.financeManage, PERMISSIONS.financeRead, PERMISSIONS.ledgerManage, PERMISSIONS.ledgerRead]) };
+    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: requesterMembership.id, permissions: new Set([PERMISSIONS.procurementManage, PERMISSIONS.approvalsManage, PERMISSIONS.approvalsSubmit, PERMISSIONS.stockReceive, PERMISSIONS.financeManage, PERMISSIONS.financeRead, PERMISSIONS.ledgerManage, PERMISSIONS.ledgerRead]) };
     await seedStarterChartOfAccounts(tenant);
+    const workflow = await createApprovalWorkflow(tenant, { name: "AP purchase approval", subjectType: "PURCHASE_ORDER", steps: [{ name: "Finance approval", approverMembershipId: approverMembership.id }] });
     const order = await createPurchaseOrder(tenant, { supplierId: supplier.id, orderNumber: "PO-AP-1", lines: [{ productId: product.id, quantity: "5", unitCost: "1200" }] });
-    await decidePurchaseOrder(tenant, order.id, "approve");
+    await submitPurchaseOrderForApproval(tenant, order.id);
+    const approval = await prisma.approvalRequest.findFirstOrThrow({ where: { organizationId: organization.id, subjectId: order.id, workflowId: workflow.id } });
+    await decideApprovalRequest({ ...tenant, userId: approver.id, membershipId: approverMembership.id, permissions: new Set([PERMISSIONS.approvalsDecide]) }, approval.id, { decision: "APPROVE" });
     const receipt = await receivePurchaseOrder(tenant, { purchaseOrderId: order.id, receiptNumber: "GRN-AP-1", warehouseId: warehouse.id, lines: [{ purchaseOrderLineId: order.lines[0].id, quantity: "5" }] });
     const receiptLine = receipt.lines[0];
     const bill = await createSupplierBillDraft(tenant, { supplierId: supplier.id, billNumber: "BILL-AP-1", supplierReference: "INV-EXT-1", issueDate: "2026-12-19", dueDate: "2027-01-18", taxTotal: "900", lines: [{ receiptLineId: receiptLine.id, quantity: "5" }] });
