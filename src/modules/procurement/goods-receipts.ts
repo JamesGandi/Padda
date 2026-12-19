@@ -78,7 +78,8 @@ export async function receivePurchaseOrder(tenant: TenantContext, input: Receive
       await tx.inventoryValuationEntry.create({ data: { organizationId: tenant.organizationId, stockMovementId: movement.id, productId: product.id, warehouseId: warehouse.id, method, quantityDelta, valueDelta, currency: organization.currency, occurredAt } });
       await tx.purchaseOrderReceiptLine.create({ data: { organizationId: tenant.organizationId, receiptId: receipt.id, purchaseOrderLineId: line.orderLine.id, stockMovementId: movement.id, quantity: line.quantity, unitCost: line.orderLine.unitCost } });
     }
-    const allReceived = order.lines.every((line) => line.quantity.lte((receivedByLine.get(line.id) ?? new Prisma.Decimal(0)).plus(normalized.find((item) => item.orderLine.id === line.id)?.quantity ?? new Prisma.Decimal(0))));
+    const receivableLines = order.lines.filter((line) => line.productId !== null);
+    const allReceived = receivableLines.length > 0 && receivableLines.every((line) => line.quantity.lte((receivedByLine.get(line.id) ?? new Prisma.Decimal(0)).plus(normalized.find((item) => item.orderLine.id === line.id)?.quantity ?? new Prisma.Decimal(0))));
     await tx.purchaseOrder.update({ where: { id: order.id }, data: { status: allReceived ? "RECEIVED" : "PARTIALLY_RECEIVED" } });
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "procurement.receipt.posted", entityType: "PurchaseOrderReceipt", entityId: receipt.id, metadata: { purchaseOrderId: order.id, receiptNumber, warehouseId: warehouse.id, lineCount: normalized.length } } });
     return tx.purchaseOrderReceipt.findFirstOrThrow({ where: { id: receipt.id, organizationId: tenant.organizationId }, include: { lines: true } });
