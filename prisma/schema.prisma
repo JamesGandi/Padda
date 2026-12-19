@@ -389,7 +389,7 @@ model ExpensePayment {
 
   @@unique([organizationId, id])
   @@unique([organizationId, paymentNumber])
-  @@unique([organizationId, expenseId])
+  @@index([organizationId, expenseId, paidAt])
   @@index([organizationId, paidAt])
 }
 
