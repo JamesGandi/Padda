@@ -6,7 +6,7 @@ import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
 import { createSalesOrder, SalesOrderNumberUnavailableError } from "@/modules/sales/sales-orders";
 import { confirmSalesOrder, cancelSalesOrder } from "@/modules/sales/stock-reservations";
-import { dispatchSalesOrder } from "@/modules/sales/sales-dispatch";
+import { dispatchSalesOrder } from "@/modules/sales/sales-dispatch";\nimport { createSalesInvoiceDraft, issueSalesInvoice } from "@/modules/sales/sales-invoices";
 
 export async function createSalesOrderAction(formData: FormData): Promise<void> {
   const customerId = String(formData.get("customerId") ?? "").trim();
@@ -66,4 +66,32 @@ export async function dispatchSalesOrderAction(formData: FormData): Promise<void
   revalidatePath("/workspace/inventory");
   revalidatePath("/workspace/inventory/valuation");
   redirect("/workspace/sales?dispatched=1");
+}
+export async function createSalesInvoiceAction(formData: FormData): Promise<void> {
+  const salesOrderId = String(formData.get("salesOrderId") ?? "").trim();
+  const invoiceNumber = String(formData.get("invoiceNumber") ?? "");
+  const dueDate = String(formData.get("dueDate") ?? "").trim();
+  const dispatchLineIds = formData.getAll("dispatchLineId").map((value) => String(value).trim());
+  const lines = dispatchLineIds.map((dispatchLineId) => ({ dispatchLineId, quantity: String(formData.get("invoiceQuantity_" + dispatchLineId) ?? ""), taxRate: String(formData.get("taxRate_" + dispatchLineId) ?? "0") }));
+  try { await createSalesInvoiceDraft(await requireTenantContext(), { salesOrderId, invoiceNumber, dueDate: dueDate || undefined, lines }); }
+  catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/sales?error=forbidden");
+    if (error instanceof Error && /invoice number.*use/i.test(error.message)) redirect("/workspace/sales?error=invoice_duplicate");
+    if (error instanceof Error && /invoice|dispatched|quantity|date|tax/i.test(error.message)) redirect("/workspace/sales?error=invoice");
+    throw error;
+  }
+  revalidatePath("/workspace/sales");
+  redirect("/workspace/sales?invoiced=1");
+}
+
+export async function issueSalesInvoiceAction(formData: FormData): Promise<void> {
+  const invoiceId = String(formData.get("invoiceId") ?? "").trim();
+  try { await issueSalesInvoice(await requireTenantContext(), invoiceId); }
+  catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/sales?error=forbidden");
+    if (error instanceof Error && /invoice|dispatched|quantity/i.test(error.message)) redirect("/workspace/sales?error=invoice");
+    throw error;
+  }
+  revalidatePath("/workspace/sales");
+  redirect("/workspace/sales?issued=1");
 }
