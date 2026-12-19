@@ -544,17 +544,23 @@ export async function postValuedStockReconciliation(
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { id: true, remainingQuantity: true, unitCost: true },
       });
-      const result = difference.isPositive()
-        ? valueReceipt({ method, layers, movingAverage: { quantity: new Prisma.Decimal(0), inventoryValue: new Prisma.Decimal(0) }, layerId: movement.id, quantity, unitCost: surplusUnitCost! })
-        : valueIssue({ method, layers, movingAverage: { quantity: new Prisma.Decimal(0), inventoryValue: new Prisma.Decimal(0) }, quantity });
-      quantityDelta = result.quantityDelta;
-      valueDelta = result.valueDelta;
-      fifoAllocations = result.allocations;
       if (difference.isPositive()) {
+        const result = valueReceipt({
+          method, layers, movingAverage: { quantity: new Prisma.Decimal(0), inventoryValue: new Prisma.Decimal(0) },
+          layerId: movement.id, quantity, unitCost: surplusUnitCost!,
+        });
+        quantityDelta = result.quantityDelta;
+        valueDelta = result.valueDelta;
         await tx.inventoryCostLayer.create({
           data: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id, sourceMovementId: movement.id, originalQuantity: quantity, remainingQuantity: quantity, unitCost: surplusUnitCost! },
         });
       } else {
+        const result = valueIssue({
+          method, layers, movingAverage: { quantity: new Prisma.Decimal(0), inventoryValue: new Prisma.Decimal(0) }, quantity,
+        });
+        quantityDelta = result.quantityDelta;
+        valueDelta = result.valueDelta;
+        fifoAllocations = result.allocations;
         for (const layer of result.fifoLayers) {
           const previous = layers.find((item) => item.id === layer.id);
           if (previous && !previous.remainingQuantity.equals(layer.remainingQuantity)) {
