@@ -9,6 +9,9 @@ Padda uses a database-backed session foundation in `src/lib/session.ts`:
 - The browser cookie is HTTP-only, same-site and secure in production.
 - Sessions expire after 30 days and can be revoked server-side.
 - Session issuance accepts only a user ID supplied by a trusted authentication layer.
+- Session activity is refreshed at most once every five minutes to support useful last-seen information without writing on every request.
+- Legacy session cookies are migrated to the Padda cookie on successful session resolution and cleared on sign-out.
+- The profile displays the stored email-verification state; an address is never represented as verified merely because a user has a session.
 - The Padda cookie name is `padda_session`; the previous `nexuserp_session` cookie is accepted temporarily for existing sessions and cleared when a new Padda session is issued or the current session is revoked.
 
 The account security page at `/account/security` lists active sessions for the signed-in identity, identifies the current device, and allows an identity to revoke an individual other session or all other sessions. Server-side revocation is scoped by both user ID and session ID. The current session cannot be revoked through the remote-session action; use sign out for that.
