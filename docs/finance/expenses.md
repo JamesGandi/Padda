@@ -43,6 +43,10 @@ The starter chart also creates account 2400 for employee reimbursements payable.
 
 Expense reads require `expenses.read`; draft creation, submission and reimbursement require `expenses.manage`. Approval decisions continue to use the generic approval permissions and configured workflow assignees. Expense and payment queries are scoped to the active organization. Operational journals are created through the caller's transaction and inherit the organization scope.
 
+## Receipt attachments
+
+Expense claims can link to documents already marked `AVAILABLE` in the same organization. Each link records the attaching user and timestamp. Attachment and detach events are written to the organization audit log. Attachments cannot be detached after submission, and a document from another organization or a document that is not available cannot be linked. The expense register displays linked receipt metadata without exposing storage keys or public file URLs. This is a metadata-linking workflow; end-user binary upload and authorized download are not yet implemented because the repository does not yet have a configured private object-storage adapter.
+
 ## Current scope and follow-up
 
 The current reimbursement workflow supports one full payment per claim. Partial reimbursements, receipt/document attachments, advance payments, claim amendments after submission, and formal reversal/refund workflows are not yet implemented. They must be designed as explicit financial events rather than silently editing posted history.
