@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
-import { PERMISSIONS } from "@/lib/permissions";
-import { ForbiddenPermissionError } from "@/lib/permissions";
+import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import { listOrganizationMembers } from "./members";
 import type { TenantContext } from "@/lib/tenant";
 
