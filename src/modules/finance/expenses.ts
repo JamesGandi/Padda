@@ -297,3 +297,14 @@ export async function detachExpenseDocument(tenant: TenantContext, expenseId: st
     });
   });
 }
+
+
+export async function listAvailableExpenseDocuments(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.documentsRead);
+  return prisma.document.findMany({
+    where: { organizationId: tenant.organizationId, status: "AVAILABLE" },
+    select: { id: true, originalName: true, mediaType: true, sizeBytes: true, createdAt: true },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+}
