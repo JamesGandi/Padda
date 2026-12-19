@@ -279,7 +279,7 @@ export async function postValuedStockTransfer(
     throw new Error("Quantity must be positive and have no more than four decimal places.");
   }
 
-  return prisma.$transaction(async (tx) => {
+  return withSerializableRetry(() => prisma.$transaction(async (tx) => {
     const [product, source, destination, organization] = await Promise.all([
       tx.product.findFirst({
         where: { id: input.productId, organizationId: tenant.organizationId, isActive: true },
@@ -457,7 +457,7 @@ export async function postValuedStockTransfer(
       },
     });
     return { outbound, inbound, outboundValuation: outboundEntry, inboundValuation: inboundEntry };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
 }
 
 
@@ -490,7 +490,7 @@ export async function postValuedStockReconciliation(
     throw new Error("Surplus unit cost must be non-negative and have no more than four decimal places.");
   }
 
-  return prisma.$transaction(async (tx) => {
+  return withSerializableRetry(() => prisma.$transaction(async (tx) => {
     const [product, warehouse, organization, entries] = await Promise.all([
       tx.product.findFirst({
         where: { id: input.productId, organizationId: tenant.organizationId, isActive: true },
@@ -635,5 +635,5 @@ export async function postValuedStockReconciliation(
       },
     });
     return { reference, systemQuantity, countedQuantity, difference, movement, valuation };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
 }
