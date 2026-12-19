@@ -39,11 +39,12 @@ export async function confirmSalesOrder(tenant: TenantContext, salesOrderId: str
     if (activeProducts.length !== productIds.length) throw new Error("One or more order products are no longer active in this organization.");
     const [movements, reservations] = await Promise.all([
       tx.stockMovement.groupBy({ by: ["productId", "type"], where: { organizationId: tenant.organizationId, warehouseId, productId: { in: productIds } }, _sum: { quantity: true } }),
-      tx.stockReservation.groupBy({ by: ["productId"], where: { organizationId: tenant.organizationId, warehouseId, productId: { in: productIds }, status: StockReservationStatus.ACTIVE }, _sum: { quantity: true } }),
+      tx.stockReservation.findMany({ where: { organizationId: tenant.organizationId, warehouseId, productId: { in: productIds }, status: StockReservationStatus.ACTIVE }, select: { productId: true, quantity: true, fulfilledQuantity: true } }),
     ]);
     const onHand = new Map<string, Prisma.Decimal>();
     for (const row of movements) onHand.set(row.productId, (onHand.get(row.productId) ?? new Prisma.Decimal(0)).plus(signedStock(row.type, row._sum.quantity ?? new Prisma.Decimal(0))));
-    const reserved = new Map(reservations.map((row) => [row.productId, row._sum.quantity ?? new Prisma.Decimal(0)]));
+    const reserved = new Map<string, Prisma.Decimal>();
+    for (const row of reservations) reserved.set(row.productId, (reserved.get(row.productId) ?? new Prisma.Decimal(0)).plus(row.quantity.minus(row.fulfilledQuantity)));
     for (const [productId, quantity] of required) {
       const available = (onHand.get(productId) ?? new Prisma.Decimal(0)).minus(reserved.get(productId) ?? new Prisma.Decimal(0));
       if (available.lt(quantity)) throw new Error("Insufficient available stock for one or more order lines.");
