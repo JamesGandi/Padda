@@ -7,7 +7,7 @@ import { valueIssue, valueReceipt } from "./valuation-calculations";
 export type PostValuedMovementInput = {
   productId: string;
   warehouseId: string;
-  type: StockMovementType.RECEIPT | StockMovementType.ISSUE;
+  type: "RECEIPT" | "ISSUE";
   quantity: string;
   unitCost?: string;
   reference?: string;
