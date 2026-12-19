@@ -180,3 +180,12 @@ The Phase 1 foundation now includes separate organization-owned Customer and Sup
 - Partial invoicing is supported across multiple invoices for a dispatch line. Subtotal, tax and total use decimal arithmetic with four-place monetary rounding.
 - Tax rate is explicitly supplied per invoice line and defaults to zero; no jurisdiction-specific rate is assumed. Tax configuration, exemptions and compliance workflows remain future work.
 - Invoice issuance is audited and does not yet post accounts receivable, revenue, tax liabilities, customer payments or general-ledger entries. Those require a separate accounting subledger and posting workflow.
+
+## Accounts receivable foundation
+
+- Customer receipts are tenant-scoped records with unique organization-level receipt numbers, currency, payment method, received date and optional external reference.
+- Receipts can be allocated to one or more issued invoices belonging to the same customer and organization. Allocation currency must match invoice currency; allocations cannot exceed either the receipt amount or an invoice outstanding balance.
+- Partial allocations move invoices to PARTIALLY_PAID; fully allocated invoices move to PAID. Draft and void invoices cannot receive payments.
+- Unallocated receipt value remains explicitly visible as unapplied cash; it is not silently assigned to invoices or recognized as revenue.
+- Receivables balances are calculated from invoice totals less payment allocations. Overdue status is derived from due date and outstanding balance.
+- Receipt creation, allocations and invoice status updates are atomic and audited. Payment recording does not yet create bank reconciliation entries, cashbook postings, revenue recognition or general-ledger journals.
