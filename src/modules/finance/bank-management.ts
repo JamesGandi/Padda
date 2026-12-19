@@ -58,21 +58,39 @@ export async function importBankTransactions(tenant: TenantContext, bankAccountI
   // Check each statement date independently. A min/max batch range would
   // incorrectly reject rows on either side of an unrelated reconciliation
   // period even when no imported row falls inside that period.
-  const existingSession = await prisma.bankReconciliation.findFirst({
-    where: {
-      organizationId: tenant.organizationId,
-      bankAccountId,
-      OR: normalized.map((row) => ({
-        periodStart: { lte: row.transactionDate },
-        periodEnd: { gte: row.transactionDate },
-      })),
-    },
-    select: { id: true },
-  });
-  if (existingSession) throw new Error("Statement rows overlap an existing reconciliation session. Import before creating a session.");
-  const result = await prisma.bankTransaction.createMany({ data: normalized, skipDuplicates: true });
-  await prisma.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.bank_statement.imported", entityType: "BankAccount", entityId: bankAccount.id, metadata: { imported: result.count, submitted: rows.length } } });
-  return { imported: result.count, skipped: rows.length - result.count };
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const existingSession = await tx.bankReconciliation.findFirst({
+        where: {
+          organizationId: tenant.organizationId,
+          bankAccountId,
+          OR: normalized.map((row) => ({
+            periodStart: { lte: row.transactionDate },
+            periodEnd: { gte: row.transactionDate },
+          })),
+        },
+        select: { id: true },
+      });
+      if (existingSession) throw new Error("Statement rows overlap an existing reconciliation session. Import before creating a session.");
+      const result = await tx.bankTransaction.createMany({ data: normalized, skipDuplicates: true });
+      await tx.auditEvent.create({
+        data: {
+          organizationId: tenant.organizationId,
+          actorUserId: tenant.userId,
+          action: "finance.bank_statement.imported",
+          entityType: "BankAccount",
+          entityId: bankAccount.id,
+          metadata: { imported: result.count, submitted: rows.length },
+        },
+      });
+      return { imported: result.count, skipped: rows.length - result.count };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      throw new Error("Statement import conflicted with a reconciliation update. Refresh and retry.");
+    }
+    throw error;
+  }
 }
 
 export async function listBankAccounts(tenant: TenantContext) {
