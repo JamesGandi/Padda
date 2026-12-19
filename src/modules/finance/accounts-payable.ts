@@ -100,6 +100,63 @@ export async function issueSupplierBill(tenant: TenantContext, billId: string) {
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 }));
 }
 
+export type RecordSupplierPaymentInput = {
+  supplierId: string;
+  paymentNumber: string;
+  amount: string;
+  currency?: string;
+  paymentMethod: string;
+  reference?: string;
+  paidAt: string;
+  notes?: string;
+  allocations?: Array<{ billId: string; amount: string }>;
+};
+
+/** Records a supplier payment, allocates it to issued bills and posts AP/cash/advance entries atomically. */
+export async function recordSupplierPayment(tenant: TenantContext, input: RecordSupplierPaymentInput) {
+  assertPermission(tenant, PERMISSIONS.financeManage);
+  const paymentNumber = input.paymentNumber.trim().toUpperCase();
+  const paymentMethod = input.paymentMethod.trim();
+  const paidAt = new Date(input.paidAt);
+  const amount = positiveAmount(input.amount, "Payment amount");
+  if (!paymentNumber || paymentNumber.length > 64 || !paymentMethod || paymentMethod.length > 40 || !Number.isFinite(paidAt.getTime())) throw new Error("Payment number, method and a valid payment date are required.");
+  const allocations = input.allocations ?? [];
+  if (allocations.length > 100 || new Set(allocations.map((item) => item.billId)).size !== allocations.length) throw new Error("A bill may be allocated only once per payment, with at most 100 allocations.");
+  const requested = allocations.map((item) => ({ billId: item.billId, amount: positiveAmount(item.amount, "Allocation amount") }));
+  const allocatedTotal = requested.reduce((sum, item) => sum.plus(item.amount), new Prisma.Decimal(0));
+  if (allocatedTotal.gt(amount)) throw new Error("Allocations cannot exceed the payment amount.");
+  const unallocated = amount.minus(allocatedTotal);
+  return withRetry(() => prisma.$transaction(async (tx) => {
+    const supplier = await tx.supplier.findFirst({ where: { id: input.supplierId, organizationId: tenant.organizationId, isActive: true } });
+    if (!supplier) throw new Error("Active supplier not found.");
+    const currency = (input.currency ?? "NGN").trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must be a three-letter ISO currency code.");
+    const payment = await tx.supplierPayment.create({ data: { organizationId: tenant.organizationId, supplierId: supplier.id, paymentNumber, amount, currency, paymentMethod, reference: input.reference?.trim() || null, paidAt, notes: input.notes?.trim() || null } });
+    for (const item of requested) {
+      const bill = await tx.supplierBill.findFirst({ where: { id: item.billId, organizationId: tenant.organizationId, supplierId: supplier.id, status: SupplierBillStatus.ISSUED } });
+      if (!bill) throw new Error("Every allocation must target an issued bill belonging to this supplier.");
+      if (bill.currency !== currency) throw new Error("Supplier payment and bill currencies must match.");
+      const prior = await tx.supplierPaymentAllocation.aggregate({ where: { organizationId: tenant.organizationId, billId: bill.id }, _sum: { amount: true } });
+      const outstanding = bill.total.minus(prior._sum.amount ?? new Prisma.Decimal(0));
+      if (item.amount.gt(outstanding)) throw new Error("Allocation exceeds the supplier bill outstanding balance.");
+      await tx.supplierPaymentAllocation.create({ data: { organizationId: tenant.organizationId, paymentId: payment.id, billId: bill.id, amount: item.amount } });
+    }
+    const journalLines = [
+      ...(allocatedTotal.gt(0) ? [{ accountCode: "2000", mappingKey: "ACCOUNTS_PAYABLE", debit: allocatedTotal, description: "Settle supplier bills" }] : []),
+      ...(unallocated.gt(0) ? [{ accountCode: "1400", mappingKey: "SUPPLIER_ADVANCES", debit: unallocated, description: "Unallocated supplier advance" }] : []),
+      { accountCode: "1000", mappingKey: "CASH", credit: amount, description: "Supplier payment from cash or bank" },
+    ];
+    await postOperationalJournal(tx, tenant, { journalNumber: ("SP-" + payment.id).slice(0, 64), sourceType: "SUPPLIER_PAYMENT", sourceId: payment.id, description: "Supplier payment " + payment.paymentNumber + " — " + supplier.name, postingDate: paidAt, currency, lines: journalLines });
+    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.supplier_payment.recorded", entityType: "SupplierPayment", entityId: payment.id, metadata: { paymentNumber, supplierId: supplier.id, amount: amount.toString(), allocated: allocatedTotal.toString(), unallocated: unallocated.toString(), currency } } });
+    return tx.supplierPayment.findUniqueOrThrow({ where: { id: payment.id }, include: { allocations: true } });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 }));
+}
+
+export async function listSupplierPayments(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  return prisma.supplierPayment.findMany({ where: { organizationId: tenant.organizationId }, include: { supplier: { select: { id: true, code: true, name: true } }, allocations: true }, orderBy: [{ paidAt: "desc" }, { paymentNumber: "asc" }], take: 200 });
+}
+
 export async function listSupplierBills(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.financeRead);
   return prisma.supplierBill.findMany({ where: { organizationId: tenant.organizationId }, include: { supplier: { select: { id: true, code: true, name: true } }, lines: true }, orderBy: [{ issueDate: "desc" }, { billNumber: "asc" }], take: 200 });
@@ -107,6 +164,10 @@ export async function listSupplierBills(tenant: TenantContext) {
 
 export async function listAccountsPayable(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.financeRead);
-  const bills = await prisma.supplierBill.findMany({ where: { organizationId: tenant.organizationId, status: SupplierBillStatus.ISSUED }, include: { supplier: { select: { id: true, code: true, name: true } } }, orderBy: [{ dueDate: "asc" }, { issueDate: "asc" }], take: 500 });
-  return bills.map((bill) => ({ ...bill, outstandingAmount: bill.total, isOverdue: Boolean(bill.dueDate && bill.dueDate.getTime() < Date.now()) }));
+  const bills = await prisma.supplierBill.findMany({ where: { organizationId: tenant.organizationId, status: SupplierBillStatus.ISSUED }, include: { supplier: { select: { id: true, code: true, name: true } }, allocations: { select: { amount: true } } }, orderBy: [{ dueDate: "asc" }, { issueDate: "asc" }], take: 500 });
+  return bills.map((bill) => {
+    const paid = bill.allocations.reduce((sum, allocation) => sum.plus(allocation.amount), new Prisma.Decimal(0));
+    const outstandingAmount = bill.total.minus(paid);
+    return { ...bill, outstandingAmount, isOverdue: outstandingAmount.gt(0) && Boolean(bill.dueDate && bill.dueDate.getTime() < Date.now()) };
+  }).filter((bill) => bill.outstandingAmount.gt(0));
 }
