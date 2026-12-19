@@ -28,6 +28,7 @@ Operational postings run in the same database transaction as their originating b
 - Goods receipt: debit Inventory (1200) and credit Goods received not invoiced (2200) for received purchase-order quantities at their recorded unit cost.
 - Inventory dispatch: debit Cost of goods sold (5000) and credit Inventory (1200) for actual FIFO or weighted-average issue value. Zero-value dispatches do not create zero-value journals.
 - Each generated journal carries a source type and source ID protected by the organization-scoped unique key, supporting safe retries and traceability.
+- Operational posting purposes are mapped to active organization-owned ledger accounts. The starter chart seeds defaults, and authorized finance administrators can change mappings in the ledger workspace. Mapping account types are validated (for example, revenue mappings must point to revenue accounts).
 
 These are initial default account-code mappings from the starter chart. Organizations with customized charts still need an account-mapping settings interface before the flows are fully configurable. Payment-method-specific bank accounts and jurisdiction-specific tax configuration are also pending.
 
