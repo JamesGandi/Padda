@@ -62,6 +62,10 @@ describe("sales order foundation", () => {
     const firstDispatch = await dispatchSalesOrder(tenant, { salesOrderId: second.id, dispatchNumber: "DN-001", lines: [{ salesOrderLineId: confirmedSecond.lines[0].id, quantity: "2" }] });
     expect(firstDispatch.dispatchNumber).toBe("DN-001");
     expect(firstDispatch.lines[0].stockMovement.valuationEntry?.valueDelta.toString()).toBe("-200");
+    const firstDispatchJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "SALES_DISPATCH", sourceId: firstDispatch.id }, include: { lines: { include: { account: true } } } });
+    expect(firstDispatchJournal.status).toBe("POSTED");
+    expect(firstDispatchJournal.lines.find((line) => line.account.code === "5000")?.debit.toString()).toBe("200");
+    expect(firstDispatchJournal.lines.find((line) => line.account.code === "1200")?.credit.toString()).toBe("200");
     expect((await prisma.salesOrder.findUniqueOrThrow({ where: { id: second.id } })).status).toBe("CONFIRMED");
     const partialReservation = await prisma.stockReservation.findUniqueOrThrow({ where: { salesOrderLineId: confirmedSecond.lines[0].id } });
     expect(partialReservation.fulfilledQuantity.toString()).toBe("2");
@@ -70,6 +74,7 @@ describe("sales order foundation", () => {
     await expect(confirmSalesOrder(tenant, competingOrder.id, warehouse.id)).rejects.toThrow("Insufficient available stock");
     const finalDispatch = await dispatchSalesOrder(tenant, { salesOrderId: second.id, dispatchNumber: "DN-002", lines: [{ salesOrderLineId: confirmedSecond.lines[0].id, quantity: "2" }] });
     expect(finalDispatch.lines).toHaveLength(1);
+    expect(await prisma.journalEntry.count({ where: { organizationId: organization.id, sourceType: "SALES_DISPATCH", sourceId: finalDispatch.id, status: "POSTED" } })).toBe(1);
     expect((await prisma.salesOrder.findUniqueOrThrow({ where: { id: second.id } })).status).toBe("COMPLETED");
     expect((await prisma.stockReservation.findUniqueOrThrow({ where: { salesOrderLineId: confirmedSecond.lines[0].id } })).status).toBe("FULFILLED");
     const endingBalance = await prisma.movingAverageBalance.findUniqueOrThrow({ where: { organizationId_productId_warehouseId: { organizationId: organization.id, productId: product.id, warehouseId: warehouse.id } } });
