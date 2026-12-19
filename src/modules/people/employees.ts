@@ -43,8 +43,8 @@ export async function createEmployee(tenant: TenantContext, input: CreateEmploye
   try {
     return await prisma.$transaction(async tx => {
       if (userId) {
-        const user = await tx.user.findUnique({ where: { id: userId }, select: { id: true } });
-        if (!user) throw new Error("Linked Padda identity was not found.");
+        const membership = await tx.membership.findFirst({ where: { organizationId: tenant.organizationId, userId, status: "ACTIVE" }, select: { id: true } });
+        if (!membership) throw new Error("Linked Padda identity must have an active membership in this organization.");
       }
       const employee = await tx.employee.create({ data: {
         organizationId: tenant.organizationId, employeeNumber, firstName, lastName, workEmail,
