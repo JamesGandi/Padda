@@ -54,7 +54,7 @@ export async function createSalesOrder(tenant: TenantContext, input: CreateSales
       await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "sales.order.draft_created", entityType: "SalesOrder", entityId: order.id, metadata: { orderNumber: order.orderNumber, customerId: customer.id, lineCount: lines.length, total: subtotal.toString(), currency: organization.currency } } });
       return tx.salesOrder.findUniqueOrThrow({
         where: { id: order.id },
-        include: { customer: { select: { id: true, code: true, name: true } }, lines: { orderBy: { lineNumber: "asc" } } },
+        include: { customer: { select: { id: true, code: true, name: true } }, lines: { orderBy: { lineNumber: "asc" }, include: { reservation: true } } },
       });
     });
   } catch (error) {
