@@ -70,7 +70,7 @@ export async function createApprovalWorkflow(tenant: TenantContext, input: Creat
         organizationId: tenant.organizationId,
         name,
         subjectType,
-        steps: { create: steps.map((step) => ({ organizationId: tenant.organizationId, ...step })) },
+        steps: { create: steps },
       },
       include: { steps: { orderBy: { stepOrder: "asc" } } },
     });
