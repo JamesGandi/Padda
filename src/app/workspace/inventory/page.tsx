@@ -6,7 +6,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { listProducts } from "@/modules/inventory/products";
 import { listWarehouses } from "@/modules/inventory/warehouses";
 import { listStockMovements } from "@/modules/inventory/stock-movements";
-import { createProductAction, createWarehouseAction } from "./actions";
+import { createProductAction, createWarehouseAction, createStockMovementAction, transferStockAction } from "./actions";
 
 function SectionHeading({ title, description }: { title: string; description: string }) {
   return (
@@ -25,6 +25,9 @@ const messages: Record<string, string> = {
   "warehouse-fields": "Enter a warehouse code and name.",
   "warehouse-code": "That warehouse code is already used in this organization.",
   forbidden: "Your role does not allow that operation.",
+  "movement-fields": "Choose a product, warehouse, movement type and a valid quantity.",
+  "transfer-fields": "Choose a product, source, destination and a valid quantity.",
+  "transfer-same-warehouse": "Choose two different warehouses for a transfer.",
 };
 
 export default async function InventoryPage({ searchParams }: Props) {
@@ -52,6 +55,9 @@ export default async function InventoryPage({ searchParams }: Props) {
   const canReadProducts = hasPermission(tenant, PERMISSIONS.productsRead);
   const canReadWarehouses = hasPermission(tenant, PERMISSIONS.warehousesRead);
   const canReadStock = hasPermission(tenant, PERMISSIONS.stockRead);
+  const canReceiveStock = hasPermission(tenant, PERMISSIONS.stockReceive);
+  const canIssueStock = hasPermission(tenant, PERMISSIONS.stockIssue);
+  const canAdjustStock = hasPermission(tenant, PERMISSIONS.stockAdjust);
 
   const [products, warehouses, movements] = await Promise.all([
     canReadProducts ? listProducts(tenant, { take: 100 }) : Promise.resolve([]),
@@ -164,6 +170,75 @@ export default async function InventoryPage({ searchParams }: Props) {
 
       <section>
         <SectionHeading title="Recent stock movements" description="Latest receipts, issues, adjustments and transfers recorded in the ledger." />
+        {(canReceiveStock || canIssueStock || canAdjustStock) && canReadProducts && canReadWarehouses && (
+          <div className="mb-5 grid gap-4 lg:grid-cols-2">
+            <form action={createStockMovementAction} className="rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="mb-3 font-semibold">Record stock movement</h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-slate-600">Product
+                  <select name="productId" required className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                    {products.map((product) => <option key={product.id} value={product.id}>{product.sku} — {product.name}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Warehouse
+                  <select name="warehouseId" required className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                    {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {warehouse.name}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Movement type
+                  <select name="type" required className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                    {canReceiveStock && <option value="RECEIPT">Receipt</option>}
+                    {canIssueStock && <option value="ISSUE">Issue</option>}
+                    {canAdjustStock && <><option value="ADJUSTMENT_IN">Adjustment in</option><option value="ADJUSTMENT_OUT">Adjustment out</option></>}
+                  </select>
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Quantity
+                  <input name="quantity" required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,4})?" placeholder="0.0000" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Unit cost (optional)
+                  <input name="unitCost" inputMode="decimal" pattern="[0-9]+([.][0-9]{1,4})?" placeholder="0.00" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+                </label>
+                <label className="text-xs font-semibold text-slate-600">Reference (optional)
+                  <input name="reference" maxLength={120} placeholder="Delivery note / reference" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+                </label>
+              </div>
+              <label className="mt-3 block text-xs font-semibold text-slate-600">Note (optional)
+                <input name="note" maxLength={500} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+              </label>
+              <button type="submit" className="mt-4 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Post movement</button>
+            </form>
+
+            {canAdjustStock && (
+              <form action={transferStockAction} className="rounded-xl border border-slate-200 bg-white p-4">
+                <h3 className="mb-3 font-semibold">Transfer between warehouses</h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Product
+                    <select name="productId" required className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                      {products.map((product) => <option key={product.id} value={product.id}>{product.sku} — {product.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-slate-600">From
+                    <select name="sourceWarehouseId" required className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                      {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-slate-600">To
+                    <select name="destinationWarehouseId" required className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                      {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Quantity
+                    <input name="quantity" required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,4})?" placeholder="0.0000" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+                  </label>
+                </div>
+                <label className="mt-3 block text-xs font-semibold text-slate-600">Note (optional)
+                  <input name="note" maxLength={500} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+                </label>
+                <button type="submit" className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-700">Post transfer</button>
+              </form>
+            )}
+          </div>
+        )}
         {!canReadStock ? (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">You do not have permission to view stock movements.</div>
         ) : movements.length === 0 ? (
