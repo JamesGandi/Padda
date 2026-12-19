@@ -127,6 +127,7 @@ model Organization {
   ledgerAccountMappings LedgerAccountMapping[]
   journalLines JournalEntryLine[]
   documents Document[]
+  notifications Notification[]
 
   @@index([createdAt])
 }
@@ -146,6 +147,7 @@ model User {
   personalWorkspace PersonalWorkspace?
   sentInvitations OrganizationInvitation[] @relation("OrganizationInvitationInviter")
   uploadedDocuments Document[]
+  notifications Notification[]
 }
 
 /// Personal Padda experience settings, independent of organization membership.
@@ -194,6 +196,26 @@ model Document {
   @@unique([organizationId, storageKey])
   @@index([organizationId, status, createdAt])
   @@index([organizationId, uploadedByUserId, createdAt])
+}
+
+
+/// Tenant-scoped in-app notification addressed to one active organization member.
+/// Notifications are private to their recipient; organization membership is rechecked on creation.
+model Notification {
+  id             String       @id @default(cuid())
+  organizationId String
+  recipientUserId String
+  type           String
+  title          String
+  body           String
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  recipient      User         @relation(fields: [recipientUserId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, recipientUserId, readAt, createdAt])
+  @@index([recipientUserId, createdAt])
 }
 
 model Session {
