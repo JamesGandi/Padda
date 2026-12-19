@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
-import { createAccountingPeriod, closeAccountingPeriod, reopenAccountingPeriod } from "@/modules/finance/accounting-periods";
+import { createAccountingPeriod, closeAccountingPeriod, reopenAccountingPeriod, generateFiscalYearPeriods } from "@/modules/finance/accounting-periods";
 
 export async function createAccountingPeriodAction(formData: FormData): Promise<void> {
   try {
@@ -44,4 +44,19 @@ export async function reopenAccountingPeriodAction(formData: FormData): Promise<
   revalidatePath("/workspace/finance/periods");
   revalidatePath("/workspace/finance/ledger");
   redirect("/workspace/finance/periods?reopened=1");
+}
+
+export async function generateFiscalYearPeriodsAction(formData: FormData): Promise<void> {
+  try {
+    await generateFiscalYearPeriods(await requireTenantContext(), {
+      fiscalYearName: String(formData.get("fiscalYearName") ?? ""),
+      startDate: String(formData.get("startDate") ?? ""),
+    });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/periods?error=forbidden");
+    if (error instanceof Error && /fiscal|period|date|overlap|conflict|month/i.test(error.message)) redirect("/workspace/finance/periods?error=fiscal");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/periods");
+  redirect("/workspace/finance/periods?generated=1");
 }
