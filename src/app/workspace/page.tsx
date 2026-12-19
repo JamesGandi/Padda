@@ -4,6 +4,7 @@ import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { listMyOrganizations } from "@/modules/organizations/current-user";
 import { switchOrganizationAction } from "./actions";
+import { getBusinessDashboard } from "@/modules/dashboard/business-dashboard";
 
 type Props = { searchParams: Promise<{ error?: string }> };
 
@@ -54,6 +55,25 @@ export default async function WorkspacePage({ searchParams }: Props) {
         <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">Your workspace is ready</p>
         <h2 className="mt-3 text-2xl font-semibold">A secure foundation for connected operations.</h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-emerald-100/75">Your organization and owner membership are active. Operational modules will appear here as their end-to-end workflows are completed.</p>
+      </section>
+      <section aria-labelledby="business-overview" className="mt-8">
+        <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-emerald-700">Business overview</p>
+            <h2 id="business-overview" className="mt-1 text-xl font-semibold text-slate-900">Operational snapshot</h2>
+          </div>
+          <p className="text-xs text-slate-500">Only metrics permitted by your organization role are shown.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {dashboard.products !== null && <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-500">Active products</p><p className="mt-2 text-2xl font-semibold tabular-nums">{dashboard.products}</p><Link href="/workspace/inventory" className="mt-2 inline-block text-xs font-semibold text-emerald-800">View inventory →</Link></article>}
+          {dashboard.customers !== null && <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-500">Active customers</p><p className="mt-2 text-2xl font-semibold tabular-nums">{dashboard.customers}</p><Link href="/workspace/parties" className="mt-2 inline-block text-xs font-semibold text-emerald-800">View customers →</Link></article>}
+          {dashboard.suppliers !== null && <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-500">Active suppliers</p><p className="mt-2 text-2xl font-semibold tabular-nums">{dashboard.suppliers}</p><Link href="/workspace/parties" className="mt-2 inline-block text-xs font-semibold text-emerald-800">View suppliers →</Link></article>}
+          {dashboard.openSalesOrders !== null && <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-500">Open sales orders</p><p className="mt-2 text-2xl font-semibold tabular-nums">{dashboard.openSalesOrders}</p><Link href="/workspace/sales" className="mt-2 inline-block text-xs font-semibold text-emerald-800">View sales →</Link></article>}
+          {dashboard.openPurchaseOrders !== null && <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-500">Open purchase orders</p><p className="mt-2 text-2xl font-semibold tabular-nums">{dashboard.openPurchaseOrders}</p><Link href="/workspace/procurement" className="mt-2 inline-block text-xs font-semibold text-emerald-800">View procurement →</Link></article>}
+          {dashboard.unpaidInvoices !== null && <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-500">Issued / partly paid invoices</p><p className="mt-2 text-2xl font-semibold tabular-nums">{dashboard.unpaidInvoices}</p><Link href="/workspace/finance/receivables" className="mt-2 inline-block text-xs font-semibold text-emerald-800">View receivables →</Link></article>}
+          {dashboard.issuedSupplierBills !== null && <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-500">Issued supplier bills</p><p className="mt-2 text-2xl font-semibold tabular-nums">{dashboard.issuedSupplierBills}</p><Link href="/workspace/finance/payables" className="mt-2 inline-block text-xs font-semibold text-emerald-800">View payables →</Link></article>}
+          {dashboard.postedJournals !== null && <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-sm text-slate-500">Posted journal entries</p><p className="mt-2 text-2xl font-semibold tabular-nums">{dashboard.postedJournals}</p><Link href="/workspace/finance/ledger" className="mt-2 inline-block text-xs font-semibold text-emerald-800">View ledger →</Link></article>}
+        </div>
       </section>
       <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[
