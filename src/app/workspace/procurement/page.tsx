@@ -19,9 +19,10 @@ export default async function ProcurementPage({ searchParams }: Props) {
   const canRead = hasPermission(tenant, PERMISSIONS.procurementRead);
   const canManage = hasPermission(tenant, PERMISSIONS.procurementManage);
   const canReceive = canManage && hasPermission(tenant, PERMISSIONS.stockReceive) && hasPermission(tenant, PERMISSIONS.warehousesRead);
-  const [suppliers, orders] = await Promise.all([
+  const [suppliers, orders, warehouses] = await Promise.all([
     canManage ? listSuppliers(tenant) : Promise.resolve([]),
     canRead ? listPurchaseOrders(tenant) : Promise.resolve([]),
+    canReceive ? listWarehouses(tenant) : Promise.resolve([]),
   ]);
   const messages: Record<string, string> = { duplicate: "That order number is already in use.", forbidden: "Your role does not allow that operation.", invalid: "Check the supplier and order details, then try again.", transition: "That order is no longer a draft or is unavailable.", receipt: "Goods could not be received. Check the order status, warehouse, receipt number and outstanding quantity." };
   return (
