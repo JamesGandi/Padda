@@ -93,6 +93,7 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Active organization switching for users with multiple active memberships, with server-side membership verification
 - Tenant-scoped organization member directory with `members.read` permission enforcement
 - Secure invitation records with hashed, seven-day single-use tokens; acceptance requires a matching account with a verified email, assigns the invited role transactionally and writes audit events
+- Administrator invitation issuance UI with role selection, one-time share link, and session-bound acceptance page; email delivery and production sign-in remain unconnected
 - Pending invitation summaries that never expose token hashes or bearer tokens
 - Organization role and permission review page with tenant-scoped role data and member/invitation counts
 - Guarded organization member role replacement service and workspace controls, with final-Owner protection, self-lockout prevention, system-role assignment restrictions and audit events
