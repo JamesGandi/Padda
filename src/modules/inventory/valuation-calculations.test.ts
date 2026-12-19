@@ -70,4 +70,31 @@ describe("inventory valuation calculations", () => {
       quantity: d("2"),
     })).toThrow("Insufficient FIFO stock");
   });
+
+  it("preserves the remaining weighted-average carrying value after a partial issue", () => {
+    const result = valueIssue({
+      method: InventoryCostingMethod.WEIGHTED_AVERAGE,
+      layers: [],
+      movingAverage: { quantity: d("8"), inventoryValue: d("100") },
+      quantity: d("3"),
+    });
+    expect(result.quantityDelta.toString()).toBe("-3");
+    expect(result.valueDelta.toString()).toBe("-37.5");
+    expect(result.movingAverage.quantity.toString()).toBe("5");
+    expect(result.movingAverage.inventoryValue.toString()).toBe("62.5");
+  });
+
+  it("can receive transferred FIFO cost without changing the original unit cost", () => {
+    const result = valueReceipt({
+      method: InventoryCostingMethod.FIFO,
+      layers: [],
+      movingAverage: emptyAverage,
+      layerId: "transfer-in",
+      quantity: d("2.5"),
+      unitCost: d("17.25"),
+    });
+    expect(result.valueDelta.toString()).toBe("43.125");
+    expect(result.fifoLayers[0].unitCost.toString()).toBe("17.25");
+  });
+
 });
