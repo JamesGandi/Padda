@@ -71,7 +71,7 @@ describe("expense management", () => {
         organizationId: organization.id,
         name: "Expense workflow " + suffix,
         subjectType: "EXPENSE",
-        steps: { create: [{ organizationId: organization.id, stepOrder: 1, name: "Manager review", approverRoleId: role.id }] },
+        steps: { create: [{ stepOrder: 1, name: "Manager review", approverRoleId: role.id }] },
       },
     });
     const request = await submitExpenseForApproval(tenant, expense.id);
