@@ -135,3 +135,8 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 ## Release discipline
 
 A feature is not considered complete merely because a page exists. It must have server-side authorization, tenant-safe data access, validation, auditability where appropriate, tests, and a clear failure path. Database changes require reviewed migrations before production deployment. Until authentication, migrations, monitoring, backups and operational controls are complete, Padda remains a development build and must not hold production business data.
+
+
+## Customer and supplier master data
+
+The Phase 1 foundation now includes separate organization-owned Customer and Supplier records. Each directory has dedicated read/manage permissions, tenant-scoped unique codes and search, validated contact fields, audit events for creation and archival, and archive-instead-of-delete behavior. These records are the master-data foundation for subsequent sales, invoicing, procurement, and accounts-payable workflows. The current first release supports create, list, search, and archive; editing, bulk import, duplicate detection across contact details, and transaction linkage remain subsequent work.
