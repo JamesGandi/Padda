@@ -122,3 +122,53 @@ export async function listJournalEntries(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.ledgerRead);
   return prisma.journalEntry.findMany({ where: { organizationId: tenant.organizationId }, include: { lines: { include: { account: { select: { id: true, code: true, name: true, type: true } } }, orderBy: { lineNumber: "asc" } }, reversalEntry: { select: { id: true, journalNumber: true } } }, orderBy: [{ postingDate: "desc" }, { journalNumber: "asc" }], take: 200 });
 }
+
+const STARTER_ACCOUNTS: Array<{ code: string; name: string; type: AccountType; description: string; isControl?: boolean }> = [
+  { code: "1000", name: "Cash and cash equivalents", type: "ASSET", description: "Cash on hand and bank balances.", isControl: true },
+  { code: "1100", name: "Accounts receivable", type: "ASSET", description: "Amounts due from customers.", isControl: true },
+  { code: "1200", name: "Inventory", type: "ASSET", description: "Inventory held for sale or production.", isControl: true },
+  { code: "1300", name: "Input tax recoverable", type: "ASSET", description: "Recoverable indirect taxes, where applicable." },
+  { code: "2000", name: "Accounts payable", type: "LIABILITY", description: "Amounts owed to suppliers.", isControl: true },
+  { code: "2100", name: "Output tax payable", type: "LIABILITY", description: "Indirect taxes payable, where applicable." },
+  { code: "2200", name: "Goods received not invoiced", type: "LIABILITY", description: "Supplier goods received pending supplier invoice." },
+  { code: "3000", name: "Owner capital", type: "EQUITY", description: "Capital introduced by owners." },
+  { code: "3100", name: "Retained earnings", type: "EQUITY", description: "Accumulated retained earnings." },
+  { code: "4000", name: "Sales revenue", type: "REVENUE", description: "Revenue from goods and services." },
+  { code: "5000", name: "Cost of goods sold", type: "EXPENSE", description: "Cost recognized for inventory dispatched." },
+  { code: "6000", name: "Operating expenses", type: "EXPENSE", description: "General operating expenditure." },
+];
+
+export async function seedStarterChartOfAccounts(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.ledgerManage);
+  return prisma.$transaction(async (tx) => {
+    const created = [];
+    for (const account of STARTER_ACCOUNTS) {
+      const existing = await tx.chartOfAccount.findFirst({ where: { organizationId: tenant.organizationId, code: account.code } });
+      if (existing) { created.push(existing); continue; }
+      created.push(await tx.chartOfAccount.create({ data: { organizationId: tenant.organizationId, ...account } }));
+    }
+    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.starter_chart_seeded", entityType: "ChartOfAccount", entityId: tenant.organizationId, metadata: { accountCount: created.length } } });
+    return created;
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
+export async function getTrialBalance(tenant: TenantContext, asOf?: Date) {
+  assertPermission(tenant, PERMISSIONS.ledgerRead);
+  if (asOf && !Number.isFinite(asOf.getTime())) throw new Error("Trial balance date is invalid.");
+  const accounts = await prisma.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, isActive: true }, orderBy: [{ code: "asc" }] });
+  const lines = await prisma.journalEntryLine.findMany({ where: { organizationId: tenant.organizationId, journalEntry: { organizationId: tenant.organizationId, status: JournalEntryStatus.POSTED, ...(asOf ? { postingDate: { lte: asOf } } : {}) } }, select: { accountId: true, debit: true, credit: true } });
+  const balances = new Map<string, { debit: Prisma.Decimal; credit: Prisma.Decimal }>();
+  for (const line of lines) {
+    const balance = balances.get(line.accountId) ?? { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) };
+    balance.debit = balance.debit.plus(line.debit);
+    balance.credit = balance.credit.plus(line.credit);
+    balances.set(line.accountId, balance);
+  }
+  const rows = accounts.map((account) => {
+    const balance = balances.get(account.id) ?? { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) };
+    const net = balance.debit.minus(balance.credit);
+    return { accountId: account.id, code: account.code, name: account.name, type: account.type, debit: net.gt(0) ? net : new Prisma.Decimal(0), credit: net.lt(0) ? net.abs() : new Prisma.Decimal(0) };
+  });
+  const totals = rows.reduce((sum, row) => ({ debit: sum.debit.plus(row.debit), credit: sum.credit.plus(row.credit) }), { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) });
+  return { asOf: asOf ?? new Date(), rows, totals, isBalanced: totals.debit.equals(totals.credit) };
+}
