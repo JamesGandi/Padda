@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireTenantContext } from "@/lib/tenant";
-import { createProduct, ProductSkuUnavailableError } from "@/modules/inventory/products";
-import { createWarehouse, WarehouseCodeUnavailableError } from "@/modules/inventory/warehouses";
+import { createProduct, updateProduct, archiveProduct, ProductSkuUnavailableError } from "@/modules/inventory/products";
+import { createWarehouse, updateWarehouse, archiveWarehouse, WarehouseCodeUnavailableError } from "@/modules/inventory/warehouses";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { StockMovementType } from "@prisma/client";
 import { createStockMovement, transferStock } from "@/modules/inventory/stock-movements";
@@ -126,4 +126,79 @@ export async function transferStockAction(formData: FormData): Promise<void> {
 
   revalidatePath("/workspace/inventory");
   redirect("/workspace/inventory?created=transfer");
+}
+
+
+export async function updateProductAction(formData: FormData): Promise<void> {
+  const productId = String(formData.get("productId") ?? "").trim();
+  const sku = String(formData.get("sku") ?? "").trim();
+  const name = String(formData.get("name") ?? "").trim();
+  const unit = String(formData.get("unit") ?? "").trim();
+
+  if (!productId || !sku || !name || !unit) redirect("/workspace/inventory?error=product-fields");
+
+  try {
+    const tenant = await requireTenantContext();
+    await updateProduct(tenant, productId, { sku, name, unit });
+  } catch (error) {
+    if (error instanceof ProductSkuUnavailableError) redirect("/workspace/inventory?error=product-sku");
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
+    throw error;
+  }
+
+  revalidatePath("/workspace/inventory");
+  redirect("/workspace/inventory?updated=product");
+}
+
+export async function archiveProductAction(formData: FormData): Promise<void> {
+  const productId = String(formData.get("productId") ?? "").trim();
+  if (!productId) redirect("/workspace/inventory?error=product-fields");
+
+  try {
+    const tenant = await requireTenantContext();
+    await archiveProduct(tenant, productId);
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
+    throw error;
+  }
+
+  revalidatePath("/workspace/inventory");
+  redirect("/workspace/inventory?archived=product");
+}
+
+export async function updateWarehouseAction(formData: FormData): Promise<void> {
+  const warehouseId = String(formData.get("warehouseId") ?? "").trim();
+  const code = String(formData.get("code") ?? "").trim();
+  const name = String(formData.get("name") ?? "").trim();
+  const address = String(formData.get("address") ?? "").trim();
+
+  if (!warehouseId || !code || !name) redirect("/workspace/inventory?error=warehouse-fields");
+
+  try {
+    const tenant = await requireTenantContext();
+    await updateWarehouse(tenant, warehouseId, { code, name, address });
+  } catch (error) {
+    if (error instanceof WarehouseCodeUnavailableError) redirect("/workspace/inventory?error=warehouse-code");
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
+    throw error;
+  }
+
+  revalidatePath("/workspace/inventory");
+  redirect("/workspace/inventory?updated=warehouse");
+}
+
+export async function archiveWarehouseAction(formData: FormData): Promise<void> {
+  const warehouseId = String(formData.get("warehouseId") ?? "").trim();
+  if (!warehouseId) redirect("/workspace/inventory?error=warehouse-fields");
+
+  try {
+    const tenant = await requireTenantContext();
+    await archiveWarehouse(tenant, warehouseId);
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
+    throw error;
+  }
+
+  revalidatePath("/workspace/inventory");
+  redirect("/workspace/inventory?archived=warehouse");
 }
