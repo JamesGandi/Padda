@@ -138,8 +138,8 @@ export async function dispatchSalesOrder(tenant: TenantContext, input: DispatchS
         postingDate: dispatch.dispatchedAt,
         currency: organization.currency,
         lines: [
-          { accountCode: "5000", debit: dispatchCost, description: "Cost of goods sold" },
-          { accountCode: "1200", credit: dispatchCost, description: "Inventory issued" },
+          { accountCode: "5000", mappingKey: "COST_OF_GOODS_SOLD", debit: dispatchCost, description: "Cost of goods sold" },
+          { accountCode: "1200", mappingKey: "INVENTORY", credit: dispatchCost, description: "Inventory issued" },
         ],
       });
     }
