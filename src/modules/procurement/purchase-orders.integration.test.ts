@@ -59,7 +59,14 @@ describe("purchase order foundation", () => {
     expect(await prisma.inventoryValuationEntry.count({ where: { organizationId: organization.id } })).toBe(2);
     const balance = await prisma.movingAverageBalance.findUniqueOrThrow({ where: { organizationId_productId_warehouseId: { organizationId: organization.id, productId: product.id, warehouseId: warehouse.id } } });
     expect(balance.quantityOnHand.toString()).toBe("4");
-    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.receipt.posted" } })).toBe(2);
+    const fifoProduct = await prisma.product.create({ data: { organizationId: organization.id, sku: "RICE-FIFO", name: "Rice 10kg", costingMethod: "FIFO" } });
+    const fifoOrder = await createPurchaseOrder(tenant, { supplierId: supplier.id, orderNumber: "PO-FIFO", lines: [{ productId: fifoProduct.id, quantity: "3", unitCost: "200" }] });
+    await decidePurchaseOrder(tenant, fifoOrder.id, "approve");
+    await receivePurchaseOrder(tenant, { purchaseOrderId: fifoOrder.id, receiptNumber: "GRN-FIFO", warehouseId: warehouse.id, lines: [{ purchaseOrderLineId: fifoOrder.lines[0].id, quantity: "3" }] });
+    const fifoLayer = await prisma.inventoryCostLayer.findFirstOrThrow({ where: { organizationId: organization.id, productId: fifoProduct.id, warehouseId: warehouse.id } });
+    expect(fifoLayer.remainingQuantity.toString()).toBe("3");
+    expect(fifoLayer.unitCost.toString()).toBe("200");
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.receipt.posted" } })).toBe(3);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.approved", entityId: order.id } })).toBe(1);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.cancelled", entityId: cancellable.id } })).toBe(1);
     await expect(listPurchaseOrders({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
