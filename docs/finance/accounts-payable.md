@@ -22,7 +22,7 @@ Padda's Phase 1 accounts-payable workflow begins with supplier bills matched to 
 - Tax is entered as an amount; Padda does not assume a statutory rate.
 - Draft bills do not post to the ledger. Issuance is the posting event.
 - The current workspace creates a draft from one receipt line at a time. Multi-line supplier bills, price variances, non-PO expense bills, supplier credit notes, supplier payment allocation, and bank reconciliation remain planned Phase 1 work.
-- Accounts payable currently reports the full issued bill amount as outstanding because supplier payments have not yet been implemented.
+- Supplier payments can be recorded against issued bills. Allocations reduce each bill's outstanding balance, and unallocated amounts are posted as supplier advances. Payments are source-linked and audited.
 
 ## Default ledger mappings
 
@@ -31,3 +31,6 @@ Padda's Phase 1 accounts-payable workflow begins with supplier bills matched to 
 - ACCOUNTS_PAYABLE → starter account 2000
 
 Organizations can configure these mappings in the general-ledger workspace. The mapped account must be active and have the expected account type.
+## Supplier payments
+
+A payment can be allocated to one or more issued bills for the same supplier. The payment currency must match each bill currency, and allocations cannot exceed either the payment amount or each bill's remaining balance. The journal debits accounts payable for allocated amounts, debits supplier advances for any unallocated amount, and credits cash/bank for the full payment. Payment allocations, journal posting and audit records are committed atomically. The current workspace offers a single-bill allocation per payment form; the service supports multiple bill allocations.
