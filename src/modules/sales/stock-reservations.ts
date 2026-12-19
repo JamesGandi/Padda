@@ -35,6 +35,8 @@ export async function confirmSalesOrder(tenant: TenantContext, salesOrderId: str
     const required = new Map<string, Prisma.Decimal>();
     for (const line of productLines) required.set(line.productId!, (required.get(line.productId!) ?? new Prisma.Decimal(0)).plus(line.quantity));
     const productIds = Array.from(required.keys());
+    const activeProducts = await tx.product.findMany({ where: { id: { in: productIds }, organizationId: tenant.organizationId, isActive: true }, select: { id: true } });
+    if (activeProducts.length !== productIds.length) throw new Error("One or more order products are no longer active in this organization.");
     const [movements, reservations] = await Promise.all([
       tx.stockMovement.groupBy({ by: ["productId", "type"], where: { organizationId: tenant.organizationId, warehouseId, productId: { in: productIds } }, _sum: { quantity: true } }),
       tx.stockReservation.groupBy({ by: ["productId"], where: { organizationId: tenant.organizationId, warehouseId, productId: { in: productIds }, status: StockReservationStatus.ACTIVE }, _sum: { quantity: true } }),
