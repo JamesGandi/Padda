@@ -51,7 +51,7 @@ export async function recordCustomerPayment(tenant: TenantContext, input: Record
         await tx.salesInvoice.update({ where: { id: invoice.id }, data: { status: paid.gte(invoice.total) ? SalesInvoiceStatus.PAID : SalesInvoiceStatus.PARTIALLY_PAID } });
       }
       const unapplied = amount.minus(allocationTotal);
-      const journalLines: Array<{ accountCode: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> = [
+      const journalLines: Array<{ accountCode: string; mappingKey?: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> = [
         { accountCode: "1000", mappingKey: "CASH", debit: amount, description: "Customer receipt" },
       ];
       if (allocationTotal.gt(0)) journalLines.push({ accountCode: "1100", mappingKey: "ACCOUNTS_RECEIVABLE", credit: allocationTotal, description: "Receivables settled" });
