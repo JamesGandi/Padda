@@ -53,7 +53,7 @@ export default async function MembersPage() {
         <Link href="/workspace" className="text-sm font-medium text-emerald-800">← {tenant.organizationName}</Link>
         <h1 className="mt-3 text-2xl font-bold tracking-tight">People and access</h1>
         <p className="mt-1 text-sm text-slate-500">Organization memberships and assigned roles. Only records in this active organization are shown.</p>
-        <Link href="/workspace/settings/roles" className="mt-3 inline-flex text-sm font-semibold text-emerald-800 hover:text-emerald-900">Review roles and permissions →</Link>
+        <div className="mt-3 flex flex-wrap gap-4"><Link href="/workspace/settings/roles" className="inline-flex text-sm font-semibold text-emerald-800 hover:text-emerald-900">Review roles and permissions →</Link>{tenant.permissions.has(PERMISSIONS.auditRead) && <Link href="/workspace/settings/audit" className="inline-flex text-sm font-semibold text-emerald-800 hover:text-emerald-900">View audit history →</Link>}</div>
       </header>
       <section className="mb-5 grid gap-3 sm:grid-cols-3">
         <article className="rounded-xl border border-slate-200 bg-white p-4">
