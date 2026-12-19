@@ -94,6 +94,9 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Tenant-scoped organization member directory with `members.read` permission enforcement
 - Secure invitation records with hashed, seven-day single-use tokens; acceptance requires a matching account with a verified email, assigns the invited role transactionally and writes audit events
 - Pending invitation summaries that never expose token hashes or bearer tokens
+- Organization role and permission review page with tenant-scoped role data and member/invitation counts
+- Guarded member suspension/reactivation service and workspace controls, with self-suspension and final-active-Owner protections plus audit events
+- Pending invitation revocation control, with server-side tenant and permission checks
 - Organization and user audit-event foundation
 
 ### Implemented ERP capabilities
@@ -110,10 +113,10 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 
 - Production-ready Padda ID authentication provider and complete account lifecycle
 - Production verified-email issuance and verification flow (the verified timestamp is currently a trusted prerequisite, not a live verification service)
-- Email delivery and administrator-facing invitation issue/revoke controls
+- Email delivery and administrator-facing invitation issuance; revocation controls are implemented but require end-to-end validation
 - Personal workspace data model and personal/organization workspace switcher
-- Membership status/role administration and member-management actions
-- Role administration UI and permission review
+- Role assignment/editing and member removal; basic suspension/reactivation controls are implemented and require final CI/security validation
+- Role permission editing UI and safeguarded role-change workflows; read-only role/permission review is implemented
 - Reviewed, checked-in database migration history
 - File/document storage and access controls
 - Notification delivery
