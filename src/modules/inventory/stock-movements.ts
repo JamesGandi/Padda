@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Prisma, StockMovementType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
@@ -171,5 +172,106 @@ export async function listStockMovements(
       product: { select: { id: true, sku: true, name: true, unit: true } },
       warehouse: { select: { id: true, code: true, name: true } },
     },
+  });
+}
+
+
+export type TransferStockInput = {
+  productId: string;
+  sourceWarehouseId: string;
+  destinationWarehouseId: string;
+  quantity: string;
+  unitCost?: string;
+  reference?: string;
+  note?: string;
+  occurredAt?: Date;
+};
+
+/**
+ * Posts both sides of an inter-warehouse transfer in one database transaction.
+ * A transfer can therefore never be committed with only its outbound or inbound
+ * ledger entry. Stock availability policy is deliberately left to a later,
+ * explicit organization-level setting.
+ */
+export async function transferStock(
+  tenant: TenantContext,
+  input: TransferStockInput,
+) {
+  assertPermission(tenant, PERMISSIONS.stockAdjust);
+
+  if (input.sourceWarehouseId === input.destinationWarehouseId) {
+    throw new Error("Source and destination warehouses must be different.");
+  }
+
+  const quantity = new Prisma.Decimal(input.quantity);
+  if (!quantity.isFinite() || quantity.lte(0)) {
+    throw new Error("Quantity must be a positive decimal.");
+  }
+
+  const unitCost = input.unitCost === undefined
+    ? undefined
+    : new Prisma.Decimal(input.unitCost);
+
+  if (unitCost !== undefined && (!unitCost.isFinite() || unitCost.lt(0))) {
+    throw new Error("Unit cost must be a non-negative decimal.");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const [product, source, destination] = await Promise.all([
+      tx.product.findFirst({
+        where: { id: input.productId, organizationId: tenant.organizationId, isActive: true },
+        select: { id: true },
+      }),
+      tx.warehouse.findFirst({
+        where: { id: input.sourceWarehouseId, organizationId: tenant.organizationId, isActive: true },
+        select: { id: true },
+      }),
+      tx.warehouse.findFirst({
+        where: { id: input.destinationWarehouseId, organizationId: tenant.organizationId, isActive: true },
+        select: { id: true },
+      }),
+    ]);
+
+    if (!product || !source || !destination) {
+      throw new Error("Product or warehouse was not found in this organization.");
+    }
+
+    const reference = input.reference?.trim() || `TRF-${randomUUID()}`;
+    const common = {
+      organizationId: tenant.organizationId,
+      productId: product.id,
+      quantity,
+      unitCost,
+      reference,
+      note: input.note,
+      occurredAt: input.occurredAt,
+    };
+
+    const outbound = await tx.stockMovement.create({
+      data: { ...common, warehouseId: source.id, type: StockMovementType.TRANSFER_OUT },
+    });
+    const inbound = await tx.stockMovement.create({
+      data: { ...common, warehouseId: destination.id, type: StockMovementType.TRANSFER_IN },
+    });
+
+    await tx.auditEvent.create({
+      data: {
+        organizationId: tenant.organizationId,
+        actorUserId: tenant.userId,
+        action: "inventory.stock_transfer.posted",
+        entityType: "StockTransfer",
+        entityId: reference,
+        metadata: {
+          productId: product.id,
+          sourceWarehouseId: source.id,
+          destinationWarehouseId: destination.id,
+          quantity: quantity.toString(),
+          outboundMovementId: outbound.id,
+          inboundMovementId: inbound.id,
+        },
+      },
+    });
+
+    return { reference, outbound, inbound };
   });
 }
