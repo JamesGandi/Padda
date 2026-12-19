@@ -15,6 +15,15 @@ export async function listAccountingPeriods(tenant: TenantContext) {
   return prisma.accountingPeriod.findMany({ where: { organizationId: tenant.organizationId }, orderBy: [{ startDate: "desc" }] });
 }
 
+export async function listFiscalYears(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.ledgerRead);
+  return prisma.fiscalYear.findMany({
+    where: { organizationId: tenant.organizationId },
+    include: { _count: { select: { periods: true } } },
+    orderBy: [{ startDate: "desc" }],
+  });
+}
+
 export async function createAccountingPeriod(tenant: TenantContext, input: { name: string; startDate: string; endDate: string }) {
   assertPermission(tenant, PERMISSIONS.ledgerManage);
   const name = input.name.trim();
