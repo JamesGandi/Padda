@@ -36,7 +36,7 @@ export async function createSalesInvoiceDraft(tenant: TenantContext, input: Crea
     return { dispatchLineId: line.dispatchLineId.trim(), quantity, taxRate };
   });
   if (new Set(requested.map((line) => line.dispatchLineId)).size !== requested.length) throw new Error("A dispatched line can appear only once on an invoice.");
-  if (input.dueDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.dueDate)) throw new Error("Due date must use YYYY-MM-DD format.");
+  if (input.dueDate) { const parsedDueDate = new Date(input.dueDate + "T00:00:00.000Z"); if (!Number.isFinite(parsedDueDate.getTime()) || parsedDueDate.toISOString().slice(0, 10) !== input.dueDate) throw new Error("Due date must use a valid YYYY-MM-DD date."); }
 
   try {
     return await prisma.$transaction(async (tx) => {
