@@ -84,6 +84,7 @@ export default async function WorkspacePage({ searchParams }: Props) {
           ["Finance", "Receivables, customer payments and general ledger", "Financial management", "/workspace/finance/ledger"],
           ["Sales", "Draft orders and customer transactions", "In development", "/workspace/sales"],
           ["Procurement", "Supplier purchase orders and purchasing", "Draft orders", "/workspace/procurement"],
+          ["Documents", "Organization files and document register", "Foundation", "/workspace/documents"],
           ["People", "Team and workforce operations", "Planned", ""],
           ["Administration", "Members, roles and access control", "Member directory", "/workspace/settings/members"],
         ].map(([name, detail, status, href]) => (
