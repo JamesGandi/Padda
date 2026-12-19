@@ -33,6 +33,13 @@ enum ExperienceMode {
   CUSTOM
 }
 
+enum SalesOrderStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+}
+
 model Organization {
   id          String       @id @default(cuid())
   name        String
@@ -56,6 +63,7 @@ model Organization {
   invitations OrganizationInvitation[]
   customers Customer[]
   suppliers Supplier[]
+  salesOrders SalesOrder[]
 
   @@index([createdAt])
 }
@@ -212,6 +220,7 @@ model Customer {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  salesOrders    SalesOrder[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -240,6 +249,47 @@ model Supplier {
   @@index([organizationId, isActive])
 }
 
+model SalesOrder {
+  id             String           @id @default(cuid())
+  organizationId String
+  customerId     String
+  orderNumber    String
+  status         SalesOrderStatus @default(DRAFT)
+  currency       String
+  notes          String?
+  subtotal       Decimal          @db.Decimal(20, 4)
+  total          Decimal          @db.Decimal(20, 4)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer       Customer         @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  lines          SalesOrderLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, orderNumber])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, customerId])
+}
+
+model SalesOrderLine {
+  id             String     @id @default(cuid())
+  organizationId String
+  salesOrderId   String
+  lineNumber     Int
+  productId      String?
+  description    String
+  quantity       Decimal    @db.Decimal(18, 4)
+  unitPrice      Decimal    @db.Decimal(18, 4)
+  lineTotal      Decimal    @db.Decimal(20, 4)
+  createdAt      DateTime   @default(now())
+  salesOrder     SalesOrder @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Cascade)
+  product        Product?   @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([salesOrderId, lineNumber])
+  @@index([organizationId, productId])
+}
+
 model Product {
   id             String          @id @default(cuid())
   organizationId String
@@ -252,6 +302,7 @@ model Product {
   updatedAt      DateTime        @updatedAt
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   movements       StockMovement[]
+  salesOrderLines SalesOrderLine[]
   costingMethod   InventoryCostingMethod?
   costingPolicies InventoryCostingPolicy[]
   valuationEntries InventoryValuationEntry[]
