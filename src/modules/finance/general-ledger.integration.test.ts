@@ -53,7 +53,7 @@ describe("general ledger foundation", () => {
     expect(finalTrialBalance.totals.debit.toString()).toBe("0");
     expect(finalTrialBalance.totals.credit.toString()).toBe("0");
     expect(await listLedgerAccounts(tenant)).toHaveLength(12);
-    expect(await listJournalEntries(tenant)).toHaveLength(3);
+    expect(await listJournalEntries(tenant)).toHaveLength(4);
     await expect(listJournalEntries({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_posted", entityId: journal.id } })).toBe(1);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_reversed", entityId: journal.id } })).toBe(1);
