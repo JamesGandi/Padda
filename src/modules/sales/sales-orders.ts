@@ -48,11 +48,14 @@ export async function createSalesOrder(tenant: TenantContext, input: CreateSales
       });
       const subtotal = lines.reduce((sum, line) => sum.plus(line.lineTotal), new Prisma.Decimal(0));
       const order = await tx.salesOrder.create({
-        data: { organizationId: tenant.organizationId, customerId: customer.id, orderNumber, currency: organization.currency, notes: input.notes?.trim() || null, subtotal, total: subtotal, lines: { create: lines } },
+        data: { organizationId: tenant.organizationId, customerId: customer.id, orderNumber, currency: organization.currency, notes: input.notes?.trim() || null, subtotal, total: subtotal },
+      });
+      await tx.salesOrderLine.createMany({ data: lines.map((line) => ({ ...line, salesOrderId: order.id })) });
+      await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "sales.order.draft_created", entityType: "SalesOrder", entityId: order.id, metadata: { orderNumber: order.orderNumber, customerId: customer.id, lineCount: lines.length, total: subtotal.toString(), currency: organization.currency } } });
+      return tx.salesOrder.findUniqueOrThrow({
+        where: { id: order.id },
         include: { customer: { select: { id: true, code: true, name: true } }, lines: { orderBy: { lineNumber: "asc" } } },
       });
-      await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "sales.order.draft_created", entityType: "SalesOrder", entityId: order.id, metadata: { orderNumber: order.orderNumber, customerId: customer.id, lineCount: lines.length, total: subtotal.toString(), currency: organization.currency } } });
-      return order;
     });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new SalesOrderNumberUnavailableError();
