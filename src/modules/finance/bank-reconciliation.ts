@@ -97,3 +97,79 @@ export async function matchBankTransactionToLedgerLine(tenant: TenantContext, ba
     throw error;
   }
 }
+
+
+export async function createBankReconciliation(tenant: TenantContext, input: {
+  bankAccountId: string; periodStart: string; periodEnd: string; openingBalance: string; closingBalance: string;
+}) {
+  assertPermission(tenant, PERMISSIONS.financeManage);
+  const start = new Date(input.periodStart + "T00:00:00.000Z");
+  const end = new Date(input.periodEnd + "T23:59:59.999Z");
+  const opening = new Prisma.Decimal(input.openingBalance);
+  const closing = new Prisma.Decimal(input.closingBalance);
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start > end) throw new Error("Enter a valid reconciliation date range.");
+  if (!opening.isFinite() || !closing.isFinite() || opening.isNegative() || closing.isNegative()) throw new Error("Enter valid non-negative statement balances.");
+  return prisma.$transaction(async (tx) => {
+    const account = await tx.bankAccount.findFirst({ where: { id: input.bankAccountId, organizationId: tenant.organizationId, isActive: true } });
+    if (!account) throw new Error("Active bank account not found.");
+    const rows = await tx.bankTransaction.findMany({
+      where: { organizationId: tenant.organizationId, bankAccountId: account.id, transactionDate: { gte: start, lte: end } },
+      select: { id: true, reconciliationId: true },
+    });
+    if (rows.some((row) => row.reconciliationId !== null)) throw new Error("One or more statement rows already belong to a reconciliation.");
+    const session = await tx.bankReconciliation.create({
+      data: { organizationId: tenant.organizationId, bankAccountId: account.id, periodStart: start, periodEnd: end, openingBalance: opening, closingBalance: closing },
+    });
+    if (rows.length) {
+      const attached = await tx.bankTransaction.updateMany({
+        where: { organizationId: tenant.organizationId, bankAccountId: account.id, id: { in: rows.map((row) => row.id) }, reconciliationId: null },
+        data: { reconciliationId: session.id },
+      });
+      if (attached.count !== rows.length) throw new Error("Statement rows changed while creating the reconciliation. Refresh and retry.");
+    }
+    await tx.auditEvent.create({
+      data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.bank_reconciliation.created", entityType: "BankReconciliation", entityId: session.id, metadata: { bankAccountId: account.id, periodStart: start.toISOString(), periodEnd: end.toISOString(), transactionCount: rows.length } },
+    });
+    return { ...session, transactionCount: rows.length };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
+export async function completeBankReconciliation(tenant: TenantContext, reconciliationId: string) {
+  assertPermission(tenant, PERMISSIONS.financeManage);
+  return prisma.$transaction(async (tx) => {
+    const session = await tx.bankReconciliation.findFirst({
+      where: { id: reconciliationId, organizationId: tenant.organizationId },
+      include: { transactions: { select: { id: true, amount: true, direction: true, status: true } } },
+    });
+    if (!session) throw new Error("Reconciliation session not found.");
+    if (session.status !== "OPEN") throw new Error("Reconciliation session is already completed.");
+    const unresolved = session.transactions.filter((row) => row.status !== "MATCHED");
+    if (unresolved.length) throw new Error("All statement transactions must be matched before completion.");
+    const net = session.transactions.reduce((sum, row) => row.direction === "CREDIT" ? sum.plus(row.amount) : sum.minus(row.amount), new Prisma.Decimal(0));
+    const calculatedClosing = session.openingBalance.plus(net);
+    if (!calculatedClosing.equals(session.closingBalance)) throw new Error("Statement closing balance does not equal opening balance plus imported transactions.");
+    const updated = await tx.bankReconciliation.updateMany({
+      where: { id: session.id, organizationId: tenant.organizationId, status: "OPEN" },
+      data: { status: "COMPLETED", completedAt: new Date() },
+    });
+    if (updated.count !== 1) throw new Error("Reconciliation session changed. Refresh and retry.");
+    await tx.bankTransaction.updateMany({
+      where: { organizationId: tenant.organizationId, reconciliationId: session.id, status: "MATCHED" },
+      data: { reconciledAt: new Date() },
+    });
+    await tx.auditEvent.create({
+      data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.bank_reconciliation.completed", entityType: "BankReconciliation", entityId: session.id, metadata: { transactionCount: session.transactions.length, openingBalance: session.openingBalance.toString(), closingBalance: session.closingBalance.toString() } },
+    });
+    return { id: session.id, status: "COMPLETED", transactionCount: session.transactions.length, closingBalance: calculatedClosing.toString() };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
+export async function listBankReconciliations(tenant: TenantContext, bankAccountId: string) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  return prisma.bankReconciliation.findMany({
+    where: { organizationId: tenant.organizationId, bankAccountId },
+    include: { _count: { select: { transactions: true } } },
+    orderBy: [{ periodEnd: "desc" }, { createdAt: "desc" }],
+    take: 50,
+  });
+}
