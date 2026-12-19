@@ -218,3 +218,11 @@ The archive operation does not yet delete stored bytes. Physical cleanup must be
 ## People and employee directory
 
 The Phase 1 People module now provides tenant-scoped employee records independent of Padda login identities and organization memberships. Employee profiles capture an organization-unique employee number, name, optional work contact details, job title, department, employment type, start date and optional linked Padda identity. Directory access and management use dedicated `employees.read` and `employees.manage` permissions. Creation and status transitions are audited. Employment status supports active, on-leave and terminated states; termination records an end date, and terminated records cannot be reactivated. Payroll, leave balances, attendance, benefits, employee self-service and statutory HR reporting remain outside this first directory slice and require separate workflows.
+
+
+### Employee profile maintenance increment
+
+- Employee managers can edit active and on-leave employee profile details (name, contact information, job title, department, employment type and start date) without changing the organization-unique employee number or linked Padda identity.
+- Profile updates are tenant-scoped, permission-checked and audited. Terminated employment records are retained as historical records and cannot be edited or reactivated.
+- Start dates are validated as real calendar dates rather than accepting JavaScript date normalization (for example, an impossible day in a month).
+- Integration coverage exercises successful edits, tenant-scoped not-found behavior and invalid calendar dates.
