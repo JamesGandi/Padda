@@ -446,3 +446,176 @@ export async function postValuedStockTransfer(
     return { outbound, inbound, outboundValuation: outboundEntry, inboundValuation: inboundEntry };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
+
+
+export type PostValuedReconciliationInput = {
+  productId: string;
+  warehouseId: string;
+  countedQuantity: string;
+  surplusUnitCost?: string;
+  note?: string;
+};
+
+/**
+ * Posts a physical count variance together with its financial valuation.
+ * A surplus must have an explicit unit cost; a shortage consumes existing
+ * FIFO layers or the moving-average pool. No unvalued adjustment is created.
+ */
+export async function postValuedStockReconciliation(
+  tenant: TenantContext,
+  input: PostValuedReconciliationInput,
+) {
+  assertPermission(tenant, PERMISSIONS.stockAdjust);
+  const countedQuantity = new Prisma.Decimal(input.countedQuantity);
+  if (!countedQuantity.isFinite() || countedQuantity.lt(0)) {
+    throw new Error("Counted quantity must be a non-negative decimal.");
+  }
+  const surplusUnitCost = input.surplusUnitCost === undefined || input.surplusUnitCost.trim() === ""
+    ? undefined
+    : new Prisma.Decimal(input.surplusUnitCost);
+  if (surplusUnitCost && (!surplusUnitCost.isFinite() || surplusUnitCost.lt(0))) {
+    throw new Error("Surplus unit cost must be a non-negative decimal.");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const [product, warehouse, organization, entries] = await Promise.all([
+      tx.product.findFirst({
+        where: { id: input.productId, organizationId: tenant.organizationId, isActive: true },
+        select: { id: true, costingMethod: true },
+      }),
+      tx.warehouse.findFirst({
+        where: { id: input.warehouseId, organizationId: tenant.organizationId, isActive: true },
+        select: { id: true },
+      }),
+      tx.organization.findUnique({
+        where: { id: tenant.organizationId },
+        select: { currency: true, defaultCostingMethod: true },
+      }),
+      tx.stockMovement.findMany({
+        where: { organizationId: tenant.organizationId, productId: input.productId, warehouseId: input.warehouseId },
+        select: { type: true, quantity: true },
+      }),
+    ]);
+    if (!product || !warehouse || !organization) {
+      throw new Error("Product, warehouse, or organization was not found.");
+    }
+    const systemQuantity = entries.reduce((balance, entry) => {
+      const inbound = entry.type === StockMovementType.RECEIPT ||
+        entry.type === StockMovementType.ADJUSTMENT_IN ||
+        entry.type === StockMovementType.TRANSFER_IN;
+      return inbound ? balance.plus(entry.quantity) : balance.minus(entry.quantity);
+    }, new Prisma.Decimal(0));
+    const difference = countedQuantity.minus(systemQuantity);
+    const reference = `REC-${randomUUID()}`;
+    const method = product.costingMethod ?? organization.defaultCostingMethod;
+
+    if (difference.isZero()) {
+      await tx.auditEvent.create({
+        data: {
+          organizationId: tenant.organizationId, actorUserId: tenant.userId,
+          action: "inventory.stock_reconciliation.no_change", entityType: "StockReconciliation",
+          entityId: reference,
+          metadata: { productId: product.id, warehouseId: warehouse.id, systemQuantity: systemQuantity.toString(), countedQuantity: countedQuantity.toString(), difference: "0" },
+        },
+      });
+      return { reference, systemQuantity, countedQuantity, difference, movement: null, valuation: null };
+    }
+    if (difference.isPositive() && surplusUnitCost === undefined) {
+      throw new Error("A unit cost is required when the physical count exceeds recorded stock.");
+    }
+
+    const type = difference.isPositive() ? StockMovementType.ADJUSTMENT_IN : StockMovementType.ADJUSTMENT_OUT;
+    const quantity = difference.abs();
+    const occurredAt = new Date();
+    const movement = await tx.stockMovement.create({
+      data: {
+        organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id,
+        type, quantity, unitCost: difference.isPositive() ? surplusUnitCost : undefined,
+        reference, note: input.note?.trim() || "Physical stock reconciliation", occurredAt,
+      },
+    });
+
+    let quantityDelta: Prisma.Decimal;
+    let valueDelta: Prisma.Decimal;
+    if (method === InventoryCostingMethod.FIFO) {
+      const layers = await tx.inventoryCostLayer.findMany({
+        where: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id, remainingQuantity: { gt: 0 } },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { id: true, remainingQuantity: true, unitCost: true },
+      });
+      const result = difference.isPositive()
+        ? valueReceipt({ method, layers, movingAverage: { quantity: new Prisma.Decimal(0), inventoryValue: new Prisma.Decimal(0) }, layerId: movement.id, quantity, unitCost: surplusUnitCost! })
+        : valueIssue({ method, layers, movingAverage: { quantity: new Prisma.Decimal(0), inventoryValue: new Prisma.Decimal(0) }, quantity });
+      quantityDelta = result.quantityDelta;
+      valueDelta = result.valueDelta;
+      if (difference.isPositive()) {
+        await tx.inventoryCostLayer.create({
+          data: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id, sourceMovementId: movement.id, originalQuantity: quantity, remainingQuantity: quantity, unitCost: surplusUnitCost! },
+        });
+      } else {
+        for (const layer of result.fifoLayers) {
+          const previous = layers.find((item) => item.id === layer.id);
+          if (previous && !previous.remainingQuantity.equals(layer.remainingQuantity)) {
+            await tx.inventoryCostLayer.update({ where: { id: layer.id }, data: { remainingQuantity: layer.remainingQuantity } });
+          }
+        }
+      }
+    } else {
+      const current = await tx.movingAverageBalance.findUnique({
+        where: { organizationId_productId_warehouseId: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id } },
+      });
+      const state = { quantity: current?.quantityOnHand ?? new Prisma.Decimal(0), inventoryValue: current?.inventoryValue ?? new Prisma.Decimal(0) };
+      const result = difference.isPositive()
+        ? valueReceipt({ method, layers: [], movingAverage: state, layerId: movement.id, quantity, unitCost: surplusUnitCost! })
+        : valueIssue({ method, layers: [], movingAverage: state, quantity });
+      quantityDelta = result.quantityDelta;
+      valueDelta = result.valueDelta;
+      await tx.movingAverageBalance.upsert({
+        where: { organizationId_productId_warehouseId: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id } },
+        create: {
+          organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id,
+          quantityOnHand: result.movingAverage.quantity, inventoryValue: result.movingAverage.inventoryValue,
+          averageUnitCost: result.movingAverage.averageUnitCost,
+        },
+        update: {
+          quantityOnHand: result.movingAverage.quantity, inventoryValue: result.movingAverage.inventoryValue,
+          averageUnitCost: result.movingAverage.averageUnitCost,
+        },
+      });
+    }
+
+    const valuation = await tx.inventoryValuationEntry.create({
+      data: {
+        organizationId: tenant.organizationId, stockMovementId: movement.id, productId: product.id,
+        warehouseId: warehouse.id, method, quantityDelta, valueDelta, currency: organization.currency, occurredAt,
+      },
+    });
+    if (method === InventoryCostingMethod.FIFO && difference.isNegative()) {
+      const layers = await tx.inventoryCostLayer.findMany({
+        where: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id },
+        select: { id: true },
+      });
+      const result = valueIssue({
+        method,
+        layers: await tx.inventoryCostLayer.findMany({
+          where: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id, remainingQuantity: { gte: 0 } },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: { id: true, remainingQuantity: true, unitCost: true },
+        }),
+        movingAverage: { quantity: new Prisma.Decimal(0), inventoryValue: new Prisma.Decimal(0) },
+        quantity: new Prisma.Decimal(0),
+      });
+      void layers;
+      void result;
+    }
+    await tx.auditEvent.create({
+      data: {
+        organizationId: tenant.organizationId, actorUserId: tenant.userId,
+        action: "inventory.stock_reconciliation.valued", entityType: "InventoryValuationEntry",
+        entityId: valuation.id,
+        metadata: { movementId: movement.id, reference, method, systemQuantity: systemQuantity.toString(), countedQuantity: countedQuantity.toString(), difference: difference.toString(), valueDelta: valueDelta.toString() },
+      },
+    });
+    return { reference, systemQuantity, countedQuantity, difference, movement, valuation };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
