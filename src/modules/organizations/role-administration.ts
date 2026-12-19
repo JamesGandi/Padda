@@ -59,7 +59,10 @@ export async function replaceOrganizationMemberRoles(
 
     const currentOwnerRole = membership.roles.find(({ role }) => role.isSystem && role.name === "Owner");
     const retainsOwnerRole = selectedRoles.some((role) => role.isSystem && role.name === "Owner");
-    if (selectedRoles.some((role) => role.isSystem && role.name !== "Owner")) {
+    if (selectedRoles.some((role) =>
+      role.isSystem &&
+      (role.name !== "Owner" || !membership.roles.some(({ role: current }) => current.id === role.id))
+    )) {
       throw new RoleAdministrationError("System roles cannot be assigned through member administration.");
     }
     if (currentOwnerRole && !retainsOwnerRole && membership.status === "ACTIVE") {
