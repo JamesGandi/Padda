@@ -9,7 +9,7 @@ function membershipsOwnerRoleIds(roles: Array<{ role: { id: string; name: string
   return roles.filter((item) => item.role.isSystem && item.role.name === "Owner").map((item) => item.roleId);
 }
 
-export const ACTIVE_ORGANIZATION_COOKIE = "nexuserp_active_org";
+export const ACTIVE_ORGANIZATION_COOKIE = "padda_active_org";
 
 export type TenantContext = {
   organizationId: string;
