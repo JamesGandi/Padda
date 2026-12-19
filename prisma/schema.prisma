@@ -53,6 +53,7 @@ model Organization {
   costLayers InventoryCostLayer[]
   costAllocations InventoryCostAllocation[]
   movingAverageBalances MovingAverageBalance[]
+  invitations OrganizationInvitation[]
 
   @@index([createdAt])
 }
@@ -62,12 +63,14 @@ model User {
   email       String       @unique
   name        String?
   imageUrl    String?
+  emailVerifiedAt DateTime?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   memberships Membership[]
   auditEvents AuditEvent[] @relation("AuditActor")
   sessions    Session[]
   preferences UserPreference?
+  sentInvitations OrganizationInvitation[] @relation("OrganizationInvitationInviter")
 }
 
 /// Personal Padda experience settings, independent of organization membership.
@@ -127,6 +130,7 @@ model Role {
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   memberships    MembershipRole[]
   permissions    RolePermission[]
+  invitations    OrganizationInvitation[]
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
@@ -137,6 +141,27 @@ model Permission {
   key         String           @unique
   description String?
   roles       RolePermission[]
+}
+
+
+/// Secure, single-use organization invitation. Only a hash of the bearer token is stored.
+model OrganizationInvitation {
+  id             String       @id @default(cuid())
+  organizationId String
+  email          String
+  roleId         String
+  invitedByUserId String
+  tokenHash      String       @unique
+  expiresAt      DateTime
+  acceptedAt     DateTime?
+  revokedAt      DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  role           Role         @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict)
+  invitedBy      User         @relation("OrganizationInvitationInviter", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, email, createdAt])
+  @@index([organizationId, expiresAt])
 }
 
 model MembershipRole {
