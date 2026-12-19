@@ -27,7 +27,7 @@ jobs:
       - name: Validate Prisma schema
         run: npx prisma validate
         env:
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nexuserp?schema=public
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/padda?schema=public
 
       - name: Type-check
         run: npm run typecheck
