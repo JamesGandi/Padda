@@ -953,6 +953,7 @@ model JournalEntryLine {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   journalEntry   JournalEntry @relation(fields: [organizationId, journalEntryId], references: [organizationId, id], onDelete: Cascade)
   account        ChartOfAccount @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Restrict)
+  bankTransaction BankTransaction?
   @@unique([organizationId, id])
   @@unique([journalEntryId, lineNumber])
   @@index([organizationId, accountId, journalEntryId])
@@ -990,9 +991,13 @@ model BankTransaction {
   currency       String
   direction      String
   status         String      @default("UNMATCHED")
+  matchedJournalEntryLineId String?
+  matchedAt      DateTime?
   createdAt      DateTime    @default(now())
   bankAccount    BankAccount @relation(fields: [organizationId, bankAccountId], references: [organizationId, id], onDelete: Cascade)
+  matchedJournalEntryLine JournalEntryLine? @relation(fields: [organizationId, matchedJournalEntryLineId], references: [organizationId, id], onDelete: Restrict)
   @@unique([organizationId, id])
+  @@unique([organizationId, matchedJournalEntryLineId])
   @@unique([organizationId, bankAccountId, reference])
   @@index([organizationId, bankAccountId, transactionDate])
   @@index([organizationId, status])
