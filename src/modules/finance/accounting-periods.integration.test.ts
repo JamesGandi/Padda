@@ -28,7 +28,8 @@ describe("accounting period controls", () => {
     const cash = await createLedgerAccount(tenant, { code: "1000", name: "Cash", type: "ASSET" });
     const capital = await createLedgerAccount(tenant, { code: "3000", name: "Capital", type: "EQUITY" });
     const draft = await createJournalEntry(tenant, { journalNumber: "PERIOD-001", postingDate: "2026-01-15", description: "Opening capital", lines: [{ accountId: cash.id, debit: "100" }, { accountId: capital.id, credit: "100" }] });
-    await expect(closeAccountingPeriod(tenant, period.id)).rejects.toThrow("draft journals");\n    const blockedReadiness = await getAccountingPeriodCloseReadiness(tenant, period.id);\n    expect(blockedReadiness.ready).toBe(false);\n    expect(blockedReadiness.checks.find((check) => check.key === "draft_journals")?.count).toBe(1);
+    await expect(closeAccountingPeriod(tenant, period.id)).rejects.toThrow("draft journals");
+    const blockedReadiness = await getAccountingPeriodCloseReadiness(tenant, period.id);\n    expect(blockedReadiness.ready).toBe(false);\n    expect(blockedReadiness.checks.find((check) => check.key === "draft_journals")?.count).toBe(1);
     await postJournalEntry(tenant, draft.id);
     await closeAccountingPeriod(tenant, period.id);
     const blocked = await createJournalEntry(tenant, { journalNumber: "PERIOD-002", postingDate: "2026-01-20", description: "Late journal", lines: [{ accountId: cash.id, debit: "10" }, { accountId: capital.id, credit: "10" }] });
