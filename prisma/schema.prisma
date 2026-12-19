@@ -360,7 +360,6 @@ model SalesOrderDispatch {
   salesOrder     SalesOrder @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Restrict)
   warehouse      Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
   lines          SalesOrderDispatchLine[]
-  invoiceLines   SalesInvoiceLine[]
   @@unique([organizationId, id])
   @@unique([organizationId, dispatchNumber])
   @@index([organizationId, salesOrderId, dispatchedAt])
@@ -378,6 +377,7 @@ model SalesOrderDispatchLine {
   salesOrderLine   SalesOrderLine @relation(fields: [organizationId, salesOrderLineId], references: [organizationId, id], onDelete: Restrict)
   reservation      StockReservation @relation(fields: [organizationId, reservationId], references: [organizationId, id], onDelete: Restrict)
   stockMovement    StockMovement @relation(fields: [organizationId, stockMovementId], references: [organizationId, id], onDelete: Restrict)
+  invoiceLines     SalesInvoiceLine[]
   @@unique([organizationId, id])
   @@unique([organizationId, dispatchId, salesOrderLineId])
   @@unique([organizationId, stockMovementId])
