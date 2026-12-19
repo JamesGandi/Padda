@@ -23,6 +23,8 @@ export default async function WorkspacePage({ searchParams }: Props) {
     throw error;
   }
 
+  const dashboard = await getBusinessDashboard(tenant);
+
   return (
     <main className="mx-auto min-h-screen max-w-6xl px-5 py-10">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6">
