@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createPurchaseOrder, listPurchaseOrders, PurchaseOrderNumberUnavailableError } from "./purchase-orders";
+import { createPurchaseOrder, decidePurchaseOrder, listPurchaseOrders, PurchaseOrderNumberUnavailableError } from "./purchase-orders";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -37,6 +37,16 @@ describe("purchase order foundation", () => {
     expect(await listPurchaseOrders(tenant)).toHaveLength(1);
     expect(await prisma.stockMovement.count({ where: { organizationId: organization.id } })).toBe(0);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.draft_created", entityId: order.id } })).toBe(1);
+    const approved = await decidePurchaseOrder(tenant, order.id, "approve");
+    expect(approved.status).toBe("APPROVED");
+    await expect(decidePurchaseOrder(tenant, order.id, "cancel")).rejects.toThrow("Only a draft purchase order");
+    const cancellable = await createPurchaseOrder(tenant, { supplierId: supplier.id, orderNumber: "PO-003", lines: [{ description: "Packaging", quantity: "2", unitCost: "100" }] });
+    const cancelled = await decidePurchaseOrder(tenant, cancellable.id, "cancel");
+    expect(cancelled.status).toBe("CANCELLED");
+    await expect(decidePurchaseOrder({ ...tenant, permissions: new Set() }, cancellable.id, "approve")).rejects.toBeInstanceOf(ForbiddenPermissionError);
+    await expect(decidePurchaseOrder({ ...tenant, organizationId: other.id }, approved.id, "cancel")).rejects.toThrow("Only a draft purchase order");
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.approved", entityId: order.id } })).toBe(1);
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.cancelled", entityId: cancellable.id } })).toBe(1);
     await expect(listPurchaseOrders({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
   });
 });
