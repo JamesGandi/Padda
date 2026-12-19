@@ -30,6 +30,8 @@ export const PERMISSIONS = {
   ledgerRead: "finance.ledger.read",
   ledgerManage: "finance.ledger.manage",
   reportsRead: "reports.read",
+  documentsRead: "documents.read",
+  documentsManage: "documents.manage",
 } as const;
 
 export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
@@ -67,6 +69,8 @@ export const PERMISSION_DEFINITIONS: ReadonlyArray<{
   { key: PERMISSIONS.ledgerRead, description: "View the chart of accounts and general ledger." },
   { key: PERMISSIONS.ledgerManage, description: "Manage accounts and create, post, or reverse journal entries." },
   { key: PERMISSIONS.reportsRead, description: "View business reports." },
+  { key: PERMISSIONS.documentsRead, description: "View organization documents and download authorized files." },
+  { key: PERMISSIONS.documentsManage, description: "Upload, update and archive organization documents." },
 ];
 
 export class ForbiddenPermissionError extends Error {
