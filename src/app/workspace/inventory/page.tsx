@@ -6,6 +6,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { listProducts } from "@/modules/inventory/products";
 import { listWarehouses } from "@/modules/inventory/warehouses";
 import { listStockMovements } from "@/modules/inventory/stock-movements";
+import { listStockBalances } from "@/modules/inventory/stock-balance";
 import { createProductAction, createWarehouseAction, createStockMovementAction, transferStockAction } from "./actions";
 
 function SectionHeading({ title, description }: { title: string; description: string }) {
@@ -63,10 +64,11 @@ export default async function InventoryPage({ searchParams }: Props) {
   const canIssueStock = hasPermission(tenant, PERMISSIONS.stockIssue);
   const canAdjustStock = hasPermission(tenant, PERMISSIONS.stockAdjust);
 
-  const [products, warehouses, movements] = await Promise.all([
+  const [products, warehouses, movements, balances] = await Promise.all([
     canReadProducts ? listProducts(tenant, { take: 100 }) : Promise.resolve([]),
     canReadWarehouses ? listWarehouses(tenant, { take: 100 }) : Promise.resolve([]),
     canReadStock ? listStockMovements(tenant, { take: 12 }) : Promise.resolve([]),
+    canReadStock ? listStockBalances(tenant) : Promise.resolve([]),
   ]);
 
   return (
@@ -168,6 +170,33 @@ export default async function InventoryPage({ searchParams }: Props) {
                 <p className="mt-1 text-sm text-slate-500">{warehouse.address || "No address recorded"}</p>
               </article>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section className="mb-8">
+        <SectionHeading title="Stock on hand" description="Current quantities calculated from posted stock movements, grouped by product and warehouse." />
+        {!canReadStock ? (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">You do not have permission to view stock balances.</div>
+        ) : balances.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">No stock balances yet. Post a receipt or adjustment to establish opening stock.</div>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table className="w-full min-w-[560px] text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr><th className="px-4 py-3 font-semibold">SKU</th><th className="px-4 py-3 font-semibold">Product</th><th className="px-4 py-3 font-semibold">Warehouse</th><th className="px-4 py-3 text-right font-semibold">On hand</th></tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {balances.map((balance) => (
+                  <tr key={`${balance.product.id}:${balance.warehouse.id}`}>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-500">{balance.product.sku}</td>
+                    <td className="px-4 py-3 font-medium text-slate-900">{balance.product.name}</td>
+                    <td className="px-4 py-3 text-slate-600">{balance.warehouse.code} — {balance.warehouse.name}</td>
+                    <td className={`px-4 py-3 text-right font-mono tabular-nums ${balance.quantity.isNegative() ? "text-rose-700" : "text-slate-900"}`}>{balance.quantity.toString()} {balance.product.unit}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
