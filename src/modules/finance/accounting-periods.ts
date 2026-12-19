@@ -110,6 +110,16 @@ export async function generateFiscalYearPeriods(
   });
 
   return prisma.$transaction(async (tx) => {
+    const fiscalYearOverlap = await tx.fiscalYear.findFirst({
+      where: {
+        organizationId: tenant.organizationId,
+        startDate: { lte: periods[11].endDate },
+        endDate: { gte: periods[0].startDate },
+      },
+      select: { id: true },
+    });
+    if (fiscalYearOverlap) throw new Error("Fiscal year generation conflicts with an existing fiscal year.");
+
     for (const period of periods) {
       const overlap = await tx.accountingPeriod.findFirst({
         where: {
@@ -121,16 +131,29 @@ export async function generateFiscalYearPeriods(
       });
       if (overlap) throw new Error("Fiscal year generation conflicts with an existing accounting period.");
     }
+
+    const fiscalYear = await tx.fiscalYear.create({
+      data: {
+        organizationId: tenant.organizationId,
+        name: fiscalYearName,
+        startDate: periods[0].startDate,
+        endDate: periods[11].endDate,
+      },
+    });
     const created = await tx.accountingPeriod.createMany({
-      data: periods.map((period) => ({ ...period, organizationId: tenant.organizationId })),
+      data: periods.map((period) => ({
+        ...period,
+        organizationId: tenant.organizationId,
+        fiscalYearId: fiscalYear.id,
+      })),
     });
     await tx.auditEvent.create({
       data: {
         organizationId: tenant.organizationId,
         actorUserId: tenant.userId,
-        action: "finance.fiscal_year.periods_generated",
-        entityType: "AccountingPeriod",
-        entityId: fiscalYearName,
+        action: "finance.fiscal_year.created",
+        entityType: "FiscalYear",
+        entityId: fiscalYear.id,
         metadata: {
           fiscalYearName,
           periodCount: created.count,
@@ -139,7 +162,7 @@ export async function generateFiscalYearPeriods(
         },
       },
     });
-    return { count: created.count, periods };
+    return { fiscalYear, count: created.count, periods };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
