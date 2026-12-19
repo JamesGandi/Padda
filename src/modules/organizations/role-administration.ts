@@ -36,7 +36,7 @@ export async function replaceOrganizationMemberRoles(
         id: true,
         userId: true,
         status: true,
-        roles: { select: { roleId: true, role: { select: { name: true, isSystem: true } } } },
+        roles: { select: { roleId: true, role: { select: { id: true, name: true, isSystem: true } } } },
       },
     });
     if (!membership) throw new RoleAdministrationError("That membership was not found in this organization.");
