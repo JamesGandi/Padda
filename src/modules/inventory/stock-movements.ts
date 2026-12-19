@@ -1,6 +1,7 @@
 import { Prisma, StockMovementType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
+import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 
 const inboundTypes = new Set<StockMovementType>([
   StockMovementType.RECEIPT,
@@ -38,6 +39,14 @@ export async function createStockMovement(
     throw new Error("Unsupported stock movement type.");
   }
 
+  if (input.type === StockMovementType.RECEIPT) {
+    assertPermission(tenant, PERMISSIONS.stockReceive);
+  } else if (input.type === StockMovementType.ISSUE) {
+    assertPermission(tenant, PERMISSIONS.stockIssue);
+  } else {
+    assertPermission(tenant, PERMISSIONS.stockAdjust);
+  }
+
   const quantity = new Prisma.Decimal(input.quantity);
   if (!quantity.isFinite() || quantity.lte(0)) {
     throw new Error("Quantity must be a positive decimal.");
@@ -47,7 +56,7 @@ export async function createStockMovement(
     ? undefined
     : new Prisma.Decimal(input.unitCost);
 
-  if (unitCost && (!unitCost.isFinite() || unitCost.lt(0))) {
+  if (unitCost !== undefined && (!unitCost.isFinite() || unitCost.lt(0))) {
     throw new Error("Unit cost must be a non-negative decimal.");
   }
 
