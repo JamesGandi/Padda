@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
-import { createExpenseDraft, submitExpenseForApproval, recordExpenseReimbursement } from "@/modules/finance/expenses";
+import { createExpenseDraft, submitExpenseForApproval, recordExpenseReimbursement, cancelExpenseDraft } from "@/modules/finance/expenses";
 
 export async function createExpenseDraftAction(formData: FormData): Promise<void> {
   try {
@@ -58,4 +58,17 @@ export async function recordExpenseReimbursementAction(formData: FormData): Prom
   revalidatePath("/workspace/finance/expenses");
   revalidatePath("/workspace/finance/ledger");
   redirect("/workspace/finance/expenses?reimbursed=1");
+}
+
+
+export async function cancelExpenseDraftAction(formData: FormData): Promise<void> {
+  try {
+    await cancelExpenseDraft(await requireTenantContext(), String(formData.get("expenseId") ?? ""));
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/expenses?error=forbidden");
+    if (error instanceof Error && /expense|draft|ID/i.test(error.message)) redirect("/workspace/finance/expenses?error=cancel");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/expenses");
+  redirect("/workspace/finance/expenses?cancelled=1");
 }
