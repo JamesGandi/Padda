@@ -128,6 +128,8 @@ model Organization {
   journalLines JournalEntryLine[]
   documents Document[]
   notifications Notification[]
+  approvalWorkflows ApprovalWorkflow[]
+  approvalRequests ApprovalRequest[]
 
   @@index([createdAt])
 }
@@ -148,6 +150,8 @@ model User {
   sentInvitations OrganizationInvitation[] @relation("OrganizationInvitationInviter")
   uploadedDocuments Document[]
   notifications Notification[]
+  approvalRequests ApprovalRequest[] @relation("ApprovalRequester")
+  approvalDecisions ApprovalDecision[] @relation("ApprovalActor")
 }
 
 /// Personal Padda experience settings, independent of organization membership.
@@ -216,6 +220,86 @@ model Notification {
   @@unique([organizationId, id])
   @@index([organizationId, recipientUserId, readAt, createdAt])
   @@index([recipientUserId, createdAt])
+}
+
+
+/// Reusable organization-owned approval template for a business process.
+model ApprovalWorkflow {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  subjectType    String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  steps          ApprovalWorkflowStep[]
+  requests       ApprovalRequest[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@index([organizationId, subjectType, isActive])
+}
+
+model ApprovalWorkflowStep {
+  id                    String   @id @default(cuid())
+  organizationId        String
+  workflowId            String
+  stepOrder             Int
+  name                  String
+  approverRoleId        String?
+  approverMembershipId  String?
+  workflow              ApprovalWorkflow @relation(fields: [organizationId, workflowId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([workflowId, stepOrder])
+  @@index([organizationId, approverRoleId])
+  @@index([organizationId, approverMembershipId])
+}
+
+/// Generic approval envelope. subjectType/subjectId identify the business record;
+/// the workflow engine never mutates the underlying ERP document itself.
+model ApprovalRequest {
+  id                String   @id @default(cuid())
+  organizationId    String
+  workflowId        String
+  requestedByUserId String
+  subjectType       String
+  subjectId         String
+  title             String
+  status            String   @default("PENDING")
+  currentStepOrder  Int      @default(1)
+  submittedAt       DateTime @default(now())
+  completedAt       DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  workflow          ApprovalWorkflow @relation(fields: [organizationId, workflowId], references: [organizationId, id], onDelete: Restrict)
+  requestedBy       User @relation("ApprovalRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  decisions         ApprovalDecision[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, subjectType, subjectId])
+  @@index([requestedByUserId, createdAt])
+}
+
+model ApprovalDecision {
+  id             String   @id @default(cuid())
+  organizationId String
+  requestId      String
+  stepOrder      Int
+  actorUserId    String
+  decision       String
+  comment        String?
+  createdAt      DateTime @default(now())
+  request        ApprovalRequest @relation(fields: [organizationId, requestId], references: [organizationId, id], onDelete: Cascade)
+  actor          User @relation("ApprovalActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([requestId, stepOrder, actorUserId])
+  @@index([organizationId, requestId, createdAt])
+  @@index([actorUserId, createdAt])
 }
 
 model Session {
