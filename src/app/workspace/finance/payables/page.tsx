@@ -17,7 +17,8 @@ export default async function PayablesPage({ searchParams }: Props) {
   const params = await searchParams;
   const canRead = hasPermission(tenant, PERMISSIONS.financeRead);
   const canManage = hasPermission(tenant, PERMISSIONS.financeManage);
-  const [bills, payables, receiptLines, suppliers, payments] = await Promise.all([
+  const [organization, bills, payables, receiptLines, suppliers, payments] = await Promise.all([
+    prisma.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } }),
     canRead ? listSupplierBills(tenant) : Promise.resolve([]),
     canRead ? listAccountsPayable(tenant) : Promise.resolve([]),
     canManage ? prisma.purchaseOrderReceiptLine.findMany({ where: { organizationId: tenant.organizationId }, include: { receipt: { include: { purchaseOrder: { include: { supplier: true } } } }, supplierBillLines: { include: { bill: { select: { status: true } } } } }, orderBy: { receipt: { receivedAt: "desc" } }, take: 300 }) : Promise.resolve([]),
@@ -61,7 +62,7 @@ export default async function PayablesPage({ searchParams }: Props) {
             <label className="text-xs text-slate-600">Supplier<select required name="supplierId" className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm"><option value="">Select supplier</option>{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}</select></label>
             <label className="text-xs text-slate-600">Payment number<input name="paymentNumber" required maxLength={64} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
             <label className="text-xs text-slate-600">Amount<input name="amount" required type="number" min="0.0001" step="0.0001" className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
-            <label className="text-xs text-slate-600">Currency<input name="currency" required defaultValue="NGN" maxLength={3} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
+            <label className="text-xs text-slate-600">Currency<input name="currency" required defaultValue={organization?.currency ?? "NGN"} maxLength={3} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
             <label className="text-xs text-slate-600">Method<select name="paymentMethod" required className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm"><option value="BANK_TRANSFER">Bank transfer</option><option value="CASH">Cash</option><option value="CARD">Card</option><option value="OTHER">Other</option></select></label>
             <label className="text-xs text-slate-600">Payment date<input name="paidAt" required type="date" className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
             <label className="text-xs text-slate-600">Reference<input name="reference" className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
