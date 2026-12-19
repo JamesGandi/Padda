@@ -108,7 +108,7 @@ export async function setCostingMethod(
     } else {
       await tx.organization.update({
         where: { id: tenant.organizationId },
-        data: { defaultCostingMethod: input.method },
+        data: { defaultCostingMethod: { set: input.method! } },
       });
     }
 
