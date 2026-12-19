@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createExpenseDraft, listExpenses, submitExpenseForApproval, recordExpenseReimbursement, listExpensePayments } from "./expenses";
+import { createExpenseDraft, listExpenses, submitExpenseForApproval, recordExpenseReimbursement, listExpensePayments, cancelExpenseDraft } from "./expenses";
 import { decideApprovalRequest } from "@/modules/approvals/approval-service";
 
 const organizationIds: string[] = [];
@@ -105,5 +105,34 @@ describe("expense management", () => {
     expect(reimbursementJournal.lines.reduce((sum, line) => sum + Number(line.debit), 0)).toBe(12500.5);
     expect(reimbursementJournal.lines.reduce((sum, line) => sum + Number(line.credit), 0)).toBe(12500.5);
     await expect(recordExpenseReimbursement(approverTenant, expense.id, { paymentNumber: "PAY-002", paymentMethod: "Cash" })).rejects.toThrow("Only approved, unpaid expenses");
+  });
+
+  it("cancels only draft expenses and retains an audit event", async () => {
+    const suffix = randomUUID();
+    const user = await prisma.user.create({ data: { email: "expense-cancel-" + suffix + "@example.invalid" } });
+    userIds.push(user.id);
+    const organization = await prisma.organization.create({ data: { name: "Expense cancellation tenant", slug: "expense-cancel-" + suffix } });
+    organizationIds.push(organization.id);
+    const tenant: TenantContext = {
+      organizationId: organization.id,
+      organizationName: organization.name,
+      organizationSlug: organization.slug,
+      userId: user.id,
+      membershipId: "expense-cancel-test",
+      permissions: new Set([PERMISSIONS.expensesManage, PERMISSIONS.expensesRead]),
+    };
+    const expense = await createExpenseDraft(tenant, {
+      expenseNumber: "EXP-CANCEL",
+      category: "Office",
+      description: "Unused supplies",
+      amount: "1500",
+      expenseDate: "2026-12-19",
+    });
+    const cancelled = await cancelExpenseDraft(tenant, expense.id);
+    expect(cancelled.status).toBe("CANCELLED");
+    expect(await prisma.auditEvent.count({
+      where: { organizationId: organization.id, action: "finance.expense.draft_cancelled", entityId: expense.id },
+    })).toBe(1);
+    await expect(cancelExpenseDraft(tenant, expense.id)).rejects.toThrow("Only an existing draft expense can be cancelled");
   });
 });
