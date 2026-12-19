@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { createJournalEntry, postJournalEntry, seedStarterChartOfAccounts } from "./general-ledger";
-import { findBankTransactionMatchCandidates, matchBankTransactionToLedgerLine, createBankReconciliation, completeBankReconciliation } from "./bank-reconciliation";
+import { findBankTransactionMatchCandidates, matchBankTransactionToLedgerLine, createBankReconciliation, completeBankReconciliation, findUnmatchedBankLedgerLines } from "./bank-reconciliation";
 import { createBankAccount, importBankTransactions, listBankAccounts, listBankTransactions } from "./bank-management";
 
 const organizationIds: string[] = [];
@@ -72,10 +72,14 @@ describe("bank account and statement management", () => {
     const expense = await prisma.chartOfAccount.findFirstOrThrow({ where: { organizationId: organization.id, code: "5000" } });
     const paymentJournal = await createJournalEntry(tenant, { journalNumber: "BANK-PAYMENT-" + suffix.slice(0, 8), postingDate: "2026-12-02", description: "Office supplies paid from bank", currency: "NGN", lines: [{ accountId: expense.id, debit: "500" }, { accountId: cash.id, credit: "500" }] });
     await postJournalEntry(tenant, paymentJournal.id);
+    const ledgerReview = await findUnmatchedBankLedgerLines(tenant, session.id);
+    expect(ledgerReview).toHaveLength(1);
+    expect(ledgerReview[0].journalNumber).toBe(paymentJournal.journalNumber);
     const payment = transactions.find((row) => row.reference === "BANK-002")!;
     const paymentCandidates = await findBankTransactionMatchCandidates(tenant, payment.id);
     expect(paymentCandidates).toHaveLength(1);
     await matchBankTransactionToLedgerLine(tenant, payment.id, paymentCandidates[0].id);
+    expect(await findUnmatchedBankLedgerLines(tenant, session.id)).toHaveLength(0);
     const completed = await completeBankReconciliation(tenant, session.id);
     expect(completed.status).toBe("COMPLETED");
     expect(completed.closingBalance).toBe("3000");
