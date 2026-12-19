@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { valueIssue } from "@/modules/inventory/valuation-calculations";
+import { postOperationalJournal } from "@/modules/finance/general-ledger";
 
 async function withSerializableRetry<T>(operation: () => Promise<T>, maxAttempts = 3): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
@@ -62,6 +63,8 @@ export async function dispatchSalesOrder(tenant: TenantContext, input: DispatchS
       data: { organizationId: tenant.organizationId, salesOrderId: order.id, warehouseId, dispatchNumber },
     });
 
+    let dispatchCost = new Prisma.Decimal(0);
+
     for (const item of selected) {
       const product = item.line.product;
       if (!product) throw new Error("Inventory product was not found.");
@@ -107,6 +110,7 @@ export async function dispatchSalesOrder(tenant: TenantContext, input: DispatchS
           update: { quantityOnHand: result.movingAverage.quantity, inventoryValue: result.movingAverage.inventoryValue, averageUnitCost },
         });
       }
+      dispatchCost = dispatchCost.plus(valueDelta.abs());
       const valuation = await tx.inventoryValuationEntry.create({
         data: { organizationId: tenant.organizationId, stockMovementId: movement.id, productId: product.id, warehouseId, method, quantityDelta, valueDelta, currency: organization.currency, occurredAt },
       });
@@ -123,6 +127,20 @@ export async function dispatchSalesOrder(tenant: TenantContext, input: DispatchS
       });
       await tx.auditEvent.create({
         data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "inventory.valuation.posted", entityType: "InventoryValuationEntry", entityId: valuation.id, metadata: { movementId: movement.id, dispatchId: dispatch.id, dispatchNumber, method, quantityDelta: quantityDelta.toString(), valueDelta: valueDelta.toString() } },
+      });
+    }
+    if (dispatchCost.gt(0)) {
+      await postOperationalJournal(tx, tenant, {
+        journalNumber: ("SD-" + dispatch.id).slice(0, 64),
+        sourceType: "SALES_DISPATCH",
+        sourceId: dispatch.id,
+        description: "Cost of goods sold for dispatch " + dispatchNumber,
+        postingDate: dispatch.dispatchedAt,
+        currency: organization.currency,
+        lines: [
+          { accountCode: "5000", debit: dispatchCost, description: "Cost of goods sold" },
+          { accountCode: "1200", credit: dispatchCost, description: "Inventory issued" },
+        ],
       });
     }
     const refreshed = await tx.salesOrder.findFirstOrThrow({
