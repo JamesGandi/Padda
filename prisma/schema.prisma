@@ -156,6 +156,7 @@ model Organization {
   expensePayments ExpensePayment[]
   expenseDocuments ExpenseDocument[]
   employees Employee[]
+  accountingPeriods AccountingPeriod[]
 
   @@index([createdAt])
 }
