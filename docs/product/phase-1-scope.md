@@ -153,4 +153,6 @@ The Phase 1 foundation now includes separate organization-owned Customer and Sup
 - Draft purchase order workspace and permission-checked server action.
 - Draft creation deliberately does not receive stock or post supplier liabilities.
 - Draft purchase orders can be approved or cancelled through tenant-scoped, permission-checked state transitions. Each transition is atomic, only applies to a DRAFT order, and writes an audit event. Approval does not itself receive stock or post supplier liabilities.
-- Partial/full goods receipt, inventory valuation integration and supplier bills remain separate controlled workflows.
+- Goods receipts support partial and final quantities, require an approved/partially received order, an active warehouse and outstanding product lines, and reject over-receipt.
+- Each receipt number is organization-unique; receipt creation, stock movement, FIFO layer or moving-average balance update, valuation entry, PO status update and audit event commit in one serializable transaction with bounded retry.
+- Received inventory is valued using the product costing override or organization default (FIFO or moving weighted average). Goods receipt does not post supplier liabilities; supplier bills and general-ledger posting remain separate workflows.
