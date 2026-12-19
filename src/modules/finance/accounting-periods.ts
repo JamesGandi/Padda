@@ -4,7 +4,7 @@ import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 
 function dateOnly(value: string, label: string, end = false) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) throw new Error(label + " must be a valid YYYY-MM-DD date.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error(label + " must be a valid YYYY-MM-DD date.");
   const date = new Date(value + (end ? "T23:59:59.999Z" : "T00:00:00.000Z"));
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) throw new Error(label + " is not a real calendar date.");
   return date;
