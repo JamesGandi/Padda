@@ -86,7 +86,7 @@ describe("bank account and statement management", () => {
     await expect(completeBankReconciliation(tenant, session.id)).rejects.toThrow("already completed");
 
     expect(await listBankAccounts(tenant)).toHaveLength(1);
-    await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], currency: "USD", reference: "WRONG-CURRENCY" }])).rejects.toThrow("currency");
+    await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], transactionDate: "2026-12-03", currency: "USD", reference: "WRONG-CURRENCY" }])).rejects.toThrow("currency");
     await expect(listBankTransactions({ ...tenant, organizationId: randomUUID() }, account.id)).rejects.toThrow("not found");
   });
 });
