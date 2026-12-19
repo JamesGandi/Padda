@@ -140,3 +140,15 @@ A feature is not considered complete merely because a page exists. It must have 
 ## Customer and supplier master data
 
 The Phase 1 foundation now includes separate organization-owned Customer and Supplier records. Each directory has dedicated read/manage permissions, tenant-scoped unique codes and search, validated contact fields, audit events for creation and archival, and archive-instead-of-delete behavior. These records are the master-data foundation for subsequent sales, invoicing, procurement, and accounts-payable workflows. The current first release supports create, edit, search, and archive with audit history. Bulk import, duplicate detection across contact details, and transaction linkage remain subsequent work.
+
+## Sales order foundation
+
+- Tenant-scoped customer sales orders with organization-unique order numbers, decimal-safe line calculations, active-customer and active-product validation, and audit events.
+- Draft order workspace and permission-checked server action.
+- Draft creation deliberately does not reserve stock, dispatch goods, issue invoices, or post revenue. Confirmation, reservation and fulfilment remain separate workflows.
+
+## Procurement foundation
+
+- Tenant-scoped supplier purchase orders with organization-unique order numbers, decimal-safe line calculations, active-supplier and active-product validation, and audit events.
+- Draft purchase order workspace and permission-checked server action.
+- Draft creation deliberately does not receive stock or post supplier liabilities. Approval, partial/full goods receipt, valuation and supplier bills remain separate controlled workflows.
