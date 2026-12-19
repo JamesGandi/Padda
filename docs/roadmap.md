@@ -1,14 +1,20 @@
 # Delivery roadmap
 
-## Phase 1 — Platform core
+## Phase 0 — Padda integration alignment
+- [x] Establish NexusERP as the focused ERP application repository
+- [x] Document Padda as the host Universal Digital Operating System
+- [ ] Agree canonical Padda identity, organization, workspace and authorization contracts
+- [ ] Implement a server-side Padda context adapter
+- [ ] Replace development-only platform bootstrap with Padda-backed context for integrated deployments
+
+## Phase 1 — ERP foundation
 - [x] Repository and web application shell
-- [x] Initial domain architecture
-- [x] Tenant-aware database schema
-- [x] Inventory ledger data model
-- [ ] Identity provider and secure sessions
-- [ ] Organization onboarding and membership administration
-- [ ] Server-side permission enforcement
-- [ ] Audit event service
+- [x] ERP domain architecture
+- [x] Initial tenant-aware database schema
+- [x] Inventory ledger data model and append service
+- [ ] Validate schema and create reviewed migrations
+- [ ] Add automated unit/integration tests
+- [ ] Complete ERP audit service using trusted platform actor context
 
 ## Phase 2 — Inventory
 - [ ] Product catalogue CRUD
@@ -36,17 +42,8 @@
 - [ ] Offline-capable selected workflows
 - [ ] Integrations and automation
 
-## Latest implementation update
+## Current implementation notes
 
-The organization onboarding foundation now includes:
-- Transactional organization creation for an already authenticated user.
-- Automatic first active membership and system Owner role.
-- A canonical baseline permission catalogue and server-side permission guard.
-- Audit event creation during organization setup.
-- Composite organization-scoped foreign keys for membership-to-role assignment.
+The current organization onboarding service, local User/Organization/Membership tables and baseline permission catalogue are development scaffolding only. They are not the final Padda platform implementation. Do not expose them as a second production identity or organization system.
 
-Still outstanding before this can be used as a live onboarding flow:
-- Identity-provider integration and verified session handling.
-- Active-organization selection and membership-backed tenant context resolution.
-- Invitation lifecycle and least-privilege role management.
-- Prisma schema validation, migration generation, automated tests, and a production build.
+Production integration requires Padda's canonical platform contracts, secure server-side context resolution, tenant-isolation tests, validated Prisma migrations and a successful production build.
