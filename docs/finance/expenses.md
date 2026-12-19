@@ -21,7 +21,7 @@ The expense journal uses source type `EXPENSE_APPROVAL` and the expense ID as it
 
 ## Reimbursement accounting
 
-A user with expense-management permission can record one full reimbursement for an approved claim. The payment record captures its payment number, method, optional reference, date, amount, currency and paying user.
+A user with expense-management permission can record one or more partial payments against an approved claim. Each payment captures its payment number, method, optional reference, date, amount, currency and paying user. Payments cannot exceed the outstanding claim balance; the claim remains `APPROVED` until cumulative payments exactly equal the approved amount, then transitions to `REIMBURSED`.
 
 The reimbursement journal is posted in the same transaction as the payment record and expense status change:
 
@@ -30,7 +30,7 @@ The reimbursement journal is posted in the same transaction as the payment recor
 | Employee reimbursements payable (2400) | Claim amount | — |
 | Cash and cash equivalents (default 1000) | — | Claim amount |
 
-The reimbursement journal uses source type `EXPENSE_REIMBURSEMENT` and the payment ID as its source ID. A unique organization/expense constraint prevents paying the same claim twice. A missing or inactive ledger account causes the complete payment transaction to roll back.
+The reimbursement journal uses source type `EXPENSE_REIMBURSEMENT` and the payment ID as its source ID. A serializable transaction calculates the outstanding balance and prevents overpayment or concurrent duplicate settlement. Each payment has its own unique organization/payment-number constraint and its own idempotent journal source reference. A missing or inactive ledger account causes the complete payment transaction to roll back.
 
 ## Default ledger mappings
 
@@ -49,4 +49,4 @@ Expense claims can link to documents already marked `AVAILABLE` in the same orga
 
 ## Current scope and follow-up
 
-The current reimbursement workflow supports one full payment per claim. Partial reimbursements, receipt/document attachments, advance payments, claim amendments after submission, and formal reversal/refund workflows are not yet implemented. They must be designed as explicit financial events rather than silently editing posted history.
+The reimbursement workflow supports multiple partial payments and a final settlement per claim. Advance payments, claim amendments after submission, and formal reversal/refund workflows are not yet implemented. They must be designed as explicit financial events rather than silently editing posted history.
