@@ -127,9 +127,12 @@ export async function recordSupplierPayment(tenant: TenantContext, input: Record
   if (allocatedTotal.gt(amount)) throw new Error("Allocations cannot exceed the payment amount.");
   const unallocated = amount.minus(allocatedTotal);
   return withRetry(() => prisma.$transaction(async (tx) => {
-    const supplier = await tx.supplier.findFirst({ where: { id: input.supplierId, organizationId: tenant.organizationId, isActive: true } });
-    if (!supplier) throw new Error("Active supplier not found.");
-    const currency = (input.currency ?? "NGN").trim().toUpperCase();
+    const [supplier, organization] = await Promise.all([
+      tx.supplier.findFirst({ where: { id: input.supplierId, organizationId: tenant.organizationId, isActive: true } }),
+      tx.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } }),
+    ]);
+    if (!supplier || !organization) throw new Error("Active supplier or organization not found.");
+    const currency = (input.currency ?? organization.currency).trim().toUpperCase();
     if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must be a three-letter ISO currency code.");
     const payment = await tx.supplierPayment.create({ data: { organizationId: tenant.organizationId, supplierId: supplier.id, paymentNumber, amount, currency, paymentMethod, reference: input.reference?.trim() || null, paidAt, notes: input.notes?.trim() || null } });
     for (const item of requested) {
