@@ -38,9 +38,9 @@ export async function createOrganizationInvitation(
 
   const role = await prisma.role.findFirst({
     where: { id: input.roleId, organizationId: tenant.organizationId },
-    select: { id: true },
+    select: { id: true, isSystem: true },
   });
-  if (!role) throw new InvitationError("Choose a role in this organization.");
+  if (!role || role.isSystem) throw new InvitationError("Choose a non-system role in this organization.");
 
   const existingUser = await prisma.user.findUnique({
     where: { email },
