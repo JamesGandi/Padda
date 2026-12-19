@@ -143,6 +143,7 @@ model Organization {
   approvalRequests ApprovalRequest[]
   expenses Expense[]
   expensePayments ExpensePayment[]
+  expenseDocuments ExpenseDocument[]
 
   @@index([createdAt])
 }
@@ -167,6 +168,7 @@ model User {
   approvalDecisions ApprovalDecision[] @relation("ApprovalActor")
   expensesCreated Expense[] @relation("ExpenseCreator")
   expensePaymentsMade ExpensePayment[] @relation("ExpensePaymentActor")
+  expenseDocumentsAttached ExpenseDocument[]
 }
 
 /// Personal Padda experience settings, independent of organization membership.
@@ -210,6 +212,7 @@ model Document {
   updatedAt      DateTime       @updatedAt
   organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   uploadedBy     User           @relation(fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+  expenseLinks   ExpenseDocument[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, storageKey])
@@ -338,6 +341,7 @@ model Expense {
   organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy       User          @relation("ExpenseCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
   payments        ExpensePayment[]
+  attachments     ExpenseDocument[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, expenseNumber])
@@ -346,6 +350,25 @@ model Expense {
   @@index([organizationId, createdByUserId, createdAt])
 }
 
+
+
+/// Tenant-safe link between an expense claim and an available organization document.
+model ExpenseDocument {
+  id               String       @id @default(cuid())
+  organizationId   String
+  expenseId        String
+  documentId       String
+  attachedByUserId String
+  createdAt        DateTime     @default(now())
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  expense          Expense      @relation(fields: [organizationId, expenseId], references: [organizationId, id], onDelete: Cascade)
+  document         Document     @relation(fields: [organizationId, documentId], references: [organizationId, id], onDelete: Restrict)
+  attachedBy       User         @relation(fields: [attachedByUserId], references: [id], onDelete: Restrict)
+  @@unique([organizationId, id])
+  @@unique([organizationId, expenseId, documentId])
+  @@index([organizationId, documentId])
+  @@index([organizationId, expenseId, createdAt])
+}
 
 /// Records a full reimbursement of an approved employee expense claim.
 model ExpensePayment {
