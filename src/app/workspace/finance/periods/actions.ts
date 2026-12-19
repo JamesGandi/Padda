@@ -1,0 +1,47 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { ForbiddenPermissionError } from "@/lib/permissions";
+import { requireTenantContext } from "@/lib/tenant";
+import { createAccountingPeriod, closeAccountingPeriod, reopenAccountingPeriod } from "@/modules/finance/accounting-periods";
+
+export async function createAccountingPeriodAction(formData: FormData): Promise<void> {
+  try {
+    await createAccountingPeriod(await requireTenantContext(), {
+      name: String(formData.get("name") ?? ""),
+      startDate: String(formData.get("startDate") ?? ""),
+      endDate: String(formData.get("endDate") ?? ""),
+    });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/periods?error=forbidden");
+    if (error instanceof Error && /period|date|overlap|calendar/i.test(error.message)) redirect("/workspace/finance/periods?error=invalid");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/periods");
+  redirect("/workspace/finance/periods?created=1");
+}
+
+export async function closeAccountingPeriodAction(formData: FormData): Promise<void> {
+  try { await closeAccountingPeriod(await requireTenantContext(), String(formData.get("periodId") ?? "")); }
+  catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/periods?error=forbidden");
+    if (error instanceof Error && /period|draft|changed/i.test(error.message)) redirect("/workspace/finance/periods?error=close");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/periods");
+  revalidatePath("/workspace/finance/ledger");
+  redirect("/workspace/finance/periods?closed=1");
+}
+
+export async function reopenAccountingPeriodAction(formData: FormData): Promise<void> {
+  try { await reopenAccountingPeriod(await requireTenantContext(), String(formData.get("periodId") ?? "")); }
+  catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/periods?error=forbidden");
+    if (error instanceof Error && /period|changed/i.test(error.message)) redirect("/workspace/finance/periods?error=reopen");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/periods");
+  revalidatePath("/workspace/finance/ledger");
+  redirect("/workspace/finance/periods?reopened=1");
+}
