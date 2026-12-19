@@ -385,7 +385,7 @@ export default async function InventoryPage({ searchParams }: Props) {
                 <label className="text-xs font-semibold text-slate-600">Quantity
                   <input name="quantity" required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,4})?" placeholder="0.0000" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
                 </label>
-                <label className="text-xs font-semibold text-slate-600">Unit cost (optional)
+                <label className="text-xs font-semibold text-slate-600">Unit cost (required for receipts and adjustment-in)
                   <input name="unitCost" inputMode="decimal" pattern="[0-9]+([.][0-9]{1,4})?" placeholder="0.00" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
                 </label>
                 <label className="text-xs font-semibold text-slate-600">Reference (optional)
