@@ -1,0 +1,245 @@
+import "server-only";
+
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+import type { TenantContext } from "@/lib/tenant";
+
+export type ApprovalStepInput = {
+  name: string;
+  approverRoleId?: string;
+  approverMembershipId?: string;
+};
+
+export type CreateApprovalWorkflowInput = {
+  name: string;
+  subjectType: string;
+  steps: ApprovalStepInput[];
+};
+
+function normalizeText(value: string, label: string, max: number) {
+  const normalized = value.trim();
+  if (!normalized || normalized.length > max) throw new Error(`${label} must contain between 1 and ${max} characters.`);
+  return normalized;
+}
+
+function normalizeSteps(steps: ApprovalStepInput[]) {
+  if (!Array.isArray(steps) || steps.length < 1 || steps.length > 20) {
+    throw new Error("An approval workflow must contain between 1 and 20 steps.");
+  }
+  return steps.map((step, index) => {
+    const approverRoleId = step.approverRoleId?.trim() || null;
+    const approverMembershipId = step.approverMembershipId?.trim() || null;
+    if (Boolean(approverRoleId) === Boolean(approverMembershipId)) {
+      throw new Error("Each approval step must target exactly one role or one member.");
+    }
+    return {
+      stepOrder: index + 1,
+      name: normalizeText(step.name, "Step name", 100),
+      approverRoleId,
+      approverMembershipId,
+    };
+  });
+}
+
+async function assertStepTargetsBelongToTenant(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  steps: ReturnType<typeof normalizeSteps>,
+) {
+  const roleIds = [...new Set(steps.flatMap((step) => step.approverRoleId ? [step.approverRoleId] : []))];
+  const membershipIds = [...new Set(steps.flatMap((step) => step.approverMembershipId ? [step.approverMembershipId] : []))];
+  const [roles, memberships] = await Promise.all([
+    roleIds.length ? tx.role.findMany({ where: { organizationId, id: { in: roleIds } }, select: { id: true } }) : [],
+    membershipIds.length ? tx.membership.findMany({ where: { organizationId, id: { in: membershipIds }, status: "ACTIVE" }, select: { id: true } }) : [],
+  ]);
+  if (roles.length !== roleIds.length) throw new Error("An approval role is not part of this organization.");
+  if (memberships.length !== membershipIds.length) throw new Error("An approval assignee must be an active member of this organization.");
+}
+
+export async function createApprovalWorkflow(tenant: TenantContext, input: CreateApprovalWorkflowInput) {
+  assertPermission(tenant, PERMISSIONS.approvalsManage);
+  const name = normalizeText(input.name, "Workflow name", 120);
+  const subjectType = normalizeText(input.subjectType, "Subject type", 80).toUpperCase();
+  const steps = normalizeSteps(input.steps);
+
+  return prisma.$transaction(async (tx) => {
+    await assertStepTargetsBelongToTenant(tx, tenant.organizationId, steps);
+    const workflow = await tx.approvalWorkflow.create({
+      data: {
+        organizationId: tenant.organizationId,
+        name,
+        subjectType,
+        steps: { create: steps.map((step) => ({ organizationId: tenant.organizationId, ...step })) },
+      },
+      include: { steps: { orderBy: { stepOrder: "asc" } } },
+    });
+    await tx.auditEvent.create({
+      data: {
+        organizationId: tenant.organizationId,
+        actorUserId: tenant.userId,
+        action: "approvals.workflow.created",
+        entityType: "ApprovalWorkflow",
+        entityId: workflow.id,
+        metadata: { name, subjectType, stepCount: steps.length },
+      },
+    });
+    return workflow;
+  });
+}
+
+export async function listApprovalWorkflows(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.approvalsRead);
+  return prisma.approvalWorkflow.findMany({
+    where: { organizationId: tenant.organizationId },
+    include: { steps: { orderBy: { stepOrder: "asc" } } },
+    orderBy: [{ isActive: "desc" }, { name: "asc" }],
+  });
+}
+
+export async function submitApprovalRequest(
+  tenant: TenantContext,
+  input: { workflowId: string; subjectType: string; subjectId: string; title: string },
+) {
+  assertPermission(tenant, PERMISSIONS.approvalsSubmit);
+  const subjectType = normalizeText(input.subjectType, "Subject type", 80).toUpperCase();
+  const subjectId = normalizeText(input.subjectId, "Subject ID", 128);
+  const title = normalizeText(input.title, "Request title", 180);
+
+  return prisma.$transaction(async (tx) => {
+    const workflow = await tx.approvalWorkflow.findFirst({
+      where: { id: input.workflowId, organizationId: tenant.organizationId, subjectType, isActive: true },
+      include: { steps: { orderBy: { stepOrder: "asc" } } },
+    });
+    if (!workflow || workflow.steps.length === 0) throw new Error("An active matching approval workflow was not found.");
+    const request = await tx.approvalRequest.create({
+      data: {
+        organizationId: tenant.organizationId,
+        workflowId: workflow.id,
+        requestedByUserId: tenant.userId,
+        subjectType,
+        subjectId,
+        title,
+        currentStepOrder: workflow.steps[0].stepOrder,
+      },
+      include: { workflow: { include: { steps: { orderBy: { stepOrder: "asc" } } } }, decisions: true },
+    });
+    await tx.auditEvent.create({
+      data: {
+        organizationId: tenant.organizationId,
+        actorUserId: tenant.userId,
+        action: "approvals.request.submitted",
+        entityType: "ApprovalRequest",
+        entityId: request.id,
+        metadata: { subjectType, subjectId, workflowId: workflow.id },
+      },
+    });
+    return request;
+  });
+}
+
+export type ApprovalDecisionInput = { decision: "APPROVE" | "REJECT"; comment?: string };
+
+export async function decideApprovalRequest(
+  tenant: TenantContext,
+  requestId: string,
+  input: ApprovalDecisionInput,
+) {
+  assertPermission(tenant, PERMISSIONS.approvalsDecide);
+  if (input.decision !== "APPROVE" && input.decision !== "REJECT") throw new Error("Approval decision is invalid.");
+  const comment = input.comment?.trim() || null;
+  if (comment && comment.length > 2000) throw new Error("Approval comments must be at most 2,000 characters.");
+
+  return prisma.$transaction(async (tx) => {
+    const request = await tx.approvalRequest.findFirst({
+      where: { id: requestId, organizationId: tenant.organizationId, status: "PENDING" },
+      include: { workflow: { include: { steps: { orderBy: { stepOrder: "asc" } } } } },
+    });
+    if (!request) throw new Error("Pending approval request not found.");
+    if (request.requestedByUserId === tenant.userId) throw new Error("You cannot approve your own request.");
+    const step = request.workflow.steps.find((item) => item.stepOrder === request.currentStepOrder);
+    if (!step) throw new Error("The current approval step is not configured.");
+
+    const membership = await tx.membership.findFirst({
+      where: { organizationId: tenant.organizationId, userId: tenant.userId, status: "ACTIVE" },
+      include: { roles: { select: { roleId: true } } },
+    });
+    if (!membership) throw new Error("An active organization membership is required.");
+    const isAssignedMember = step.approverMembershipId === membership.id;
+    const hasAssignedRole = step.approverRoleId !== null && membership.roles.some((role) => role.roleId === step.approverRoleId);
+    if (!isAssignedMember && !hasAssignedRole) throw new Error("You are not assigned to the current approval step.");
+
+    const nextStep = request.workflow.steps.find((item) => item.stepOrder === request.currentStepOrder + 1);
+    const nextStatus = input.decision === "REJECT" ? "REJECTED" : nextStep ? "PENDING" : "APPROVED";
+    const changed = await tx.approvalRequest.updateMany({
+      where: {
+        id: request.id,
+        organizationId: tenant.organizationId,
+        status: "PENDING",
+        currentStepOrder: request.currentStepOrder,
+      },
+      data: {
+        status: nextStatus,
+        ...(input.decision === "APPROVE" && nextStep ? { currentStepOrder: nextStep.stepOrder } : {}),
+        ...(nextStatus !== "PENDING" ? { completedAt: new Date() } : {}),
+      },
+    });
+    if (changed.count !== 1) throw new Error("This approval request was already updated. Refresh and try again.");
+
+    await tx.approvalDecision.create({
+      data: {
+        organizationId: tenant.organizationId,
+        requestId: request.id,
+        stepOrder: request.currentStepOrder,
+        actorUserId: tenant.userId,
+        decision: input.decision,
+        comment,
+      },
+    });
+    await tx.auditEvent.create({
+      data: {
+        organizationId: tenant.organizationId,
+        actorUserId: tenant.userId,
+        action: input.decision === "APPROVE" ? "approvals.request.step_approved" : "approvals.request.rejected",
+        entityType: "ApprovalRequest",
+        entityId: request.id,
+        metadata: { stepOrder: request.currentStepOrder, status: nextStatus },
+      },
+    });
+    return tx.approvalRequest.findFirstOrThrow({
+      where: { id: request.id, organizationId: tenant.organizationId },
+      include: { decisions: { orderBy: { createdAt: "asc" } } },
+    });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
+export async function listMyPendingApprovals(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.approvalsDecide);
+  const membership = await prisma.membership.findFirst({
+    where: { organizationId: tenant.organizationId, userId: tenant.userId, status: "ACTIVE" },
+    include: { roles: { select: { roleId: true } } },
+  });
+  if (!membership) return [];
+  const roleIds = membership.roles.map((role) => role.roleId);
+  return prisma.approvalRequest.findMany({
+    where: {
+      organizationId: tenant.organizationId,
+      status: "PENDING",
+      requestedByUserId: { not: tenant.userId },
+      workflow: {
+        steps: {
+          some: {
+            stepOrder: { equals: 1 },
+            OR: [
+              { approverMembershipId: membership.id },
+              ...(roleIds.length ? [{ approverRoleId: { in: roleIds } }] : []),
+            ],
+          },
+        },
+      },
+    },
+    include: { decisions: true, workflow: { include: { steps: { orderBy: { stepOrder: "asc" } } } },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+}
