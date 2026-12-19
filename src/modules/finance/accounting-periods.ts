@@ -109,7 +109,8 @@ export async function generateFiscalYearPeriods(
     };
   });
 
-  return prisma.$transaction(async (tx) => {
+  try {
+    return await prisma.$transaction(async (tx) => {
     const fiscalYearOverlap = await tx.fiscalYear.findFirst({
       where: {
         organizationId: tenant.organizationId,
@@ -163,7 +164,13 @@ export async function generateFiscalYearPeriods(
       },
     });
     return { fiscalYear, count: created.count, periods };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && (error.code === "P2002" || error.code === "P2034")) {
+      throw new Error("Fiscal year name or date range conflicts with an existing fiscal year. Refresh and retry.");
+    }
+    throw error;
+  }
 }
 
 
