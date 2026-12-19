@@ -67,6 +67,7 @@ describe("bank account and statement management", () => {
     await expect(matchBankTransactionToLedgerLine(tenant, receipt.id, candidates[0].id)).rejects.toThrow("already been matched");
     const session = await createBankReconciliation(tenant, { bankAccountId: account.id, periodStart: "2026-12-01", periodEnd: "2026-12-02", openingBalance: "1000", closingBalance: "3000" });
     expect(session.transactionCount).toBe(2);
+    await expect(importBankTransactions(tenant, account.id, [{ transactionDate: "2026-12-02", description: "Late statement row", reference: "BANK-LATE", amount: "10", currency: "NGN", direction: "DEBIT" }])).rejects.toThrow("overlap an existing reconciliation session");
     await expect(completeBankReconciliation(tenant, session.id)).rejects.toThrow("All statement transactions must be matched");
     const expense = await prisma.chartOfAccount.findFirstOrThrow({ where: { organizationId: organization.id, code: "5000" } });
     const paymentJournal = await createJournalEntry(tenant, { journalNumber: "BANK-PAYMENT-" + suffix.slice(0, 8), postingDate: "2026-12-02", description: "Office supplies paid from bank", currency: "NGN", lines: [{ accountId: expense.id, debit: "500" }, { accountId: cash.id, credit: "500" }] });
