@@ -39,7 +39,8 @@ export async function recordCustomerPayment(tenant: TenantContext, input: Record
       for (const allocation of allocations) {
         const invoice = await tx.salesInvoice.findFirst({ where: { id: allocation.invoiceId, organizationId: tenant.organizationId, customerId: customer.id } });
         if (!invoice) throw new Error("Invoice not found for this customer and organization.");
-        if (![SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID].includes(invoice.status)) throw new Error("Only issued or partially paid invoices can receive payments.");
+        const payableStatuses = new Set<SalesInvoiceStatus>([SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID]);
+        if (!payableStatuses.has(invoice.status)) throw new Error("Only issued or partially paid invoices can receive payments.");
         if (invoice.currency !== currency) throw new Error("Payment and invoice currencies must match.");
         const prior = await tx.customerPaymentAllocation.aggregate({ where: { organizationId: tenant.organizationId, invoiceId: invoice.id }, _sum: { amount: true } });
         const outstanding = invoice.total.minus(prior._sum.amount ?? new Prisma.Decimal(0));
