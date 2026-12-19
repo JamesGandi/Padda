@@ -24,7 +24,7 @@
 - [x] Warehouse create, update, search, list and archive services
 - [ ] Warehouse locations and bin-level storage
 - [x] Permission-checked stock receipt, issue and adjustment ledger posting
-- [ ] Paired, atomic inter-warehouse transfer workflow
+- [x] Paired, atomic inter-warehouse transfer service (one transaction, two ledger entries, one audit event)
 - [x] Stock-on-hand balance query and filtered movement history
 - [ ] Reconciliation, costing and adjustment approvals
 
