@@ -6,6 +6,7 @@ import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
 import { createSalesOrder, SalesOrderNumberUnavailableError } from "@/modules/sales/sales-orders";
 import { confirmSalesOrder, cancelSalesOrder } from "@/modules/sales/stock-reservations";
+import { dispatchSalesOrder } from "@/modules/sales/sales-dispatch";
 
 export async function createSalesOrderAction(formData: FormData): Promise<void> {
   const customerId = String(formData.get("customerId") ?? "").trim();
@@ -49,4 +50,20 @@ export async function cancelSalesOrderAction(formData: FormData): Promise<void> 
   }
   revalidatePath("/workspace/sales");
   redirect("/workspace/sales?cancelled=1");
+}
+export async function dispatchSalesOrderAction(formData: FormData): Promise<void> {
+  const salesOrderId = String(formData.get("salesOrderId") ?? "").trim();
+  const dispatchNumber = String(formData.get("dispatchNumber") ?? "");
+  const lineIds = formData.getAll("salesOrderLineId").map((value) => String(value).trim());
+  const lines = lineIds.map((salesOrderLineId) => ({ salesOrderLineId, quantity: String(formData.get(`quantity_${salesOrderLineId}`) ?? "") }));
+  try { await dispatchSalesOrder(await requireTenantContext(), { salesOrderId, dispatchNumber, lines }); }
+  catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/sales?error=forbidden");
+    if (error instanceof Error && /dispatch|confirmed|reserved|reservation|quantity|warehouse|order|stock/i.test(error.message)) redirect("/workspace/sales?error=dispatch");
+    throw error;
+  }
+  revalidatePath("/workspace/sales");
+  revalidatePath("/workspace/inventory");
+  revalidatePath("/workspace/inventory/valuation");
+  redirect("/workspace/sales?dispatched=1");
 }
