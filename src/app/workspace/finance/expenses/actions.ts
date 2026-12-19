@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
-import { createExpenseDraft, submitExpenseForApproval } from "@/modules/finance/expenses";
+import { createExpenseDraft, submitExpenseForApproval, recordExpenseReimbursement } from "@/modules/finance/expenses";
 
 export async function createExpenseDraftAction(formData: FormData): Promise<void> {
   try {
@@ -38,4 +38,24 @@ export async function submitExpenseForApprovalAction(formData: FormData): Promis
   revalidatePath("/workspace/finance/expenses");
   revalidatePath("/workspace/approvals");
   redirect("/workspace/finance/expenses?submitted=1");
+}
+
+
+export async function recordExpenseReimbursementAction(formData: FormData): Promise<void> {
+  try {
+    await recordExpenseReimbursement(await requireTenantContext(), String(formData.get("expenseId") ?? ""), {
+      paymentNumber: String(formData.get("paymentNumber") ?? ""),
+      paymentMethod: String(formData.get("paymentMethod") ?? ""),
+      reference: String(formData.get("reference") ?? ""),
+      paidAt: String(formData.get("paidAt") ?? "") || undefined,
+    });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/expenses?error=forbidden");
+    if (error instanceof Error && /already been reimbursed|payment number/i.test(error.message)) redirect("/workspace/finance/expenses?error=duplicate");
+    if (error instanceof Error && /expense|payment|reference|date|reimbursement|account/i.test(error.message)) redirect("/workspace/finance/expenses?error=reimburse");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/expenses");
+  revalidatePath("/workspace/finance/ledger");
+  redirect("/workspace/finance/expenses?reimbursed=1");
 }
