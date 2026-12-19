@@ -277,6 +277,13 @@ export async function transferStock(
 }
 
 
+export function calculateStockVariance(
+  systemQuantity: Prisma.Decimal,
+  countedQuantity: Prisma.Decimal,
+): Prisma.Decimal {
+  return countedQuantity.minus(systemQuantity);
+}
+
 export type ReconcileStockInput = {
   productId: string;
   warehouseId: string;
@@ -328,7 +335,7 @@ export async function reconcileStock(
       (balance, entry) => balance.plus(signedQuantity(entry.type, entry.quantity)),
       new Prisma.Decimal(0),
     );
-    const difference = countedQuantity.minus(systemQuantity);
+    const difference = calculateStockVariance(systemQuantity, countedQuantity);
     const reference = `REC-${randomUUID()}`;
 
     if (difference.isZero()) {
