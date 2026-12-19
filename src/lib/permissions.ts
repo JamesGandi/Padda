@@ -1,0 +1,75 @@
+import type { TenantContext } from "@/lib/tenant";
+
+export const PERMISSIONS = {
+  organizationRead: "organization.read",
+  organizationManage: "organization.manage",
+  membersRead: "members.read",
+  membersManage: "members.manage",
+  rolesManage: "roles.manage",
+  productsRead: "inventory.products.read",
+  productsManage: "inventory.products.manage",
+  warehousesRead: "inventory.warehouses.read",
+  warehousesManage: "inventory.warehouses.manage",
+  stockRead: "inventory.stock.read",
+  stockReceive: "inventory.stock.receive",
+  stockIssue: "inventory.stock.issue",
+  stockAdjust: "inventory.stock.adjust",
+  salesRead: "sales.read",
+  salesManage: "sales.manage",
+  procurementRead: "procurement.read",
+  procurementManage: "procurement.manage",
+  financeRead: "finance.read",
+  financeManage: "finance.manage",
+  reportsRead: "reports.read",
+} as const;
+
+export type PermissionKey = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
+
+export const PERMISSION_DEFINITIONS: ReadonlyArray<{
+  key: PermissionKey;
+  description: string;
+}> = [
+  { key: PERMISSIONS.organizationRead, description: "View organization settings." },
+  { key: PERMISSIONS.organizationManage, description: "Manage organization settings." },
+  { key: PERMISSIONS.membersRead, description: "View organization members." },
+  { key: PERMISSIONS.membersManage, description: "Invite and manage organization members." },
+  { key: PERMISSIONS.rolesManage, description: "Manage roles and role permissions." },
+  { key: PERMISSIONS.productsRead, description: "View the product catalogue." },
+  { key: PERMISSIONS.productsManage, description: "Create and update products." },
+  { key: PERMISSIONS.warehousesRead, description: "View warehouses." },
+  { key: PERMISSIONS.warehousesManage, description: "Create and update warehouses." },
+  { key: PERMISSIONS.stockRead, description: "View stock balances and movements." },
+  { key: PERMISSIONS.stockReceive, description: "Record stock receipts." },
+  { key: PERMISSIONS.stockIssue, description: "Record stock issues." },
+  { key: PERMISSIONS.stockAdjust, description: "Record stock adjustments and transfers." },
+  { key: PERMISSIONS.salesRead, description: "View sales records." },
+  { key: PERMISSIONS.salesManage, description: "Manage sales records." },
+  { key: PERMISSIONS.procurementRead, description: "View procurement records." },
+  { key: PERMISSIONS.procurementManage, description: "Manage procurement records." },
+  { key: PERMISSIONS.financeRead, description: "View financial records." },
+  { key: PERMISSIONS.financeManage, description: "Manage financial records." },
+  { key: PERMISSIONS.reportsRead, description: "View business reports." },
+];
+
+export class ForbiddenPermissionError extends Error {
+  constructor(permission: string) {
+    super(`Missing required permission: ${permission}`);
+    this.name = "ForbiddenPermissionError";
+  }
+}
+
+export function hasPermission(
+  tenant: TenantContext,
+  permission: PermissionKey,
+): boolean {
+  return tenant.permissions.has(permission);
+}
+
+export function assertPermission(
+  tenant: TenantContext,
+  permission: PermissionKey,
+): void {
+  if (!hasPermission(tenant, permission)) {
+    throw new ForbiddenPermissionError(permission);
+  }
+}
