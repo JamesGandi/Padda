@@ -39,3 +39,24 @@ export async function decidePurchaseOrderAction(formData: FormData): Promise<voi
   revalidatePath("/workspace/procurement");
   redirect("/workspace/procurement?updated=1");
 }
+
+
+export async function receivePurchaseOrderAction(formData: FormData): Promise<void> {
+  const purchaseOrderId = String(formData.get("purchaseOrderId") ?? "").trim();
+  const purchaseOrderLineId = String(formData.get("purchaseOrderLineId") ?? "").trim();
+  const receiptNumber = String(formData.get("receiptNumber") ?? "");
+  const warehouseId = String(formData.get("warehouseId") ?? "").trim();
+  const quantity = String(formData.get("quantity") ?? "");
+  try {
+    const { receivePurchaseOrder } = await import("@/modules/procurement/goods-receipts");
+    await receivePurchaseOrder(await requireTenantContext(), { purchaseOrderId, receiptNumber, warehouseId, lines: [{ purchaseOrderLineId, quantity }] });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/procurement?error=forbidden");
+    if (error instanceof Error && /receipt|quantity|approved|outstanding|product|warehouse|purchase order/i.test(error.message)) redirect("/workspace/procurement?error=receipt");
+    throw error;
+  }
+  revalidatePath("/workspace/procurement");
+  revalidatePath("/workspace/inventory");
+  revalidatePath("/workspace/inventory/valuation");
+  redirect("/workspace/procurement?received=1");
+}
