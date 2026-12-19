@@ -64,6 +64,8 @@ The CSV response is marked private and non-cacheable, includes a UTF-8 BOM for s
 
 ## Accounting periods and posting controls
 
+Organizations can generate a fiscal year as twelve consecutive monthly periods from a first-of-month start date. The operation is atomic: if any generated month overlaps an existing period, none of the twelve periods are created. Each month is independently open/closable and the generation is audited. The fiscal-year label is reflected in each generated period name; a separate fiscal-year entity, annual close, retained-earnings transfer and statutory year-end workflow are not yet implemented.
+
 Organizations can define non-overlapping accounting periods with explicit start and end dates. A period can be closed only after all draft journals dated within it have been resolved. Closing and reopening are permission-gated and recorded in the organization audit log.
 
 Once an organization has configured its first accounting period, every journal posting (including reversal journals) must have a posting date inside a configured OPEN period. Dates outside configured periods and dates inside CLOSED periods are rejected. Organizations with no configured periods retain the legacy posting behaviour during rollout; administrators should configure periods before relying on period-based posting controls.
