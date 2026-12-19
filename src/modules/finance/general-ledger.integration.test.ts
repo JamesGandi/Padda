@@ -46,13 +46,13 @@ describe("general ledger foundation", () => {
     expect(reversal.lines[0].credit.toString()).toBe("125000.5");
     await expect(reverseJournalEntry(tenant, journal.id, "JRN-REV-002")).rejects.toThrow("already been reversed");
     const starterChart = await seedStarterChartOfAccounts(tenant);
-    expect(starterChart).toHaveLength(12);
-    expect(await seedStarterChartOfAccounts(tenant)).toHaveLength(12);
+    expect(starterChart).toHaveLength(13);
+    expect(await seedStarterChartOfAccounts(tenant)).toHaveLength(13);
     const finalTrialBalance = await getTrialBalance(tenant);
     expect(finalTrialBalance.isBalanced).toBe(true);
     expect(finalTrialBalance.totals.debit.toString()).toBe("0");
     expect(finalTrialBalance.totals.credit.toString()).toBe("0");
-    expect(await listLedgerAccounts(tenant)).toHaveLength(12);
+    expect(await listLedgerAccounts(tenant)).toHaveLength(13);
     expect(await listJournalEntries(tenant)).toHaveLength(3);
     await expect(listJournalEntries({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_posted", entityId: journal.id } })).toBe(1);
