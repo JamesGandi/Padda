@@ -23,3 +23,30 @@ export async function createSalesOrderAction(formData: FormData): Promise<void> 
   revalidatePath("/workspace/sales");
   redirect("/workspace/sales?created=1");
 }
+import { confirmSalesOrder, cancelSalesOrder } from "@/modules/sales/stock-reservations";
+
+export async function confirmSalesOrderAction(formData: FormData): Promise<void> {
+  const salesOrderId = String(formData.get("salesOrderId") ?? "").trim();
+  const warehouseId = String(formData.get("warehouseId") ?? "").trim();
+  try { await confirmSalesOrder(await requireTenantContext(), salesOrderId, warehouseId); }
+  catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/sales?error=forbidden");
+    if (error instanceof Error && /stock|warehouse|draft|order|product|available/i.test(error.message)) redirect("/workspace/sales?error=reservation");
+    throw error;
+  }
+  revalidatePath("/workspace/sales");
+  revalidatePath("/workspace/inventory");
+  redirect("/workspace/sales?confirmed=1");
+}
+
+export async function cancelSalesOrderAction(formData: FormData): Promise<void> {
+  const salesOrderId = String(formData.get("salesOrderId") ?? "").trim();
+  try { await cancelSalesOrder(await requireTenantContext(), salesOrderId); }
+  catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/sales?error=forbidden");
+    if (error instanceof Error && /order|cancel/i.test(error.message)) redirect("/workspace/sales?error=transition");
+    throw error;
+  }
+  revalidatePath("/workspace/sales");
+  redirect("/workspace/sales?cancelled=1");
+}
