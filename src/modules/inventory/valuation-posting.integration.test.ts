@@ -8,6 +8,7 @@ import type { TenantContext } from "@/lib/tenant";
 
 const suffix = randomUUID();
 const organizationIds: string[] = [];
+const userIds: string[] = [];
 let organizationId = "";
 let userId = "";
 let tenant: TenantContext;
@@ -33,6 +34,7 @@ async function seed(method: InventoryCostingMethod) {
   organizationId = organization.id;
   organizationIds.push(organization.id);
   userId = user.id;
+  userIds.push(user.id);
   productId = product.id;
   sourceWarehouseId = source.id;
   destinationWarehouseId = destination.id;
@@ -49,7 +51,7 @@ async function seed(method: InventoryCostingMethod) {
 describe("inventory valuation database integration", () => {
   afterAll(async () => {
     for (const id of organizationIds) await prisma.organization.delete({ where: { id } });
-    if (userId) await prisma.user.delete({ where: { id: userId } }).catch(() => undefined);
+    for (const id of userIds) await prisma.user.delete({ where: { id } }).catch(() => undefined);
     await prisma.$disconnect();
   });
 
