@@ -58,6 +58,7 @@ export default async function WorkspacePage({ searchParams }: Props) {
       <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[
           ["Inventory", "Products, warehouses and stock movements", "Foundation services", "/workspace/inventory"],
+          ["Customers & suppliers", "Business contact master data for sales and purchasing", "Foundation services", "/workspace/parties"],
           ["Finance", "Accounts, journals and financial controls", "In development", ""],
           ["Sales", "Customers, orders and invoicing", "Planned", ""],
           ["Procurement", "Suppliers and purchasing", "Planned", ""],
@@ -68,7 +69,7 @@ export default async function WorkspacePage({ searchParams }: Props) {
             <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{status}</p>
             <h3 className="mt-3 font-semibold">{name}</h3>
             <p className="mt-1 text-sm leading-5 text-slate-500">{detail}</p>
-            {href && <Link href={href} className="mt-4 inline-flex text-sm font-semibold text-emerald-800">{name === "Inventory" ? "Open inventory" : "Manage members"} →</Link>}
+            {href && <Link href={href} className="mt-4 inline-flex text-sm font-semibold text-emerald-800">{name === "Inventory" ? "Open inventory" : name === "Customers & suppliers" ? "Manage contacts" : "Manage members"} →</Link>}
           </article>
         ))}
       </section>
