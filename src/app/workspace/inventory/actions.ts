@@ -90,14 +90,10 @@ export async function createStockMovementAction(formData: FormData): Promise<voi
       ...(reference ? { reference } : {}),
       ...(note ? { note } : {}),
     };
-    if (type === StockMovementType.RECEIPT || type === StockMovementType.ISSUE) {
-      await postValuedStockMovement(tenant, {
-        ...movementInput,
-        type: type as "RECEIPT" | "ISSUE",
-      });
-    } else {
-      await createStockMovement(tenant, movementInput);
-    }
+    await postValuedStockMovement(tenant, {
+      ...movementInput,
+      type: type as "RECEIPT" | "ISSUE" | "ADJUSTMENT_IN" | "ADJUSTMENT_OUT",
+    });
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
     throw error;
