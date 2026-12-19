@@ -21,17 +21,16 @@ Moving weighted average is recalculated on valued inbound events within that pro
 - Historical policy records are retained. Application services must prevent destructive edits to policies already used by posted valuation.
 - Specific identification can be added later for individually tracked/high-value goods without changing the physical movement ledger.
 
-## Valuation data model still to implement
+## Valuation data model
 
-The current schema commit adds policy selection and effective-dated policy history only. It does not yet calculate or post financial values.
+The Prisma schema now defines the persistence foundation:
+1. Valuation entries linked one-to-one to stock movements, with signed quantity/value deltas, currency, method snapshot and posting timestamp.
+2. FIFO cost layers with original/remaining quantity, unit cost, source movement and warehouse.
+3. FIFO consumption allocations linking outbound valuation entries to source layers.
+4. Moving-average pool state per product/warehouse, including carrying quantity, inventory value and average unit cost.
+5. Reversal linkage so corrections can be represented as new entries rather than editing historical valuation rows.
 
-The next valuation layer should introduce:
-1. Valuation postings linked one-to-one to stock movements, with quantity and value deltas, currency, method snapshot and posting timestamp.
-2. FIFO cost layers with original/remaining quantity, unit cost, source receipt, warehouse and transfer lineage.
-3. FIFO consumption allocations linking outbound valuation postings to one or more layers.
-4. Moving-average pool state or a reproducible valuation sequence per product/warehouse, with a transactionally maintained carrying quantity and value.
-5. Reversal/correction postings rather than editing historical valuation rows.
-6. Explicit rules for returns, landed costs, stocktakes, backdated movements, rounding and negative stock.
+This is a schema foundation, not yet an operational valuation subledger. Deployable migrations, transactional posting services, transfer-layer lineage enforcement, and database-backed tests are still outstanding. No financial valuation report should use these tables until posting and reconciliation rules are implemented and tested.
 
 ## Important safeguards
 
