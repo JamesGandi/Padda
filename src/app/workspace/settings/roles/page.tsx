@@ -4,6 +4,9 @@ import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { listOrganizationRoles } from "@/modules/organizations/roles";
+import { listOrganizationMembers } from "@/modules/organizations/members";
+import { PERMISSIONS } from "@/lib/permissions";
+import { replaceMemberRolesAction } from "./actions";
 
 export default async function RolesPage() {
   const session = await getCurrentSession();
@@ -18,8 +21,12 @@ export default async function RolesPage() {
   }
 
   let roles;
+  let members: Awaited<ReturnType<typeof listOrganizationMembers>> = [];
   try {
     roles = await listOrganizationRoles(tenant);
+    if (tenant.permissions.has(PERMISSIONS.rolesManage)) {
+      members = await listOrganizationMembers(tenant);
+    }
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) {
       return (
@@ -73,7 +80,30 @@ export default async function RolesPage() {
         ))}
         {roles.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">No roles have been configured.</p>}
       </div>
-      <p className="mt-5 text-xs leading-5 text-slate-500">Role editing and permission assignment are intentionally not exposed yet. Those operations need safeguards against removing the final organization owner and locking out administrators.</p>
+      {tenant.permissions.has(PERMISSIONS.rolesManage) && (
+        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="font-semibold text-slate-900">Manage member roles</h2>
+          <p className="mt-1 text-sm text-slate-500">Replace assigned roles. System roles cannot be newly assigned, and safeguards protect the final Owner and your own administrative access.</p>
+          {members.filter((member) => member.status !== "INVITED").map((member) => (
+            <form key={member.id} action={replaceMemberRolesAction} className="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-4">
+              <input type="hidden" name="membershipId" value={member.id} />
+              <div className="min-w-48 flex-1">
+                <p className="text-sm font-medium text-slate-800">{member.user.name?.trim() || member.user.email}</p>
+                <p className="text-xs text-slate-500">{member.user.email} · {member.status.toLowerCase()}</p>
+                <label htmlFor={"roles-" + member.id} className="mt-2 block text-xs font-medium text-slate-600">Assigned roles</label>
+                <select id={"roles-" + member.id} name="roleIds" multiple defaultValue={member.roles.map(({ role }) => role.id)} className="mt-1 min-h-24 w-full rounded-lg border border-slate-300 bg-white p-2 text-sm">
+                  {roles.filter((role) => !role.isSystem || member.roles.some(({ role: current }) => current.id === role.id)).map((role) => (
+                    <option key={role.id} value={role.id}>{role.name}{role.isSystem ? " (system)" : ""}</option>
+                  ))}
+                </select>
+              </div>
+              <button type="submit" className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Save roles</button>
+            </form>
+          ))}
+          {members.length === 0 && <p className="mt-3 text-sm text-slate-500">No members are available to manage.</p>}
+        </section>
+      )}
+      <p className="mt-5 text-xs leading-5 text-slate-500">Permission grants within roles remain read-only. Role assignment is guarded by server-side organization checks and audit events.</p>
     </main>
   );
 }
