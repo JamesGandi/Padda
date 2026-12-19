@@ -96,6 +96,12 @@ export async function createApprovalWorkflow(tenant: TenantContext, input: Creat
 
   return prisma.$transaction(async (tx) => {
     await assertStepTargetsBelongToTenant(tx, tenant.organizationId, steps);
+    // A subject type has one active workflow template. Existing requests retain
+    // their original workflow and continue through its configured steps.
+    await tx.approvalWorkflow.updateMany({
+      where: { organizationId: tenant.organizationId, subjectType, isActive: true },
+      data: { isActive: false },
+    });
     const workflow = await tx.approvalWorkflow.create({
       data: {
         organizationId: tenant.organizationId,
