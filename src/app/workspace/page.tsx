@@ -32,7 +32,7 @@ export default async function WorkspacePage() {
       </section>
       <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[
-          ["Inventory", "Products, warehouses and stock movements", "Foundation services"],
+          ["Inventory", "Products, warehouses and stock movements", "Foundation services", "/workspace/inventory"],
           ["Finance", "Accounts, journals and financial controls", "In development"],
           ["Sales", "Customers, orders and invoicing", "Planned"],
           ["Procurement", "Suppliers and purchasing", "Planned"],
@@ -43,6 +43,7 @@ export default async function WorkspacePage() {
             <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{status}</p>
             <h3 className="mt-3 font-semibold">{name}</h3>
             <p className="mt-1 text-sm leading-5 text-slate-500">{detail}</p>
+            {name === "Inventory" && <Link href="/workspace/inventory" className="mt-4 inline-flex text-sm font-semibold text-emerald-800">Open inventory →</Link>}
           </article>
         ))}
       </section>
