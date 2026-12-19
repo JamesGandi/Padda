@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createJournalEntry, createLedgerAccount, getTrialBalance, listJournalEntries, listLedgerAccounts, postJournalEntry, reverseJournalEntry, seedStarterChartOfAccounts } from "./general-ledger";
+import { createJournalEntry, createLedgerAccount, getTrialBalance, listJournalEntries, listLedgerAccounts, postJournalEntry, reverseJournalEntry, seedStarterChartOfAccounts, setLedgerAccountMapping, listLedgerAccountMappings } from "./general-ledger";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -53,6 +53,12 @@ describe("general ledger foundation", () => {
     expect(finalTrialBalance.totals.debit.toString()).toBe("0");
     expect(finalTrialBalance.totals.credit.toString()).toBe("0");
     expect(await listLedgerAccounts(tenant)).toHaveLength(13);
+    const customCash = await createLedgerAccount(tenant, { code: "1010", name: "Operating bank", type: "ASSET" });
+    const cashMapping = await setLedgerAccountMapping(tenant, "CASH", customCash.id);
+    expect(cashMapping.account.code).toBe("1010");
+    expect((await listLedgerAccountMappings(tenant)).find((mapping) => mapping.key === "CASH")?.account.id).toBe(customCash.id);
+    await expect(setLedgerAccountMapping(tenant, "CASH", revenue.id)).rejects.toThrow("wrong account type");
+    await expect(setLedgerAccountMapping(tenant, "UNKNOWN_MAPPING", customCash.id)).rejects.toThrow("Unsupported");
     expect(await listJournalEntries(tenant)).toHaveLength(3);
     await expect(listJournalEntries({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_posted", entityId: journal.id } })).toBe(1);
