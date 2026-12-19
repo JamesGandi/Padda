@@ -140,6 +140,7 @@ export type RecordExpenseReimbursementInput = {
   paymentMethod: string;
   reference?: string;
   paidAt?: string;
+  amount: string;
 };
 
 /** Pays an approved claim in full and clears the reimbursement liability atomically. */
@@ -151,6 +152,7 @@ export async function recordExpenseReimbursement(
   assertPermission(tenant, PERMISSIONS.expensesManage);
   const paymentNumber = text(input.paymentNumber, "Payment number", 64).toUpperCase();
   const paymentMethod = text(input.paymentMethod, "Payment method", 40);
+  const requestedAmount = parseAmount(input.amount);
   const reference = input.reference?.trim() || null;
   if (reference && reference.length > 120) throw new Error("Payment reference must be at most 120 characters.");
   const paidAt = input.paidAt ? new Date(input.paidAt) : new Date();
@@ -162,12 +164,17 @@ export async function recordExpenseReimbursement(
         where: { id: expenseId, organizationId: tenant.organizationId, status: "APPROVED" },
       });
       if (!expense) throw new Error("Only approved, unpaid expenses can be reimbursed.");
+      const alreadyPaid = await tx.expensePayment.aggregate({ where: { organizationId: tenant.organizationId, expenseId: expense.id }, _sum: { amount: true } });
+      const paidBefore = alreadyPaid._sum.amount ?? new Prisma.Decimal(0);
+      const remaining = expense.amount.sub(paidBefore);
+      if (requestedAmount.lte(0)) throw new Error("Payment amount must be greater than zero.");
+      if (requestedAmount.gt(remaining)) throw new Error("Payment amount cannot exceed the remaining reimbursement balance.");
       const payment = await tx.expensePayment.create({
         data: {
           organizationId: tenant.organizationId,
           expenseId: expense.id,
           paymentNumber,
-          amount: expense.amount,
+          amount: requestedAmount,
           currency: expense.currency,
           paymentMethod,
           reference,
@@ -183,15 +190,15 @@ export async function recordExpenseReimbursement(
         postingDate: paidAt,
         currency: expense.currency,
         lines: [
-          { accountCode: "2400", debit: expense.amount, description: "Clear employee reimbursement payable" },
-          { accountCode: "1000", mappingKey: "CASH", credit: expense.amount, description: "Reimbursement payment" },
+          { accountCode: "2400", debit: requestedAmount, description: "Clear employee reimbursement payable" },
+          { accountCode: "1000", mappingKey: "CASH", credit: requestedAmount, description: "Reimbursement payment" },
         ],
       });
-      const changed = await tx.expense.updateMany({
-        where: { id: expense.id, organizationId: tenant.organizationId, status: "APPROVED" },
-        data: { status: "REIMBURSED" },
-      });
-      if (changed.count !== 1) throw new Error("Expense status changed while reimbursement was being recorded.");
+      const totalPaid = paidBefore.add(requestedAmount);
+      if (totalPaid.equals(expense.amount)) {
+        const changed = await tx.expense.updateMany({ where: { id: expense.id, organizationId: tenant.organizationId, status: "APPROVED" }, data: { status: "REIMBURSED" } });
+        if (changed.count !== 1) throw new Error("Expense status changed while reimbursement was being recorded.");
+      }
       await tx.auditEvent.create({
         data: {
           organizationId: tenant.organizationId,
@@ -199,7 +206,7 @@ export async function recordExpenseReimbursement(
           action: "finance.expense.reimbursed",
           entityType: "Expense",
           entityId: expense.id,
-          metadata: { paymentId: payment.id, paymentNumber, amount: expense.amount.toString(), currency: expense.currency },
+          metadata: { paymentId: payment.id, paymentNumber, amount: requestedAmount.toString(), totalPaid: totalPaid.toString(), remaining: expense.amount.sub(totalPaid).toString(), currency: expense.currency },
         },
       });
       return payment;
