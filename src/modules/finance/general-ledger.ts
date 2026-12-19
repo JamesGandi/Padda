@@ -1,0 +1,124 @@
+import { Prisma, AccountType, JournalEntryStatus } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import type { TenantContext } from "@/lib/tenant";
+import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+
+export type CreateAccountInput = { code: string; name: string; type: AccountType; description?: string; parentId?: string; isControl?: boolean };
+export type JournalLineInput = { accountId: string; debit?: string; credit?: string; description?: string };
+export type CreateJournalInput = { journalNumber: string; postingDate: string; description: string; currency?: string; sourceType?: string; sourceId?: string; lines: JournalLineInput[] };
+
+function amount(value: string | undefined, label: string): Prisma.Decimal {
+  let result: Prisma.Decimal;
+  try { result = new Prisma.Decimal(value ?? "0"); } catch { throw new Error(label + " must be a valid amount."); }
+  if (!result.isFinite() || result.lt(0) || result.decimalPlaces() > 4) throw new Error(label + " must be non-negative with no more than four decimal places.");
+  return result;
+}
+
+function normalizedLines(lines: JournalLineInput[]) {
+  if (!Array.isArray(lines) || lines.length < 2 || lines.length > 200) throw new Error("A journal must contain between 2 and 200 lines.");
+  return lines.map((line, index) => {
+    const debit = amount(line.debit, "Debit");
+    const credit = amount(line.credit, "Credit");
+    if (debit.isZero() === credit.isZero()) throw new Error("Each journal line must contain either a debit or a credit, but not both.");
+    return { accountId: line.accountId.trim(), lineNumber: index + 1, debit, credit, description: line.description?.trim() || null };
+  });
+}
+
+function assertBalanced(lines: Array<{ debit: Prisma.Decimal; credit: Prisma.Decimal }>) {
+  const debit = lines.reduce((sum, line) => sum.plus(line.debit), new Prisma.Decimal(0));
+  const credit = lines.reduce((sum, line) => sum.plus(line.credit), new Prisma.Decimal(0));
+  if (!debit.gt(0) || !debit.equals(credit)) throw new Error("Journal is not balanced: total debits must equal total credits and be greater than zero.");
+  return { debit, credit };
+}
+
+export async function createLedgerAccount(tenant: TenantContext, input: CreateAccountInput) {
+  assertPermission(tenant, PERMISSIONS.ledgerManage);
+  const code = input.code.trim().toUpperCase();
+  const name = input.name.trim();
+  if (!/^[A-Z0-9][A-Z0-9._-]{1,19}$/.test(code)) throw new Error("Account code must be 2–20 letters, numbers, dots, underscores, or hyphens.");
+  if (name.length < 2 || name.length > 120) throw new Error("Account name must be between 2 and 120 characters.");
+  if (input.parentId === "") throw new Error("Parent account is invalid.");
+  if (input.parentId) {
+    const parent = await prisma.chartOfAccount.findFirst({ where: { id: input.parentId, organizationId: tenant.organizationId, isActive: true }, select: { id: true } });
+    if (!parent) throw new Error("Parent account not found in this organization.");
+  }
+  try {
+    const account = await prisma.chartOfAccount.create({ data: { organizationId: tenant.organizationId, code, name, type: input.type, description: input.description?.trim() || null, parentId: input.parentId || null, isControl: Boolean(input.isControl) } });
+    await prisma.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.account_created", entityType: "ChartOfAccount", entityId: account.id, metadata: { code, type: input.type, parentId: input.parentId || null } } });
+    return account;
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new Error("An account with this code already exists.");
+    throw error;
+  }
+}
+
+export async function listLedgerAccounts(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.ledgerRead);
+  return prisma.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId }, orderBy: [{ code: "asc" }], take: 1000 });
+}
+
+export async function createJournalEntry(tenant: TenantContext, input: CreateJournalInput) {
+  assertPermission(tenant, PERMISSIONS.ledgerManage);
+  const journalNumber = input.journalNumber.trim().toUpperCase();
+  const description = input.description.trim();
+  const currency = (input.currency ?? "NGN").trim().toUpperCase();
+  const postingDate = new Date(input.postingDate);
+  if (!journalNumber || journalNumber.length > 64) throw new Error("Journal number must contain between 1 and 64 characters.");
+  if (!description || description.length > 500) throw new Error("Journal description must contain between 1 and 500 characters.");
+  if (!Number.isFinite(postingDate.getTime())) throw new Error("Posting date is invalid.");
+  if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must be a three-letter ISO currency code.");
+  if (Boolean(input.sourceType) !== Boolean(input.sourceId)) throw new Error("Source type and source ID must be supplied together.");
+  const lines = normalizedLines(input.lines);
+  const accountIds = [...new Set(lines.map((line) => line.accountId))];
+  const accounts = await prisma.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, id: { in: accountIds }, isActive: true }, select: { id: true } });
+  if (accounts.length !== accountIds.length) throw new Error("Every journal account must be active and belong to this organization.");
+  try {
+    const entry = await prisma.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber, sourceType: input.sourceType?.trim() || null, sourceId: input.sourceId?.trim() || null, description, postingDate, currency, createdByUserId: tenant.userId, lines: { create: lines.map((line) => ({ organizationId: tenant.organizationId, accountId: line.accountId, lineNumber: line.lineNumber, debit: line.debit, credit: line.credit, description: line.description })) } }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
+    await prisma.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_draft_created", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber, currency, lineCount: lines.length, sourceType: input.sourceType || null, sourceId: input.sourceId || null } } });
+    return entry;
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new Error("Journal number or source reference is already in use.");
+    throw error;
+  }
+}
+
+export async function postJournalEntry(tenant: TenantContext, journalEntryId: string) {
+  assertPermission(tenant, PERMISSIONS.ledgerManage);
+  return prisma.$transaction(async (tx) => {
+    const entry = await tx.journalEntry.findFirst({ where: { id: journalEntryId, organizationId: tenant.organizationId }, include: { lines: true } });
+    if (!entry) throw new Error("Journal entry not found.");
+    if (entry.status !== JournalEntryStatus.DRAFT) throw new Error("Only draft journals can be posted.");
+    assertBalanced(entry.lines);
+    const result = await tx.journalEntry.updateMany({ where: { id: entry.id, organizationId: tenant.organizationId, status: JournalEntryStatus.DRAFT }, data: { status: JournalEntryStatus.POSTED, postedAt: new Date() } });
+    if (result.count !== 1) throw new Error("Journal was changed by another request. Refresh and retry.");
+    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_posted", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber: entry.journalNumber, currency: entry.currency, totals: assertBalanced(entry.lines).debit.toString() } } });
+    return tx.journalEntry.findFirstOrThrow({ where: { id: entry.id, organizationId: tenant.organizationId }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
+export async function reverseJournalEntry(tenant: TenantContext, journalEntryId: string, reversalNumber: string, postingDate = new Date()) {
+  assertPermission(tenant, PERMISSIONS.ledgerManage);
+  const number = reversalNumber.trim().toUpperCase();
+  if (!number || number.length > 64) throw new Error("Reversal journal number must contain between 1 and 64 characters.");
+  if (!Number.isFinite(postingDate.getTime())) throw new Error("Reversal posting date is invalid.");
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const original = await tx.journalEntry.findFirst({ where: { id: journalEntryId, organizationId: tenant.organizationId }, include: { lines: true } });
+      if (!original) throw new Error("Journal entry not found.");
+      if (original.status !== JournalEntryStatus.POSTED) throw new Error("Only posted journals can be reversed.");
+      if (await tx.journalEntry.findFirst({ where: { organizationId: tenant.organizationId, reversalOfId: original.id }, select: { id: true } })) throw new Error("This journal has already been reversed.");
+      const reversal = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber: number, description: "Reversal: " + original.description, postingDate, currency: original.currency, status: JournalEntryStatus.POSTED, reversalOfId: original.id, createdByUserId: tenant.userId, postedAt: new Date(), lines: { create: original.lines.map((line) => ({ organizationId: tenant.organizationId, accountId: line.accountId, lineNumber: line.lineNumber, debit: line.credit, credit: line.debit, description: line.description })) } }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
+      await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_reversed", entityType: "JournalEntry", entityId: original.id, metadata: { reversalEntryId: reversal.id, reversalNumber: number } } });
+      return reversal;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new Error("Reversal number is already in use or this journal has already been reversed.");
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") throw new Error("Journal reversal conflicted with another update. Please retry.");
+    throw error;
+  }
+}
+
+export async function listJournalEntries(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.ledgerRead);
+  return prisma.journalEntry.findMany({ where: { organizationId: tenant.organizationId }, include: { lines: { include: { account: { select: { id: true, code: true, name: true, type: true } } }, orderBy: { lineNumber: "asc" } }, reversalEntry: { select: { id: true, journalNumber: true } } }, orderBy: [{ postingDate: "desc" }, { journalNumber: "asc" }], take: 200 });
+}
