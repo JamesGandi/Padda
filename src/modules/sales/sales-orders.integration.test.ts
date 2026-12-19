@@ -5,7 +5,8 @@ import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { createSalesOrder, listSalesOrders, SalesOrderNumberUnavailableError } from "./sales-orders";
 import { cancelSalesOrder, confirmSalesOrder } from "./stock-reservations";
-import { dispatchSalesOrder } from "./sales-dispatch";\nimport { createSalesInvoiceDraft, issueSalesInvoice } from "./sales-invoices";
+import { dispatchSalesOrder } from "./sales-dispatch";
+import { createSalesInvoiceDraft, issueSalesInvoice } from "./sales-invoices";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -13,7 +14,8 @@ const userIds: string[] = [];
 describe("sales order foundation", () => {
   afterAll(async () => {
     for (const id of organizationIds) {
-      await prisma.salesInvoice.deleteMany({ where: { organizationId: id } }).catch(() => undefined);\n      await prisma.salesOrderDispatch.deleteMany({ where: { organizationId: id } }).catch(() => undefined);
+      await prisma.salesInvoice.deleteMany({ where: { organizationId: id } }).catch(() => undefined);
+      await prisma.salesOrderDispatch.deleteMany({ where: { organizationId: id } }).catch(() => undefined);
       await prisma.organization.delete({ where: { id } }).catch(() => undefined);
     }
     for (const id of userIds) await prisma.user.delete({ where: { id } }).catch(() => undefined);
