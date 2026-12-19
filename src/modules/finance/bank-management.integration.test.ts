@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { createJournalEntry, postJournalEntry, seedStarterChartOfAccounts } from "./general-ledger";
-import { findBankTransactionMatchCandidates, matchBankTransactionToLedgerLine } from "./bank-reconciliation";
+import { findBankTransactionMatchCandidates, matchBankTransactionToLedgerLine, createBankReconciliation, completeBankReconciliation } from "./bank-reconciliation";
 import { createBankAccount, importBankTransactions, listBankAccounts, listBankTransactions } from "./bank-management";
 
 const organizationIds: string[] = [];
@@ -65,6 +65,20 @@ describe("bank account and statement management", () => {
     const refreshed = await listBankTransactions(tenant, account.id);
     expect(refreshed.find((row) => row.reference === "BANK-001")?.status).toBe("MATCHED");
     await expect(matchBankTransactionToLedgerLine(tenant, receipt.id, candidates[0].id)).rejects.toThrow("already been matched");
+    const session = await createBankReconciliation(tenant, { bankAccountId: account.id, periodStart: "2026-12-01", periodEnd: "2026-12-02", openingBalance: "1000", closingBalance: "3000" });
+    expect(session.transactionCount).toBe(2);
+    await expect(completeBankReconciliation(tenant, session.id)).rejects.toThrow("All statement transactions must be matched");
+    const expense = await prisma.chartOfAccount.findFirstOrThrow({ where: { organizationId: organization.id, code: "5000" } });
+    const paymentJournal = await createJournalEntry(tenant, { journalNumber: "BANK-PAYMENT-" + suffix.slice(0, 8), postingDate: "2026-12-02", description: "Office supplies paid from bank", currency: "NGN", lines: [{ accountId: expense.id, debit: "500" }, { accountId: cash.id, credit: "500" }] });
+    await postJournalEntry(tenant, paymentJournal.id);
+    const payment = transactions.find((row) => row.reference === "BANK-002")!;
+    const paymentCandidates = await findBankTransactionMatchCandidates(tenant, payment.id);
+    expect(paymentCandidates).toHaveLength(1);
+    await matchBankTransactionToLedgerLine(tenant, payment.id, paymentCandidates[0].id);
+    const completed = await completeBankReconciliation(tenant, session.id);
+    expect(completed.status).toBe("COMPLETED");
+    expect(completed.closingBalance).toBe("3000");
+    await expect(completeBankReconciliation(tenant, session.id)).rejects.toThrow("already completed");
 
     expect(await listBankAccounts(tenant)).toHaveLength(1);
     await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], currency: "USD", reference: "WRONG-CURRENCY" }])).rejects.toThrow("currency");
