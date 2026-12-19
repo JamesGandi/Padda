@@ -109,3 +109,32 @@ export async function archiveSupplier(tenant: TenantContext, supplierId: string)
     return supplier;
   });
 }
+export async function updateCustomer(tenant: TenantContext, customerId: string, input: BusinessContactInput) {
+  assertPermission(tenant, PERMISSIONS.customersManage);
+  const data = normalize(input);
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const existing = await tx.customer.findFirst({ where: { id: customerId, organizationId: tenant.organizationId }, select: { id: true, isActive: true } });
+      if (!existing) throw new Error("Customer not found.");
+      if (!existing.isActive) throw new Error("Archived customers cannot be edited.");
+      const customer = await tx.customer.update({ where: { id: existing.id }, data });
+      await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "customer.updated", entityType: "Customer", entityId: customer.id, metadata: { code: customer.code } } });
+      return customer;
+    });
+  } catch (error) { if (isUniqueError(error)) throw new BusinessContactCodeUnavailableError("customer"); throw error; }
+}
+
+export async function updateSupplier(tenant: TenantContext, supplierId: string, input: BusinessContactInput) {
+  assertPermission(tenant, PERMISSIONS.suppliersManage);
+  const data = normalize(input);
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const existing = await tx.supplier.findFirst({ where: { id: supplierId, organizationId: tenant.organizationId }, select: { id: true, isActive: true } });
+      if (!existing) throw new Error("Supplier not found.");
+      if (!existing.isActive) throw new Error("Archived suppliers cannot be edited.");
+      const supplier = await tx.supplier.update({ where: { id: existing.id }, data });
+      await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "supplier.updated", entityType: "Supplier", entityId: supplier.id, metadata: { code: supplier.code } } });
+      return supplier;
+    });
+  } catch (error) { if (isUniqueError(error)) throw new BusinessContactCodeUnavailableError("supplier"); throw error; }
+}
