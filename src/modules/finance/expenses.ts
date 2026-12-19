@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
+import { postOperationalJournal } from "@/modules/finance/general-ledger";
 
 export type CreateExpenseInput = {
   expenseNumber: string;
@@ -131,4 +132,92 @@ export async function submitExpenseForApproval(tenant: TenantContext, expenseId:
     });
     return request;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
+
+
+export type RecordExpenseReimbursementInput = {
+  paymentNumber: string;
+  paymentMethod: string;
+  reference?: string;
+  paidAt?: string;
+};
+
+/** Pays an approved claim in full and clears the reimbursement liability atomically. */
+export async function recordExpenseReimbursement(
+  tenant: TenantContext,
+  expenseId: string,
+  input: RecordExpenseReimbursementInput,
+) {
+  assertPermission(tenant, PERMISSIONS.expensesManage);
+  const paymentNumber = text(input.paymentNumber, "Payment number", 64).toUpperCase();
+  const paymentMethod = text(input.paymentMethod, "Payment method", 40);
+  const reference = input.reference?.trim() || null;
+  if (reference && reference.length > 120) throw new Error("Payment reference must be at most 120 characters.");
+  const paidAt = input.paidAt ? new Date(input.paidAt) : new Date();
+  if (!Number.isFinite(paidAt.getTime())) throw new Error("Payment date is invalid.");
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const expense = await tx.expense.findFirst({
+        where: { id: expenseId, organizationId: tenant.organizationId, status: "APPROVED" },
+      });
+      if (!expense) throw new Error("Only approved, unpaid expenses can be reimbursed.");
+      const payment = await tx.expensePayment.create({
+        data: {
+          organizationId: tenant.organizationId,
+          expenseId: expense.id,
+          paymentNumber,
+          amount: expense.amount,
+          currency: expense.currency,
+          paymentMethod,
+          reference,
+          paidAt,
+          paidByUserId: tenant.userId,
+        },
+      });
+      await postOperationalJournal(tx, tenant, {
+        journalNumber: ("ER-" + payment.id).slice(0, 64),
+        sourceType: "EXPENSE_REIMBURSEMENT",
+        sourceId: payment.id,
+        description: "Reimbursement " + payment.paymentNumber + " for " + expense.expenseNumber,
+        postingDate: paidAt,
+        currency: expense.currency,
+        lines: [
+          { accountCode: "2400", debit: expense.amount, description: "Clear employee reimbursement payable" },
+          { accountCode: "1000", mappingKey: "CASH", credit: expense.amount, description: "Reimbursement payment" },
+        ],
+      });
+      const changed = await tx.expense.updateMany({
+        where: { id: expense.id, organizationId: tenant.organizationId, status: "APPROVED" },
+        data: { status: "REIMBURSED" },
+      });
+      if (changed.count !== 1) throw new Error("Expense status changed while reimbursement was being recorded.");
+      await tx.auditEvent.create({
+        data: {
+          organizationId: tenant.organizationId,
+          actorUserId: tenant.userId,
+          action: "finance.expense.reimbursed",
+          entityType: "Expense",
+          entityId: expense.id,
+          metadata: { paymentId: payment.id, paymentNumber, amount: expense.amount.toString(), currency: expense.currency },
+        },
+      });
+      return payment;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new Error("This expense has already been reimbursed or the payment number is already in use.");
+    }
+    throw error;
+  }
+}
+
+export async function listExpensePayments(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.expensesRead);
+  return prisma.expensePayment.findMany({
+    where: { organizationId: tenant.organizationId },
+    include: { expense: { select: { id: true, expenseNumber: true, description: true } }, paidBy: { select: { id: true, name: true, email: true } } },
+    orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
+    take: 500,
+  });
 }
