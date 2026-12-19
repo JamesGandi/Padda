@@ -337,6 +337,7 @@ model PurchaseOrderLine {
   createdAt       DateTime      @default(now())
   purchaseOrder   PurchaseOrder @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: Cascade)
   product         Product?      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+  receipts        PurchaseOrderReceiptLine[]
 
   @@unique([organizationId, id])
   @@unique([purchaseOrderId, lineNumber])
@@ -369,6 +370,7 @@ model PurchaseOrderReceiptLine {
   quantity              Decimal @db.Decimal(18, 4)
   unitCost              Decimal @db.Decimal(18, 4)
   receipt               PurchaseOrderReceipt @relation(fields: [organizationId, receiptId], references: [organizationId, id], onDelete: Cascade)
+  purchaseOrderLine     PurchaseOrderLine @relation(fields: [organizationId, purchaseOrderLineId], references: [organizationId, id], onDelete: Restrict)
   stockMovement         StockMovement @relation(fields: [organizationId, stockMovementId], references: [organizationId, id], onDelete: Restrict)
 
   @@unique([organizationId, id])
@@ -439,6 +441,7 @@ model StockMovement {
   warehouse      Warehouse         @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
   valuationEntry InventoryValuationEntry?
   costLayers     InventoryCostLayer[]
+  purchaseReceiptLine PurchaseOrderReceiptLine?
   purchaseReceiptLine PurchaseOrderReceiptLine?
 
   @@unique([organizationId, id])
