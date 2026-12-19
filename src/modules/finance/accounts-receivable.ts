@@ -2,6 +2,7 @@ import { Prisma, SalesInvoiceStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+import { postOperationalJournal } from "@/modules/finance/general-ledger";
 
 export type RecordCustomerPaymentInput = { customerId: string; paymentNumber: string; amount: string; currency?: string; paymentMethod: string; reference?: string; receivedAt?: string; notes?: string; allocations: Array<{ invoiceId: string; amount: string }> };
 
@@ -49,6 +50,21 @@ export async function recordCustomerPayment(tenant: TenantContext, input: Record
         const paid = (prior._sum.amount ?? new Prisma.Decimal(0)).plus(allocation.amount);
         await tx.salesInvoice.update({ where: { id: invoice.id }, data: { status: paid.gte(invoice.total) ? SalesInvoiceStatus.PAID : SalesInvoiceStatus.PARTIALLY_PAID } });
       }
+      const unapplied = amount.minus(allocationTotal);
+      const journalLines: Array<{ accountCode: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> = [
+        { accountCode: "1000", debit: amount, description: "Customer receipt" },
+      ];
+      if (allocationTotal.gt(0)) journalLines.push({ accountCode: "1100", credit: allocationTotal, description: "Receivables settled" });
+      if (unapplied.gt(0)) journalLines.push({ accountCode: "2300", credit: unapplied, description: "Unapplied customer receipt" });
+      await postOperationalJournal(tx, tenant, {
+        journalNumber: ("CP-" + payment.id).slice(0, 64),
+        sourceType: "CUSTOMER_PAYMENT",
+        sourceId: payment.id,
+        description: "Customer receipt " + payment.paymentNumber,
+        postingDate: receivedAt,
+        currency,
+        lines: journalLines,
+      });
       await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.customer_payment.recorded", entityType: "CustomerPayment", entityId: payment.id, metadata: { paymentNumber, customerId: customer.id, amount: amount.toString(), currency, allocated: allocationTotal.toString(), unapplied: amount.minus(allocationTotal).toString(), allocationCount: allocations.length } } });
       return tx.customerPayment.findFirstOrThrow({ where: { id: payment.id, organizationId: tenant.organizationId }, include: { customer: { select: { id: true, code: true, name: true } }, allocations: { include: { invoice: { select: { id: true, invoiceNumber: true, total: true, status: true } } } } } });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 });
