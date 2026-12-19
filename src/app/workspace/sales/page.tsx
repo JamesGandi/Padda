@@ -4,6 +4,7 @@ import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { listCustomers } from "@/modules/parties/business-contacts";
+import { listProducts } from "@/modules/inventory/products";
 import { listSalesOrders } from "@/modules/sales/sales-orders";
 import { listWarehouses } from "@/modules/inventory/warehouses";
 import { createSalesOrderAction, confirmSalesOrderAction, cancelSalesOrderAction } from "./actions";
@@ -19,10 +20,11 @@ export default async function SalesPage({ searchParams }: Props) {
   const canRead = hasPermission(tenant, PERMISSIONS.salesRead);
   const canManage = hasPermission(tenant, PERMISSIONS.salesManage);
   const canConfirm = canManage && hasPermission(tenant, PERMISSIONS.stockRead) && hasPermission(tenant, PERMISSIONS.warehousesRead);
-  const [customers, orders, warehouses] = await Promise.all([
+  const [customers, orders, warehouses, products] = await Promise.all([
     canManage ? listCustomers(tenant) : Promise.resolve([]),
     canRead ? listSalesOrders(tenant) : Promise.resolve([]),
     canConfirm ? listWarehouses(tenant) : Promise.resolve([]),
+    canManage && hasPermission(tenant, PERMISSIONS.productsRead) ? listProducts(tenant, { take: 100 }) : Promise.resolve([]),
   ]);
   const messages: Record<string, string> = { duplicate: "That order number is already in use.", forbidden: "Your role does not allow that operation.", invalid: "Check the customer and order details, then try again.", reservation: "The order could not be confirmed. Check warehouse availability and available stock.", transition: "That order cannot be cancelled in its current state." };
   return (
@@ -39,7 +41,7 @@ export default async function SalesPage({ searchParams }: Props) {
         {customers.length === 0 ? <p className="mt-2 text-sm text-slate-500">Add an active customer in <Link className="font-semibold text-emerald-800" href="/workspace/parties">Customers & suppliers</Link> first.</p> : <form action={createSalesOrderAction} className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <label className="text-xs font-semibold text-slate-600">Customer<select name="customerId" required className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">{customers.map((customer) => <option key={customer.id} value={customer.id}>{customer.code} · {customer.name}</option>)}</select></label>
           <label className="text-xs font-semibold text-slate-600">Order number<input name="orderNumber" required maxLength={64} placeholder="SO-001" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" /></label>
-          <label className="text-xs font-semibold text-slate-600">Line description<input name="description" required maxLength={240} placeholder="Product or service" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" /></label>
+          <label className="text-xs font-semibold text-slate-600">Inventory product (optional)<select name="productId" className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal"><option value="">Service / non-stock line</option>{products.map((product) => <option key={product.id} value={product.id}>{product.sku} · {product.name}</option>)}</select></label><label className="text-xs font-semibold text-slate-600">Line description<input name="description" maxLength={240} placeholder="Product or service (optional if product selected)" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" /></label>
           <label className="text-xs font-semibold text-slate-600">Quantity<input name="quantity" required inputMode="decimal" placeholder="1" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" /></label>
           <label className="text-xs font-semibold text-slate-600">Unit price<input name="unitPrice" required inputMode="decimal" placeholder="0.00" className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" /></label>
           <button className="self-end rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Create draft</button>
