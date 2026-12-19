@@ -3,10 +3,10 @@ import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
-import { listExpenses } from "@/modules/finance/expenses";
-import { createExpenseDraftAction, submitExpenseForApprovalAction } from "./actions";
+import { listExpenses, listExpensePayments } from "@/modules/finance/expenses";
+import { createExpenseDraftAction, submitExpenseForApprovalAction, recordExpenseReimbursementAction } from "./actions";
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; submitted?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; submitted?: string; reimbursed?: string }> };
 
 const money = (amount: { toString(): string }, currency: string) =>
   currency + " " + Number(amount.toString()).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -20,12 +20,14 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const canRead = hasPermission(tenant, PERMISSIONS.expensesRead);
   const canManage = hasPermission(tenant, PERMISSIONS.expensesManage);
   const expenses = canRead ? await listExpenses(tenant) : [];
+  const payments = canRead ? await listExpensePayments(tenant) : [];
   const totalPending = expenses.filter((expense) => expense.status === "PENDING_APPROVAL").reduce((sum, expense) => sum + Number(expense.amount), 0);
   const messages: Record<string, string> = {
     forbidden: "Your role does not allow that operation.",
     duplicate: "An expense with that number already exists.",
     invalid: "The expense could not be saved. Check the fields and try again.",
     submit: "The expense could not be submitted. Confirm that an active EXPENSE approval workflow is configured.",
+    reimburse: "The reimbursement could not be recorded. Check the payment details and required ledger mappings.",
   };
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-5 py-10">
@@ -36,6 +38,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
       {params.error && <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{messages[params.error] ?? "Something went wrong."}</p>}
       {params.created && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Expense draft created.</p>}
       {params.submitted && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Expense submitted for approval.</p>}
+      {params.reimbursed && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Reimbursement recorded and posted to the general ledger.</p>}
       {!canRead ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">You do not have permission to view expenses.</p> : <>
         <section className="mb-8 grid gap-4 sm:grid-cols-3">
           <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Expense records</p><p className="mt-2 text-3xl font-semibold tabular-nums">{expenses.length}</p></article>
@@ -58,7 +61,11 @@ export default async function ExpensesPage({ searchParams }: Props) {
         </section>}
         <section>
           <h2 className="mb-3 text-lg font-semibold">Expense register</h2>
-          {expenses.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-slate-500">No expenses have been recorded yet.</p> : <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Expense</th><th className="px-4 py-3">Category / merchant</th><th className="px-4 py-3">Date</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Action</th></tr></thead><tbody className="divide-y divide-slate-100">{expenses.map((expense) => <tr key={expense.id}><td className="px-4 py-3"><p className="font-semibold text-slate-900">{expense.expenseNumber}</p><p className="max-w-xs truncate text-xs text-slate-500">{expense.description}</p></td><td className="px-4 py-3">{expense.category}<p className="text-xs text-slate-500">{expense.merchant ?? "—"}</p></td><td className="px-4 py-3">{expense.expenseDate.toLocaleDateString("en-NG")}</td><td className="px-4 py-3 text-right font-medium tabular-nums">{money(expense.amount, expense.currency)}</td><td className="px-4 py-3"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{expense.status.replaceAll("_", " ")}</span></td><td className="px-4 py-3">{canManage && expense.status === "DRAFT" ? <form action={submitExpenseForApprovalAction}><input type="hidden" name="expenseId" value={expense.id} /><button className="rounded-lg border border-emerald-800 px-3 py-1.5 text-xs font-semibold text-emerald-800">Submit for approval</button></form> : "—"}</td></tr>)}</tbody></table></div>}
+          {expenses.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-slate-500">No expenses have been recorded yet.</p> : <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Expense</th><th className="px-4 py-3">Category / merchant</th><th className="px-4 py-3">Date</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Action</th></tr></thead><tbody className="divide-y divide-slate-100">{expenses.map((expense) => <tr key={expense.id}><td className="px-4 py-3"><p className="font-semibold text-slate-900">{expense.expenseNumber}</p><p className="max-w-xs truncate text-xs text-slate-500">{expense.description}</p></td><td className="px-4 py-3">{expense.category}<p className="text-xs text-slate-500">{expense.merchant ?? "—"}</p></td><td className="px-4 py-3">{expense.expenseDate.toLocaleDateString("en-NG")}</td><td className="px-4 py-3 text-right font-medium tabular-nums">{money(expense.amount, expense.currency)}</td><td className="px-4 py-3"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{expense.status.replaceAll("_", " ")}</span></td><td className="px-4 py-3">{canManage && expense.status === "DRAFT" ? <form action={submitExpenseForApprovalAction}><input type="hidden" name="expenseId" value={expense.id} /><button className="rounded-lg border border-emerald-800 px-3 py-1.5 text-xs font-semibold text-emerald-800">Submit for approval</button></form> : canManage && expense.status === "APPROVED" ? <form action={recordExpenseReimbursementAction} className="flex min-w-52 flex-col gap-1.5"><input type="hidden" name="expenseId" value={expense.id} /><input name="paymentNumber" required maxLength={64} placeholder="Payment number" aria-label="Payment number" className="rounded border border-slate-300 px-2 py-1 text-xs" /><input name="paymentMethod" required maxLength={40} placeholder="Bank transfer / cash" aria-label="Payment method" className="rounded border border-slate-300 px-2 py-1 text-xs" /><input name="reference" maxLength={120} placeholder="Reference (optional)" aria-label="Payment reference" className="rounded border border-slate-300 px-2 py-1 text-xs" /><button className="rounded-lg border border-emerald-800 px-3 py-1.5 text-xs font-semibold text-emerald-800">Record reimbursement</button></form> : "—"}</td></tr>)}</tbody></table></div>}
+        </section>
+        <section className="mt-9">
+          <h2 className="mb-3 text-lg font-semibold">Reimbursement history</h2>
+          {payments.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-5 text-sm text-slate-500">No reimbursements recorded yet.</p> : <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[680px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Payment</th><th className="px-4 py-3">Expense</th><th className="px-4 py-3">Paid on</th><th className="px-4 py-3">Method / reference</th><th className="px-4 py-3 text-right">Amount</th></tr></thead><tbody className="divide-y divide-slate-100">{payments.map((payment) => <tr key={payment.id}><td className="px-4 py-3 font-semibold">{payment.paymentNumber}</td><td className="px-4 py-3">{payment.expense.expenseNumber}<p className="text-xs text-slate-500">{payment.expense.description}</p></td><td className="px-4 py-3">{payment.paidAt.toLocaleDateString("en-NG")}</td><td className="px-4 py-3">{payment.paymentMethod}<p className="text-xs text-slate-500">{payment.reference ?? "—"}</p></td><td className="px-4 py-3 text-right font-medium tabular-nums">{money(payment.amount, payment.currency)}</td></tr>)}</tbody></table></div>}
         </section>
       </>}
     </main>
