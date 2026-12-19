@@ -7,6 +7,7 @@ import { listOrganizationMembers, listPendingOrganizationInvitations } from "@/m
 import { PERMISSIONS } from "@/lib/permissions";
 import { setMembershipStatusAction } from "./actions";
 import { revokeInvitationAction } from "./invitation-actions";
+import { removeMemberAction } from "./removal-actions";
 
 function dateLabel(value: Date | null) {
   return value
@@ -89,6 +90,12 @@ export default async function MembersPage() {
                     <span key={role.id} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{role.name}</span>
                   ))}
                   <span className={member.status === "ACTIVE" ? "rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800" : "rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800"}>{member.status.toLowerCase()}</span>
+                  {tenant.permissions.has(PERMISSIONS.membersManage) && member.user.id !== session.user.id && (
+                    <form action={removeMemberAction}>
+                      <input type="hidden" name="membershipId" value={member.id} />
+                      <button type="submit" className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Remove</button>
+                    </form>
+                  )}
                   {tenant.permissions.has(PERMISSIONS.membersManage) && (member.status === "ACTIVE" || member.status === "SUSPENDED") && (
                     <form action={setMembershipStatusAction}>
                       <input type="hidden" name="membershipId" value={member.id} />
