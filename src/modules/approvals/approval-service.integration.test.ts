@@ -34,10 +34,11 @@ describe("reusable approval workflow engine", () => {
     const otherOrganization = await prisma.organization.create({ data: { name: "Other approval tenant", slug: `approval-other-${suffix}` } });
     organizationIds.push(organization.id, otherOrganization.id);
 
-    const [requesterMembership, firstMembership, secondMembership] = await Promise.all([
+    const [requesterMembership, firstMembership, secondMembership, outsiderMembership] = await Promise.all([
       prisma.membership.create({ data: { organizationId: organization.id, userId: requester.id, status: "ACTIVE", joinedAt: new Date() } }),
       prisma.membership.create({ data: { organizationId: organization.id, userId: approverOne.id, status: "ACTIVE", joinedAt: new Date() } }),
       prisma.membership.create({ data: { organizationId: organization.id, userId: approverTwo.id, status: "ACTIVE", joinedAt: new Date() } }),
+      prisma.membership.create({ data: { organizationId: organization.id, userId: outsider.id, status: "ACTIVE", joinedAt: new Date() } }),
     ]);
     const requesterTenant: TenantContext = {
       organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug,
@@ -74,7 +75,7 @@ describe("reusable approval workflow engine", () => {
     await expect(decideApprovalRequest({ ...requesterTenant, permissions: new Set([PERMISSIONS.approvalsDecide]) }, request.id, { decision: "APPROVE" })).rejects.toThrow("cannot approve your own request");
 
     await expect(decideApprovalRequest({ ...firstTenant, organizationId: otherOrganization.id }, request.id, { decision: "APPROVE" })).rejects.toThrow("Pending approval request not found.");
-    await expect(decideApprovalRequest({ ...firstTenant, userId: outsider.id }, request.id, { decision: "APPROVE" })).rejects.toThrow("not assigned");
+    await expect(decideApprovalRequest({ ...firstTenant, userId: outsider.id, membershipId: outsiderMembership.id }, request.id, { decision: "APPROVE" })).rejects.toThrow("not assigned");
 
     const firstDecision = await decideApprovalRequest(firstTenant, request.id, { decision: "APPROVE", comment: "Department review complete." });
     expect(firstDecision.status).toBe("PENDING");
