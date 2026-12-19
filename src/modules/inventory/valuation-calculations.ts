@@ -37,7 +37,12 @@ export function valueReceipt(input: {
       quantityDelta: input.quantity,
       valueDelta: value,
       fifoLayers,
-      movingAverage: input.movingAverage,
+      movingAverage: {
+        ...input.movingAverage,
+        averageUnitCost: input.movingAverage.quantity.isZero()
+          ? new Prisma.Decimal(0)
+          : input.movingAverage.inventoryValue.div(input.movingAverage.quantity),
+      },
     };
   }
 
