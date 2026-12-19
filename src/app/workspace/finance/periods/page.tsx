@@ -16,7 +16,9 @@ export default async function AccountingPeriodsPage({ searchParams }: Props) {
   const params = await searchParams;
   const canRead = hasPermission(tenant, PERMISSIONS.ledgerRead);
   const canManage = hasPermission(tenant, PERMISSIONS.ledgerManage);
-  const periods = canRead ? await listAccountingPeriods(tenant) : [];\n  const readiness = canRead ? await Promise.all(periods.map((period) => getAccountingPeriodCloseReadiness(tenant, period.id))) : [];\n  const readinessByPeriod = new Map(readiness.map((item) => [item.periodId, item]));
+  const periods = canRead ? await listAccountingPeriods(tenant) : [];
+  const readiness = canRead ? await Promise.all(periods.map((period) => getAccountingPeriodCloseReadiness(tenant, period.id))) : [];
+  const readinessByPeriod = new Map(readiness.map((item) => [item.periodId, item]));
   return <main className="mx-auto min-h-screen max-w-5xl px-5 py-10">
     <header className="mb-8 border-b border-slate-200 pb-6"><Link href="/workspace/finance/ledger" className="text-sm font-medium text-emerald-800">← General ledger</Link><h1 className="mt-2 text-2xl font-bold">Accounting periods</h1><p className="mt-1 text-sm text-slate-500">Define posting windows and control when ledger periods can be closed or reopened.</p></header>
     {params.generated && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Twelve monthly periods generated for the fiscal year.</p>}
