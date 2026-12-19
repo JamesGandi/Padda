@@ -91,6 +91,14 @@ describe("reusable approval workflow engine", () => {
     expect(await prisma.notification.count({ where: { organizationId: organization.id, recipientUserId: requester.id, type: "approvals.completed" } })).toBe(1);
     await expect(decideApprovalRequest(secondTenant, request.id, { decision: "APPROVE" })).rejects.toThrow("Pending approval request not found.");
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "ApprovalRequest", entityId: request.id } })).toBe(3);
+    const replacement = await createApprovalWorkflow(requesterTenant, {
+      name: "Expense approval v2",
+      subjectType: "EXPENSE",
+      steps: [{ name: "Updated finance review", approverMembershipId: secondMembership.id }],
+    });
+    expect(replacement.isActive).toBe(true);
+    expect((await prisma.approvalWorkflow.findUniqueOrThrow({ where: { id: workflow.id } })).isActive).toBe(false);
+    expect(await prisma.approvalWorkflow.count({ where: { organizationId: organization.id, subjectType: "EXPENSE", isActive: true } })).toBe(1);
   });
 
   it("rejects a request and prevents workflow targets outside the organization", async () => {
