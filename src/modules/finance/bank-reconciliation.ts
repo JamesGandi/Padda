@@ -112,6 +112,11 @@ export async function createBankReconciliation(tenant: TenantContext, input: {
   return prisma.$transaction(async (tx) => {
     const account = await tx.bankAccount.findFirst({ where: { id: input.bankAccountId, organizationId: tenant.organizationId, isActive: true } });
     if (!account) throw new Error("Active bank account not found.");
+    const overlap = await tx.bankReconciliation.findFirst({
+      where: { organizationId: tenant.organizationId, bankAccountId: account.id, periodStart: { lte: end }, periodEnd: { gte: start } },
+      select: { id: true },
+    });
+    if (overlap) throw new Error("A reconciliation session already exists for an overlapping period.");
     const rows = await tx.bankTransaction.findMany({
       where: { organizationId: tenant.organizationId, bankAccountId: account.id, transactionDate: { gte: start, lte: end } },
       select: { id: true, reconciliationId: true },
