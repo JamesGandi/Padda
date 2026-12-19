@@ -40,6 +40,12 @@ enum SalesOrderStatus {
   COMPLETED
 }
 
+enum StockReservationStatus {
+  ACTIVE
+  RELEASED
+  FULFILLED
+}
+
 enum PurchaseOrderStatus {
   DRAFT
   APPROVED
@@ -74,6 +80,7 @@ model Organization {
   salesOrders SalesOrder[]
   purchaseOrders PurchaseOrder[]
   purchaseOrderReceipts PurchaseOrderReceipt[]
+  stockReservations StockReservation[]
 
   @@index([createdAt])
 }
@@ -295,10 +302,31 @@ model SalesOrderLine {
   createdAt      DateTime   @default(now())
   salesOrder     SalesOrder @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Cascade)
   product        Product?   @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+  reservation    StockReservation?
 
   @@unique([organizationId, id])
   @@unique([salesOrderId, lineNumber])
   @@index([organizationId, productId])
+}
+
+/// Non-physical commitments against available warehouse stock.
+model StockReservation {
+  id               String                 @id @default(cuid())
+  organizationId   String
+  salesOrderLineId String                 @unique
+  productId        String
+  warehouseId      String
+  quantity         Decimal                @db.Decimal(18, 4)
+  status           StockReservationStatus @default(ACTIVE)
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
+  salesOrderLine   SalesOrderLine         @relation(fields: [organizationId, salesOrderLineId], references: [organizationId, id], onDelete: Cascade)
+  product          Product                @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+  warehouse        Warehouse              @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, productId, warehouseId, status])
+  @@index([organizationId, warehouseId, status])
 }
 
 model PurchaseOrder {
@@ -394,6 +422,7 @@ model Product {
   movements       StockMovement[]
   salesOrderLines SalesOrderLine[]
   purchaseOrderLines PurchaseOrderLine[]
+  stockReservations StockReservation[]
   costingMethod   InventoryCostingMethod?
   costingPolicies InventoryCostingPolicy[]
   valuationEntries InventoryValuationEntry[]
@@ -421,6 +450,7 @@ model Warehouse {
   costLayers InventoryCostLayer[]
   movingAverageBalances MovingAverageBalance[]
   purchaseOrderReceipts PurchaseOrderReceipt[]
+  stockReservations StockReservation[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
