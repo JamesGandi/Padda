@@ -26,9 +26,9 @@ Padda's general ledger is the accounting system of record. It is tenant-scoped a
 
 ## Current boundary
 
-The ledger foundation does not yet automatically post invoices, customer receipts, goods receipts, dispatch cost of goods sold, or inventory adjustments. Those integrations must be explicit, idempotent, transactionally safe, and traceable to their source records. Inventory valuation is not itself a general-ledger trial balance.
+The workspace supports a simple two-line draft-entry workflow and explicit posting. The ledger foundation does not yet automatically post invoices, customer receipts, goods receipts, dispatch cost of goods sold, or inventory adjustments. Those integrations must be explicit, idempotent, transactionally safe, and traceable to their source records. Inventory valuation is not itself a general-ledger trial balance.
 
-The workspace now exposes the starter chart-of-accounts setup and a trial-balance view. The starter account set is deliberately conservative and is not a substitute for organization-specific accounting review; tax accounts are placeholders and no statutory tax rate is assumed. Trial-balance totals are calculated from posted journal lines only.\n\n## Next accounting work
+The workspace now exposes the starter chart-of-accounts setup and a trial-balance view. The starter account set is deliberately conservative and is not a substitute for organization-specific accounting review; tax accounts are placeholders and no statutory tax rate is assumed. Trial-balance totals are calculated from posted journal lines only and are isolated by currency; the workspace defaults to NGN and lets users select currencies represented in the recent journal register.\n\n## Next accounting work
 
 1. Add an idempotent starter chart of accounts, configurable per organization.
 2. Add account balances and trial-balance/general-ledger queries from posted journal lines.
