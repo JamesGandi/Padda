@@ -2,6 +2,7 @@ import { Prisma, SalesInvoiceStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+import { postOperationalJournal } from "@/modules/finance/general-ledger";
 
 async function withSerializableRetry<T>(operation: () => Promise<T>, maxAttempts = 3): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
@@ -93,6 +94,22 @@ export async function issueSalesInvoice(tenant: TenantContext, invoiceId: string
       if (line.quantity.gt(dispatchLine.quantity.minus(billed._sum.quantity ?? new Prisma.Decimal(0)))) throw new Error("Invoice quantity exceeds dispatched quantity not yet invoiced.");
     }
     const now = new Date();
+    const revenue = invoice.lines.reduce((sum, line) => sum.plus(line.subtotal), new Prisma.Decimal(0));
+    const tax = invoice.lines.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
+    const journalLines: Array<{ accountCode: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> = [
+      { accountCode: "1100", debit: invoice.total, description: "Customer receivable" },
+      { accountCode: "4000", credit: revenue, description: "Sales revenue" },
+    ];
+    if (tax.gt(0)) journalLines.push({ accountCode: "2100", credit: tax, description: "Output tax payable" });
+    await postOperationalJournal(tx, tenant, {
+      journalNumber: ("SI-" + invoice.id).slice(0, 64),
+      sourceType: "SALES_INVOICE",
+      sourceId: invoice.id,
+      description: "Invoice " + invoice.invoiceNumber + " issued",
+      postingDate: now,
+      currency: invoice.currency,
+      lines: journalLines,
+    });
     await tx.salesInvoice.updateMany({ where: { id: invoice.id, organizationId: tenant.organizationId, status: SalesInvoiceStatus.DRAFT }, data: { status: SalesInvoiceStatus.ISSUED, issueDate: now, issuedAt: now } });
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "sales.invoice.issued", entityType: "SalesInvoice", entityId: invoice.id, metadata: { invoiceNumber: invoice.invoiceNumber, customerId: invoice.customerId, total: invoice.total.toString(), currency: invoice.currency } } });
     return tx.salesInvoice.findFirstOrThrow({ where: { id: invoice.id, organizationId: tenant.organizationId }, include: { customer: true, lines: true } });
