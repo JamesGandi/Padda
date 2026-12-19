@@ -35,6 +35,14 @@ jobs:
       - name: Generate migration baseline SQL for review
         run: npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > /tmp/padda-schema-baseline.sql
 
+      - name: Upload migration baseline review artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: padda-schema-baseline-sql
+          path: /tmp/padda-schema-baseline.sql
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Type-check
         run: npm run typecheck
 
