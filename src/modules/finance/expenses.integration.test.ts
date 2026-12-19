@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createExpenseDraft, listExpenses, submitExpenseForApproval, recordExpenseReimbursement, listExpensePayments, cancelExpenseDraft } from "./expenses";
+import { createExpenseDraft, listExpenses, submitExpenseForApproval, recordExpenseReimbursement, listExpensePayments, cancelExpenseDraft, attachExpenseDocument, detachExpenseDocument } from "./expenses";
 import { decideApprovalRequest } from "@/modules/approvals/approval-service";
 
 const organizationIds: string[] = [];
@@ -134,5 +134,43 @@ describe("expense management", () => {
       where: { organizationId: organization.id, action: "finance.expense.draft_cancelled", entityId: expense.id },
     })).toBe(1);
     await expect(cancelExpenseDraft(tenant, expense.id)).rejects.toThrow("Only an existing draft expense can be cancelled");
+  });
+
+  it("attaches only available documents from the same organization and protects submitted evidence", async () => {
+    const suffix = randomUUID();
+    const user = await prisma.user.create({ data: { email: "expense-doc-" + suffix + "@example.invalid" } });
+    userIds.push(user.id);
+    const organization = await prisma.organization.create({ data: { name: "Expense document tenant", slug: "expense-doc-" + suffix } });
+    const other = await prisma.organization.create({ data: { name: "Other document tenant", slug: "other-doc-" + suffix } });
+    organizationIds.push(organization.id, other.id);
+    const tenant: TenantContext = {
+      organizationId: organization.id,
+      organizationName: organization.name,
+      organizationSlug: organization.slug,
+      userId: user.id,
+      membershipId: "expense-document-test",
+      permissions: new Set([PERMISSIONS.expensesManage, PERMISSIONS.expensesRead, PERMISSIONS.documentsRead]),
+    };
+    const expense = await createExpenseDraft(tenant, {
+      expenseNumber: "EXP-RECEIPT",
+      category: "Travel",
+      description: "Taxi to customer",
+      amount: "2500",
+      expenseDate: "2026-12-19",
+    });
+    const receipt = await prisma.document.create({
+      data: { organizationId: organization.id, uploadedByUserId: user.id, storageKey: "receipt/" + suffix, originalName: "taxi-receipt.pdf", mediaType: "application/pdf", sizeBytes: 2048, status: "AVAILABLE" },
+    });
+    const foreignReceipt = await prisma.document.create({
+      data: { organizationId: other.id, uploadedByUserId: user.id, storageKey: "foreign/" + suffix, originalName: "foreign.pdf", mediaType: "application/pdf", sizeBytes: 2048, status: "AVAILABLE" },
+    });
+    const link = await attachExpenseDocument(tenant, expense.id, receipt.id);
+    expect(link.documentId).toBe(receipt.id);
+    expect((await listExpenses(tenant))[0].attachments[0].document.originalName).toBe("taxi-receipt.pdf");
+    await expect(attachExpenseDocument(tenant, expense.id, receipt.id)).rejects.toThrow("already attached");
+    await expect(attachExpenseDocument(tenant, expense.id, foreignReceipt.id)).rejects.toThrow("Available organization document not found");
+    await detachExpenseDocument(tenant, expense.id, receipt.id);
+    expect((await listExpenses(tenant))[0].attachments).toHaveLength(0);
+    await expect(detachExpenseDocument(tenant, expense.id, receipt.id)).rejects.toThrow("Expense attachment not found");
   });
 });
