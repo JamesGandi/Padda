@@ -59,6 +59,7 @@ export async function getCurrentSession() {
       userId: true,
       expiresAt: true,
       revokedAt: true,
+      lastSeenAt: true,
       user: { select: { id: true, email: true, name: true } },
     },
   });
@@ -67,12 +68,31 @@ export async function getCurrentSession() {
     return null;
   }
 
+  const now = new Date();
+  if (now.getTime() - session.lastSeenAt.getTime() >= 5 * 60 * 1000) {
+    await prisma.session.updateMany({
+      where: { id: session.id, revokedAt: null, expiresAt: { gt: now } },
+      data: { lastSeenAt: now },
+    });
+  }
+
+  if (cookieStore.get(LEGACY_SESSION_COOKIE)?.value && !cookieStore.get(SESSION_COOKIE)?.value) {
+    cookieStore.set(SESSION_COOKIE, token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      expires: session.expiresAt,
+    });
+    cookieStore.delete(LEGACY_SESSION_COOKIE);
+  }
+
   return session;
 }
 
 export async function revokeCurrentSession(): Promise<void> {
   const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE)?.value;
+  const token = cookieStore.get(SESSION_COOKIE)?.value ?? cookieStore.get(LEGACY_SESSION_COOKIE)?.value;
 
   if (token) {
     await prisma.session.updateMany({
