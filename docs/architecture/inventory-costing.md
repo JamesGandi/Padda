@@ -30,12 +30,13 @@ The Prisma schema now defines the persistence foundation:
 4. Moving-average pool state per product/warehouse, including carrying quantity, inventory value and average unit cost.
 5. Reversal linkage so corrections can be represented as new entries rather than editing historical valuation rows.
 
-This is a schema foundation, not yet an operational valuation subledger. Deployable migrations, transactional posting services, transfer-layer lineage enforcement, and database-backed tests are still outstanding. No financial valuation report should use these tables until posting and reconciliation rules are implemented and tested.
+The schema is paired with transactional posting workflows for receipts, issues, manual adjustments, warehouse transfers and physical-count reconciliation. FIFO issue allocations are persisted; transferred FIFO layers retain source-layer lineage. Automated unit tests and CI checks cover calculation paths and application validation. However, this is not yet a production-ready subledger: deployable migrations, database-backed integration tests, opening-balance conversion and operational reconciliation reports remain outstanding. No financial valuation report should be treated as authoritative until these database-level controls are implemented and verified.
 
 ## Important safeguards
 
-- Do not infer financial value from quantity alone. The existing optional StockMovement.unitCost is input data, not a complete valuation subledger.
-- Do not permit uncosted receipts to silently create zero-value inventory. Define a controlled missing-cost workflow before enabling financial valuation.
+- Do not infer financial value from quantity alone. The StockMovement.unitCost field is input data; the valuation entry and cost-layer/pool updates are the financial record.
+- Valued receipts and positive adjustments require an explicit non-negative unit cost. Physical-count surpluses also require a unit cost; shortages consume the current FIFO layers or weighted-average pool.
+- Manual adjustment, transfer and reconciliation posting must keep quantity and valuation changes in the same database transaction.
 - Backdated postings must either be rejected after a closed valuation period or trigger a controlled recalculation/reposting process.
 - Negative stock must have an explicit organization policy. FIFO and moving average cannot reliably produce final issue costs when stock is negative without a defined provisional-cost and revaluation policy.
 - Keep quantity posting and valuation posting atomic once the valuation engine is introduced.
@@ -47,6 +48,7 @@ This is a schema foundation, not yet an operational valuation subledger. Deploya
 2. Pure FIFO and moving-average calculation engines with exhaustive unit tests.
 3. Valuation subledger schema and migration.
 4. Transactional valuation posting for receipts and issues.
-5. Warehouse transfers and physical reconciliation valuation.
-6. Reports: inventory valuation, valuation movements and COGS reconciliation.
-7. Controlled policy changes, returns and landed-cost allocation.
+5. Warehouse transfers, manual adjustments and physical reconciliation valuation (application workflows implemented; integration verification outstanding).
+6. Deployable migration history, opening-stock valuation/backfill and database integration tests.
+7. Reports: inventory valuation, valuation movements and COGS reconciliation.
+8. Controlled policy changes, returns and landed-cost allocation.
