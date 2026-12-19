@@ -206,6 +206,30 @@ export async function decideApprovalRequest(
         metadata: { stepOrder: request.currentStepOrder, status: nextStatus },
       },
     });
+    if (request.subjectType === "PURCHASE_ORDER" && nextStatus !== "PENDING") {
+      const purchaseOrderStatus = nextStatus === "APPROVED" ? "APPROVED" : "REJECTED";
+      const orderChanged = await tx.purchaseOrder.updateMany({
+        where: {
+          id: request.subjectId,
+          organizationId: tenant.organizationId,
+          status: "PENDING_APPROVAL",
+        },
+        data: { status: purchaseOrderStatus },
+      });
+      if (orderChanged.count !== 1) {
+        throw new Error("The purchase order linked to this approval is no longer awaiting approval.");
+      }
+      await tx.auditEvent.create({
+        data: {
+          organizationId: tenant.organizationId,
+          actorUserId: tenant.userId,
+          action: purchaseOrderStatus === "APPROVED" ? "procurement.order.approved" : "procurement.order.rejected",
+          entityType: "PurchaseOrder",
+          entityId: request.subjectId,
+          metadata: { approvalRequestId: request.id },
+        },
+      });
+    }
     return tx.approvalRequest.findFirstOrThrow({
       where: { id: request.id, organizationId: tenant.organizationId },
       include: { decisions: { orderBy: { createdAt: "asc" } } },
