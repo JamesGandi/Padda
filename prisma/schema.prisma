@@ -63,6 +63,7 @@ model Membership {
   roles          MembershipRole[]
 
   @@unique([organizationId, userId])
+  @@unique([organizationId, id])
   @@index([userId, status])
   @@index([organizationId, status])
 }
@@ -90,13 +91,14 @@ model Permission {
 }
 
 model MembershipRole {
-  membershipId String
-  roleId       String
-  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
-  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  organizationId String
+  membershipId   String
+  roleId         String
+  membership     Membership @relation(fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Cascade)
+  role           Role       @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Cascade)
 
   @@id([membershipId, roleId])
-  @@index([roleId])
+  @@index([organizationId, roleId])
 }
 
 model RolePermission {
