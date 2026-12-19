@@ -174,3 +174,31 @@ export async function getTrialBalance(tenant: TenantContext, asOf?: Date, curren
   const totals = rows.reduce((sum, row) => ({ debit: sum.debit.plus(row.debit), credit: sum.credit.plus(row.credit) }), { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) });
   return { asOf: asOf ?? new Date(), currency: normalizedCurrency, rows, totals, isBalanced: totals.debit.equals(totals.credit) };
 }
+/** Posts a source-linked operational journal inside the caller's transaction.
+ * The source unique key makes retries safe; callers must update their source state
+ * in the same transaction so the operational event and ledger cannot diverge.
+ */
+export async function postOperationalJournal(
+  tx: Prisma.TransactionClient,
+  tenant: TenantContext,
+  input: { journalNumber: string; sourceType: string; sourceId: string; description: string; postingDate: Date; currency: string; lines: Array<{ accountCode: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> },
+) {
+  const currency = input.currency.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Operational journal currency is invalid.");
+  if (!input.sourceType.trim() || !input.sourceId.trim()) throw new Error("Operational journal source is required.");
+  if (input.lines.length < 2 || input.lines.length > 200) throw new Error("Operational journal must contain between 2 and 200 lines.");
+  const codes = [...new Set(input.lines.map((line) => line.accountCode.trim().toUpperCase()))];
+  const accounts = await tx.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, code: { in: codes }, isActive: true }, select: { id: true, code: true } });
+  const accountByCode = new Map(accounts.map((account) => [account.code, account.id]));
+  if (accountByCode.size !== codes.length) throw new Error("A required general-ledger account is missing or inactive. Set up the starter chart of accounts first.");
+  const lines = input.lines.map((line, index) => ({ accountId: accountByCode.get(line.accountCode.trim().toUpperCase())!, lineNumber: index + 1, debit: line.debit ?? new Prisma.Decimal(0), credit: line.credit ?? new Prisma.Decimal(0), description: line.description ?? null }));
+  assertBalanced(lines);
+  const existing = await tx.journalEntry.findFirst({ where: { organizationId: tenant.organizationId, sourceType: input.sourceType, sourceId: input.sourceId }, select: { id: true, status: true } });
+  if (existing) {
+    if (existing.status !== JournalEntryStatus.POSTED) throw new Error("An operational journal already exists but is not posted.");
+    return existing;
+  }
+  const entry = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber: input.journalNumber.trim().toUpperCase(), sourceType: input.sourceType, sourceId: input.sourceId, description: input.description, postingDate: input.postingDate, currency, status: JournalEntryStatus.POSTED, createdByUserId: tenant.userId, postedAt: new Date(), lines: { create: lines } }, include: { lines: true } });
+  await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.operational_journal_posted", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber: entry.journalNumber, sourceType: input.sourceType, sourceId: input.sourceId, currency, lineCount: lines.length } } });
+  return entry;
+}
