@@ -81,8 +81,8 @@ describe("sales order foundation", () => {
     const issuedInvoice = await issueSalesInvoice(tenant, firstInvoice.id);
     expect(issuedInvoice.status).toBe("ISSUED");
     expect(issuedInvoice.issuedAt).toBeTruthy();
-    await expect(createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-002", lines: [{ dispatchLineId: dispatchLine.id, quantity: "4" }] })).rejects.toThrow("Invoice quantity exceeds dispatched quantity not yet invoiced.");
-    const balanceInvoice = await createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-002", lines: [{ dispatchLineId: dispatchLine.id, quantity: "3" }] });
+    await expect(createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-002", lines: [{ dispatchLineId: dispatchLine.id, quantity: "2" }] })).rejects.toThrow("Invoice quantity exceeds dispatched quantity not yet invoiced.");
+    const balanceInvoice = await createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-002", lines: [{ dispatchLineId: dispatchLine.id, quantity: "1" }] });
     await issueSalesInvoice(tenant, balanceInvoice.id);
     await expect(createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-003", lines: [{ dispatchLineId: dispatchLine.id, quantity: "0.1" }] })).rejects.toThrow("Invoice quantity exceeds dispatched quantity not yet invoiced.");
     await expect(issueSalesInvoice(tenant, firstInvoice.id)).rejects.toThrow("Only draft invoices can be issued.");
