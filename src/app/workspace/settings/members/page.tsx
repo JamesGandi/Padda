@@ -119,7 +119,7 @@ export default async function MembersPage() {
         <section className="mt-8 rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="font-semibold">Invite a team member</h2>
           <p className="mt-1 mb-4 text-sm text-slate-500">Create a secure, seven-day invitation and share its link. The invitation token is shown only once; email delivery will be connected separately.</p>
-          {inviteRoles.length ? <InvitationForm roles={inviteRoles.map(({ id, name, isSystem }) => ({ id, name, isSystem }))} /> : <p className="text-sm text-slate-500">Create a role before inviting team members.</p>}
+          {inviteRoles.some(({ isSystem }) => !isSystem) ? <InvitationForm roles={inviteRoles.filter(({ isSystem }) => !isSystem).map(({ id, name, isSystem }) => ({ id, name, isSystem }))} /> : <p className="text-sm text-slate-500">Create a custom role before inviting team members. System roles cannot be assigned through invitations.</p>}
         </section>
       )}
       <section className="mt-8 overflow-hidden rounded-xl border border-slate-200 bg-white">
