@@ -269,7 +269,7 @@ export async function decideApprovalRequest(
       });
     }
     if (nextStatus === "PENDING" && nextStep) {
-      await notifyApprovalStep(
+      await notifyApprovalStepAssignees(
         tx,
         tenant.organizationId,
         nextStep,
