@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
+import { postOperationalJournal } from "@/modules/finance/general-ledger";
 
 export type ApprovalStepInput = {
   name: string;
@@ -276,17 +277,30 @@ export async function decideApprovalRequest(
     }
     if (request.subjectType === "EXPENSE" && nextStatus !== "PENDING") {
       const expenseStatus = nextStatus === "APPROVED" ? "APPROVED" : "REJECTED";
+      const expense = await tx.expense.findFirst({
+        where: { id: request.subjectId, organizationId: tenant.organizationId, status: "PENDING_APPROVAL" },
+      });
+      if (!expense) throw new Error("The expense linked to this approval is no longer awaiting approval.");
+      if (expenseStatus === "APPROVED") {
+        // Approval recognizes the employee reimbursement liability; payment is a separate cash event.
+        await postOperationalJournal(tx, tenant, {
+          journalNumber: ("EX-" + expense.id).slice(0, 64),
+          sourceType: "EXPENSE_APPROVAL",
+          sourceId: expense.id,
+          description: "Approved expense " + expense.expenseNumber + " — " + expense.description,
+          postingDate: expense.expenseDate,
+          currency: expense.currency,
+          lines: [
+            { accountCode: "6000", mappingKey: "OPERATING_EXPENSE", debit: expense.amount, description: expense.category + " expense" },
+            { accountCode: "2400", credit: expense.amount, description: "Employee reimbursement payable" },
+          ],
+        });
+      }
       const expenseChanged = await tx.expense.updateMany({
-        where: {
-          id: request.subjectId,
-          organizationId: tenant.organizationId,
-          status: "PENDING_APPROVAL",
-        },
+        where: { id: expense.id, organizationId: tenant.organizationId, status: "PENDING_APPROVAL" },
         data: { status: expenseStatus },
       });
-      if (expenseChanged.count !== 1) {
-        throw new Error("The expense linked to this approval is no longer awaiting approval.");
-      }
+      if (expenseChanged.count !== 1) throw new Error("The expense linked to this approval was changed concurrently.");
       await tx.auditEvent.create({
         data: {
           organizationId: tenant.organizationId,
