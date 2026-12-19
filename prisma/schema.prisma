@@ -230,7 +230,6 @@ model Customer {
   updatedAt      DateTime     @updatedAt
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   salesOrders    SalesOrder[]
-  purchaseOrders PurchaseOrder[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
