@@ -40,6 +40,14 @@ enum SalesOrderStatus {
   COMPLETED
 }
 
+enum PurchaseOrderStatus {
+  DRAFT
+  APPROVED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
 model Organization {
   id          String       @id @default(cuid())
   name        String
@@ -64,6 +72,7 @@ model Organization {
   customers Customer[]
   suppliers Supplier[]
   salesOrders SalesOrder[]
+  purchaseOrders PurchaseOrder[]
 
   @@index([createdAt])
 }
@@ -221,6 +230,7 @@ model Customer {
   updatedAt      DateTime     @updatedAt
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   salesOrders    SalesOrder[]
+  purchaseOrders PurchaseOrder[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -242,6 +252,7 @@ model Supplier {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  purchaseOrders PurchaseOrder[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -290,6 +301,46 @@ model SalesOrderLine {
   @@index([organizationId, productId])
 }
 
+model PurchaseOrder {
+  id             String              @id @default(cuid())
+  organizationId String
+  supplierId     String
+  orderNumber    String
+  status         PurchaseOrderStatus @default(DRAFT)
+  currency       String
+  notes          String?
+  subtotal       Decimal             @db.Decimal(20, 4)
+  total          Decimal             @db.Decimal(20, 4)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier       Supplier            @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
+  lines          PurchaseOrderLine[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, orderNumber])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, supplierId])
+}
+
+model PurchaseOrderLine {
+  id              String        @id @default(cuid())
+  organizationId  String
+  purchaseOrderId String
+  lineNumber      Int
+  productId       String?
+  description     String
+  quantity        Decimal       @db.Decimal(18, 4)
+  unitCost        Decimal       @db.Decimal(18, 4)
+  lineTotal       Decimal       @db.Decimal(20, 4)
+  createdAt       DateTime      @default(now())
+  purchaseOrder   PurchaseOrder @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: Cascade)
+  product         Product?      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([purchaseOrderId, lineNumber])
+  @@index([organizationId, productId])
+}
 model Product {
   id             String          @id @default(cuid())
   organizationId String
