@@ -194,7 +194,6 @@ model Membership {
   @@unique([organizationId, id])
   @@index([userId, status])
   @@index([organizationId, status])
-  @@index([organizationId, reconciliationId])
 }
 
 model Role {
@@ -1007,6 +1006,7 @@ model BankTransaction {
   @@unique([organizationId, bankAccountId, reference])
   @@index([organizationId, bankAccountId, transactionDate])
   @@index([organizationId, status])
+  @@index([organizationId, reconciliationId])
 }
 
 
