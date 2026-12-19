@@ -47,15 +47,6 @@ export async function importBankTransactions(tenant: TenantContext, bankAccountI
   if (!Array.isArray(rows) || rows.length < 1 || rows.length > 500) throw new Error("Import between 1 and 500 statement rows at a time.");
   const bankAccount = await prisma.bankAccount.findFirst({ where: { id: bankAccountId, organizationId: tenant.organizationId, isActive: true } });
   if (!bankAccount) throw new Error("Active bank account not found.");
-  const dates = rows.map((row) => new Date(row.transactionDate));
-  if (dates.some((date) => !Number.isFinite(date.getTime()))) throw new Error("A statement row has an invalid date.");
-  const earliest = new Date(Math.min(...dates.map((date) => date.getTime())));
-  const latest = new Date(Math.max(...dates.map((date) => date.getTime())));
-  const existingSession = await prisma.bankReconciliation.findFirst({
-    where: { organizationId: tenant.organizationId, bankAccountId, periodStart: { lte: latest }, periodEnd: { gte: earliest } },
-    select: { id: true },
-  });
-  if (existingSession) throw new Error("Statement rows overlap an existing reconciliation session. Import before creating a session.");
   const normalized = rows.map((row) => {
     const transactionDate = new Date(row.transactionDate);
     const description = row.description.trim();
@@ -64,6 +55,14 @@ export async function importBankTransactions(tenant: TenantContext, bankAccountI
     if (!Number.isFinite(transactionDate.getTime()) || !description || description.length > 500 || !["DEBIT", "CREDIT"].includes(direction) || currency !== bankAccount.currency) throw new Error("A statement row has invalid date, description, direction or currency.");
     return { organizationId: tenant.organizationId, bankAccountId, transactionDate, description, reference: row.reference?.trim() || null, amount: amount(row.amount), currency, direction };
   });
+  const dates = normalized.map((row) => row.transactionDate);
+  const earliest = new Date(Math.min(...dates.map((date) => date.getTime())));
+  const latest = new Date(Math.max(...dates.map((date) => date.getTime())));
+  const existingSession = await prisma.bankReconciliation.findFirst({
+    where: { organizationId: tenant.organizationId, bankAccountId, periodStart: { lte: latest }, periodEnd: { gte: earliest } },
+    select: { id: true },
+  });
+  if (existingSession) throw new Error("Statement rows overlap an existing reconciliation session. Import before creating a session.");
   const result = await prisma.bankTransaction.createMany({ data: normalized, skipDuplicates: true });
   await prisma.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.bank_statement.imported", entityType: "BankAccount", entityId: bankAccount.id, metadata: { imported: result.count, submitted: rows.length } } });
   return { imported: result.count, skipped: rows.length - result.count };
