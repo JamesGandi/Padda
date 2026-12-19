@@ -7,7 +7,8 @@
 - [x] Inventory ledger data model and append service
 - [x] Validate the current Prisma schema in CI
 - [ ] Create and review deployable database migrations
-- [ ] Add automated unit and integration test foundations
+- [x] Add automated unit-test foundation and initial inventory arithmetic coverage
+- [ ] Add database-backed integration test foundation
 - [x] Implement database-backed session primitives and tenant-context resolution
 - [ ] Connect a verified authentication provider and complete account lifecycle
 - [x] Establish permission checks and transactional audit events in core services
@@ -41,6 +42,10 @@
 - [x] Recent movement ledger view
 - [x] Stock receipt, issue, adjustment and transfer entry screens (permission-gated, tenant-scoped server actions)
 - [x] Physical stock-count reconciliation posts the variance as an audited ledger adjustment
+- [ ] Costing policy and effective-dated organization/product defaults (schema foundation implemented)
+- [x] Pure FIFO and moving weighted-average calculation engines with unit tests (CI validation pending)
+- [ ] Persistent valuation subledger, FIFO cost layers and moving-average pool state
+- [ ] Transactional valuation posting, transfer valuation and inventory valuation reports
 - [ ] Costing and adjustment approvals
 
 ## Phase 3 — Sales and procurement
