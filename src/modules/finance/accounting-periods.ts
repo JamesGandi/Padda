@@ -44,6 +44,12 @@ export async function closeAccountingPeriod(tenant: TenantContext, periodId: str
     if (period.status === AccountingPeriodStatus.CLOSED) throw new Error("Accounting period is already closed.");
     const drafts = await tx.journalEntry.count({ where: { organizationId: tenant.organizationId, status: JournalEntryStatus.DRAFT, postingDate: { gte: period.startDate, lte: period.endDate } } });
     if (drafts) throw new Error("Resolve all draft journals in this period before closing it.");
+    const [openReconciliations, unmatchedBankTransactions] = await Promise.all([
+      tx.bankReconciliation.count({ where: { organizationId: tenant.organizationId, status: "OPEN", periodStart: { lte: period.endDate }, periodEnd: { gte: period.startDate } } }),
+      tx.bankTransaction.count({ where: { organizationId: tenant.organizationId, status: "UNMATCHED", transactionDate: { gte: period.startDate, lte: period.endDate } } }),
+    ]);
+    if (openReconciliations) throw new Error("Complete all overlapping bank reconciliations before closing this period.");
+    if (unmatchedBankTransactions) throw new Error("Match or resolve all bank statement transactions before closing this period.");
     const result = await tx.accountingPeriod.updateMany({ where: { id: period.id, organizationId: tenant.organizationId, status: AccountingPeriodStatus.OPEN }, data: { status: AccountingPeriodStatus.CLOSED, closedAt: new Date(), closedByUserId: tenant.userId } });
     if (result.count !== 1) throw new Error("Accounting period changed during closing. Refresh and retry.");
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.accounting_period.closed", entityType: "AccountingPeriod", entityId: period.id, metadata: { name: period.name } } });
