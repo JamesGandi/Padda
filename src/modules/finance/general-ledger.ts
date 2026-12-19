@@ -182,17 +182,25 @@ export async function getTrialBalance(tenant: TenantContext, asOf?: Date, curren
 export async function postOperationalJournal(
   tx: Prisma.TransactionClient,
   tenant: TenantContext,
-  input: { journalNumber: string; sourceType: string; sourceId: string; description: string; postingDate: Date; currency: string; lines: Array<{ accountCode: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> },
+  input: { journalNumber: string; sourceType: string; sourceId: string; description: string; postingDate: Date; currency: string; lines: Array<{ accountCode: string; mappingKey?: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> },
 ) {
   const currency = input.currency.trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Operational journal currency is invalid.");
   if (!input.sourceType.trim() || !input.sourceId.trim()) throw new Error("Operational journal source is required.");
   if (input.lines.length < 2 || input.lines.length > 200) throw new Error("Operational journal must contain between 2 and 200 lines.");
   const codes = [...new Set(input.lines.map((line) => line.accountCode.trim().toUpperCase()))];
-  const accounts = await tx.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, code: { in: codes }, isActive: true }, select: { id: true, code: true } });
+  const mappingKeys = [...new Set(input.lines.flatMap((line) => line.mappingKey ? [line.mappingKey] : []))];
+  const [accounts, mappings] = await Promise.all([
+    tx.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, code: { in: codes }, isActive: true }, select: { id: true, code: true } }),
+    tx.ledgerAccountMapping.findMany({ where: { organizationId: tenant.organizationId, key: { in: mappingKeys }, account: { isActive: true } }, select: { key: true, accountId: true } }),
+  ]);
   const accountByCode = new Map(accounts.map((account) => [account.code, account.id]));
-  if (accountByCode.size !== codes.length) throw new Error("A required general-ledger account is missing or inactive. Set up the starter chart of accounts first.");
-  const lines = input.lines.map((line, index) => ({ accountId: accountByCode.get(line.accountCode.trim().toUpperCase())!, lineNumber: index + 1, debit: line.debit ?? new Prisma.Decimal(0), credit: line.credit ?? new Prisma.Decimal(0), description: line.description ?? null }));
+  const accountByMapping = new Map(mappings.map((mapping) => [mapping.key, mapping.accountId]));
+  const lines = input.lines.map((line, index) => {
+    const accountId = (line.mappingKey ? accountByMapping.get(line.mappingKey) : undefined) ?? accountByCode.get(line.accountCode.trim().toUpperCase());
+    if (!accountId) throw new Error("A required general-ledger account is missing, inactive, or unmapped. Configure the ledger account mappings and starter chart.");
+    return { accountId, lineNumber: index + 1, debit: line.debit ?? new Prisma.Decimal(0), credit: line.credit ?? new Prisma.Decimal(0), description: line.description ?? null };
+  });
   assertBalanced(lines);
   const existing = await tx.journalEntry.findFirst({ where: { organizationId: tenant.organizationId, sourceType: input.sourceType, sourceId: input.sourceId }, select: { id: true, status: true } });
   if (existing) {
@@ -202,4 +210,35 @@ export async function postOperationalJournal(
   const entry = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber: input.journalNumber.trim().toUpperCase(), sourceType: input.sourceType, sourceId: input.sourceId, description: input.description, postingDate: input.postingDate, currency, status: JournalEntryStatus.POSTED, createdByUserId: tenant.userId, postedAt: new Date(), lines: { create: lines } }, include: { lines: true } });
   await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.operational_journal_posted", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber: entry.journalNumber, sourceType: input.sourceType, sourceId: input.sourceId, currency, lineCount: lines.length } } });
   return entry;
+}
+export const OPERATIONAL_ACCOUNT_MAPPING_TYPES: Record<string, AccountType> = {
+  CASH: AccountType.ASSET,
+  ACCOUNTS_RECEIVABLE: AccountType.ASSET,
+  INVENTORY: AccountType.ASSET,
+  ACCOUNTS_PAYABLE: AccountType.LIABILITY,
+  OUTPUT_TAX_PAYABLE: AccountType.LIABILITY,
+  GOODS_RECEIVED_NOT_INVOICED: AccountType.LIABILITY,
+  CUSTOMER_ADVANCES: AccountType.LIABILITY,
+  SALES_REVENUE: AccountType.REVENUE,
+  COST_OF_GOODS_SOLD: AccountType.EXPENSE,
+};
+
+export async function setLedgerAccountMapping(tenant: TenantContext, key: string, accountId: string) {
+  assertPermission(tenant, PERMISSIONS.ledgerManage);
+  const normalizedKey = key.trim().toUpperCase();
+  const expectedType = OPERATIONAL_ACCOUNT_MAPPING_TYPES[normalizedKey];
+  if (!expectedType) throw new Error("Unsupported operational account mapping key.");
+  return prisma.$transaction(async (tx) => {
+    const account = await tx.chartOfAccount.findFirst({ where: { id: accountId, organizationId: tenant.organizationId, isActive: true } });
+    if (!account) throw new Error("Active ledger account not found in this organization.");
+    if (account.type !== expectedType) throw new Error("The selected account has the wrong account type for this mapping.");
+    const mapping = await tx.ledgerAccountMapping.upsert({ where: { organizationId_key: { organizationId: tenant.organizationId, key: normalizedKey } }, create: { organizationId: tenant.organizationId, key: normalizedKey, accountId: account.id }, update: { accountId: account.id }, include: { account: true } });
+    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.account_mapping_updated", entityType: "LedgerAccountMapping", entityId: mapping.id, metadata: { key: normalizedKey, accountCode: account.code } } });
+    return mapping;
+  });
+}
+
+export async function listLedgerAccountMappings(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.ledgerRead);
+  return prisma.ledgerAccountMapping.findMany({ where: { organizationId: tenant.organizationId }, include: { account: { select: { id: true, code: true, name: true, type: true, isActive: true } } }, orderBy: { key: "asc" } });
 }
