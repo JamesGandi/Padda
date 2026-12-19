@@ -138,6 +138,7 @@ const STARTER_ACCOUNTS: Array<{ code: string; name: string; type: AccountType; d
   { code: "4000", name: "Sales revenue", type: "REVENUE", description: "Revenue from goods and services." },
   { code: "5000", name: "Cost of goods sold", type: "EXPENSE", description: "Cost recognized for inventory dispatched." },
   { code: "6000", name: "Operating expenses", type: "EXPENSE", description: "General operating expenditure." },
+  { code: "2400", name: "Employee reimbursements payable", type: "LIABILITY", description: "Approved employee expense claims awaiting reimbursement." },
 ];
 
 export async function seedStarterChartOfAccounts(tenant: TenantContext) {
@@ -149,7 +150,7 @@ export async function seedStarterChartOfAccounts(tenant: TenantContext) {
       if (existing) { created.push(existing); continue; }
       created.push(await tx.chartOfAccount.create({ data: { organizationId: tenant.organizationId, ...account } }));
     }
-    const defaults: Record<string, string> = { SUPPLIER_ADVANCES: "1400", INPUT_TAX_RECOVERABLE: "1300", CASH: "1000", ACCOUNTS_RECEIVABLE: "1100", INVENTORY: "1200", ACCOUNTS_PAYABLE: "2000", OUTPUT_TAX_PAYABLE: "2100", GOODS_RECEIVED_NOT_INVOICED: "2200", CUSTOMER_ADVANCES: "2300", SALES_REVENUE: "4000", COST_OF_GOODS_SOLD: "5000" };
+    const defaults: Record<string, string> = { SUPPLIER_ADVANCES: "1400", INPUT_TAX_RECOVERABLE: "1300", CASH: "1000", ACCOUNTS_RECEIVABLE: "1100", INVENTORY: "1200", ACCOUNTS_PAYABLE: "2000", OUTPUT_TAX_PAYABLE: "2100", GOODS_RECEIVED_NOT_INVOICED: "2200", CUSTOMER_ADVANCES: "2300", SALES_REVENUE: "4000", COST_OF_GOODS_SOLD: "5000", OPERATING_EXPENSE: "6000" };
     for (const [key, code] of Object.entries(defaults)) {
       const account = created.find((item) => item.code === code);
       if (account) await tx.ledgerAccountMapping.upsert({ where: { organizationId_key: { organizationId: tenant.organizationId, key } }, create: { organizationId: tenant.organizationId, key, accountId: account.id }, update: {} });
@@ -229,6 +230,7 @@ export const OPERATIONAL_ACCOUNT_MAPPING_TYPES: Record<string, AccountType> = {
   CUSTOMER_ADVANCES: AccountType.LIABILITY,
   SALES_REVENUE: AccountType.REVENUE,
   COST_OF_GOODS_SOLD: AccountType.EXPENSE,
+  OPERATING_EXPENSE: AccountType.EXPENSE,
 };
 
 export async function setLedgerAccountMapping(tenant: TenantContext, key: string, accountId: string) {
