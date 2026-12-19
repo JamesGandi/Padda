@@ -12,6 +12,11 @@ function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
+function clearSessionCookies(cookieStore: Awaited<ReturnType<typeof cookies>>) {
+  cookieStore.delete(SESSION_COOKIE);
+  cookieStore.delete(LEGACY_SESSION_COOKIE);
+}
+
 /**
  * Issues a database-backed session for a user whose identity has already
  * been verified by the authentication layer. Never call with a browser-
@@ -49,7 +54,9 @@ export async function issueSession(
 
 export async function getCurrentSession() {
   const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE)?.value ?? cookieStore.get(LEGACY_SESSION_COOKIE)?.value;
+  const currentToken = cookieStore.get(SESSION_COOKIE)?.value;
+  const legacyToken = cookieStore.get(LEGACY_SESSION_COOKIE)?.value;
+  const token = currentToken ?? legacyToken;
   if (!token) return null;
 
   const session = await prisma.session.findUnique({
@@ -65,6 +72,7 @@ export async function getCurrentSession() {
   });
 
   if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+    clearSessionCookies(cookieStore);
     return null;
   }
 
@@ -76,7 +84,7 @@ export async function getCurrentSession() {
     });
   }
 
-  if (cookieStore.get(LEGACY_SESSION_COOKIE)?.value && !cookieStore.get(SESSION_COOKIE)?.value) {
+  if (legacyToken && !currentToken) {
     cookieStore.set(SESSION_COOKIE, token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === "production",
@@ -101,6 +109,5 @@ export async function revokeCurrentSession(): Promise<void> {
     });
   }
 
-  cookieStore.delete(SESSION_COOKIE);
-  cookieStore.delete(LEGACY_SESSION_COOKIE);
+  clearSessionCookies(cookieStore);
 }
