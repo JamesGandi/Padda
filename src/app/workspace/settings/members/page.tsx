@@ -8,6 +8,8 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { setMembershipStatusAction } from "./actions";
 import { revokeInvitationAction } from "./invitation-actions";
 import { removeMemberAction } from "./removal-actions";
+import { InvitationForm } from "./invitation-form";
+import { listOrganizationRoles } from "@/modules/organizations/roles";
 
 function dateLabel(value: Date | null) {
   return value
@@ -29,11 +31,13 @@ export default async function MembersPage() {
 
   let members;
   let invitations;
+  let inviteRoles: Awaited<ReturnType<typeof listOrganizationRoles>> = [];
   try {
     [members, invitations] = await Promise.all([
       listOrganizationMembers(tenant),
       listPendingOrganizationInvitations(tenant),
     ]);
+    if (tenant.permissions.has(PERMISSIONS.membersManage)) inviteRoles = await listOrganizationRoles(tenant);
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) {
       return (
@@ -111,6 +115,13 @@ export default async function MembersPage() {
           </div>
         )}
       </section>
+      {tenant.permissions.has(PERMISSIONS.membersManage) && (
+        <section className="mt-8 rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="font-semibold">Invite a team member</h2>
+          <p className="mt-1 mb-4 text-sm text-slate-500">Create a secure, seven-day invitation and share its link. The invitation token is shown only once; email delivery will be connected separately.</p>
+          {inviteRoles.length ? <InvitationForm roles={inviteRoles.map(({ id, name, isSystem }) => ({ id, name, isSystem }))} /> : <p className="text-sm text-slate-500">Create a role before inviting team members.</p>}
+        </section>
+      )}
       <section className="mt-8 overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-5 py-4">
           <h2 className="font-semibold">Pending invitations</h2>
@@ -140,7 +151,7 @@ export default async function MembersPage() {
           </div>
         )}
       </section>
-      <p className="mt-4 text-xs leading-5 text-slate-500">Invitation records and secure acceptance are implemented in the service layer. Sending invitations and administrative issue/revoke controls will be enabled after the email-delivery path is configured.</p>
+      <p className="mt-4 text-xs leading-5 text-slate-500">Invitation tokens are stored as hashes and are single-use. Share links only with the intended recipient; email delivery is not yet connected.</p>
     </main>
   );
 }
