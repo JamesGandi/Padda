@@ -83,6 +83,14 @@ enum JournalEntryStatus {
   POSTED
 }
 
+enum ExpenseStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
 enum DocumentStatus {
   PENDING
   AVAILABLE
@@ -132,6 +140,7 @@ model Organization {
   notifications Notification[]
   approvalWorkflows ApprovalWorkflow[]
   approvalRequests ApprovalRequest[]
+  expenses Expense[]
 
   @@index([createdAt])
 }
@@ -154,6 +163,7 @@ model User {
   notifications Notification[]
   approvalRequests ApprovalRequest[] @relation("ApprovalRequester")
   approvalDecisions ApprovalDecision[] @relation("ApprovalActor")
+  expensesCreated Expense[] @relation("ExpenseCreator")
 }
 
 /// Personal Padda experience settings, independent of organization membership.
@@ -304,6 +314,32 @@ model ApprovalDecision {
   @@unique([requestId, stepOrder, actorUserId])
   @@index([organizationId, requestId, createdAt])
   @@index([actorUserId, createdAt])
+}
+
+
+/// Organization expense claim; approval uses the generic EXPENSE workflow.
+model Expense {
+  id              String        @id @default(cuid())
+  organizationId  String
+  expenseNumber   String
+  category        String
+  merchant        String?
+  description     String
+  amount          Decimal       @db.Decimal(20, 4)
+  currency        String
+  expenseDate     DateTime
+  status          ExpenseStatus @default(DRAFT)
+  createdByUserId String
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy       User          @relation("ExpenseCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, expenseNumber])
+  @@index([organizationId, status, expenseDate])
+  @@index([organizationId, category, expenseDate])
+  @@index([organizationId, createdByUserId, createdAt])
 }
 
 model Session {
