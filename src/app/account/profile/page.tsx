@@ -36,7 +36,9 @@ export default async function AccountProfilePage({ searchParams }: Props) {
           <div>
             <p className="text-sm font-medium text-slate-700">Account email</p>
             <p className="mt-1 rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">{profile.email}</p>
-            <p className="mt-1 text-xs text-slate-500">Email changes will require a verified identity flow; they cannot be changed from this profile form.</p>
+            <p className="mt-2 text-xs font-medium text-slate-600">Verification: {profile.emailVerifiedAt ? "Verified" : "Not verified"}</p>
+            {!profile.emailVerifiedAt && <p className="mt-1 text-xs text-amber-700">Email verification is not yet connected. Padda will not treat this address as verified until the verification flow is implemented.</p>}
+            <p className="mt-1 text-xs text-slate-500">Email changes require a verified identity flow and are not available here yet.</p>
           </div>
           <button type="submit" className="rounded-lg bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900">Save profile</button>
         </form>
