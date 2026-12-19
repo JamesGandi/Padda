@@ -91,6 +91,9 @@ describe("reusable approval workflow engine", () => {
     expect(await prisma.notification.count({ where: { organizationId: organization.id, recipientUserId: requester.id, type: "approvals.completed" } })).toBe(1);
     await expect(decideApprovalRequest(secondTenant, request.id, { decision: "APPROVE" })).rejects.toThrow("Pending approval request not found.");
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "ApprovalRequest", entityId: request.id } })).toBe(3);
+    const inFlightRequest = await submitApprovalRequest(requesterTenant, {
+      workflowId: workflow.id, subjectType: "EXPENSE", subjectId: "EXP-TEST-2", title: "Existing request keeps its workflow",
+    });
     const replacement = await createApprovalWorkflow(requesterTenant, {
       name: "Expense approval v2",
       subjectType: "EXPENSE",
@@ -99,6 +102,11 @@ describe("reusable approval workflow engine", () => {
     expect(replacement.isActive).toBe(true);
     expect((await prisma.approvalWorkflow.findUniqueOrThrow({ where: { id: workflow.id } })).isActive).toBe(false);
     expect(await prisma.approvalWorkflow.count({ where: { organizationId: organization.id, subjectType: "EXPENSE", isActive: true } })).toBe(1);
+    const persistedRequest = await prisma.approvalRequest.findUniqueOrThrow({ where: { id: inFlightRequest.id }, include: { workflow: { include: { steps: true } } } });
+    expect(persistedRequest.workflowId).toBe(workflow.id);
+    expect(persistedRequest.workflow.steps).toHaveLength(2);
+    expect((await decideApprovalRequest(firstTenant, inFlightRequest.id, { decision: "APPROVE" })).currentStepOrder).toBe(2);
+    expect((await decideApprovalRequest(secondTenant, inFlightRequest.id, { decision: "APPROVE" })).status).toBe("APPROVED");
   });
 
   it("rejects a request and prevents workflow targets outside the organization", async () => {
