@@ -148,6 +148,11 @@ export async function seedStarterChartOfAccounts(tenant: TenantContext) {
       if (existing) { created.push(existing); continue; }
       created.push(await tx.chartOfAccount.create({ data: { organizationId: tenant.organizationId, ...account } }));
     }
+    const defaults: Record<string, string> = { CASH: "1000", ACCOUNTS_RECEIVABLE: "1100", INVENTORY: "1200", ACCOUNTS_PAYABLE: "2000", OUTPUT_TAX_PAYABLE: "2100", GOODS_RECEIVED_NOT_INVOICED: "2200", CUSTOMER_ADVANCES: "2300", SALES_REVENUE: "4000", COST_OF_GOODS_SOLD: "5000" };
+    for (const [key, code] of Object.entries(defaults)) {
+      const account = created.find((item) => item.code === code);
+      if (account) await tx.ledgerAccountMapping.upsert({ where: { organizationId_key: { organizationId: tenant.organizationId, key } }, create: { organizationId: tenant.organizationId, key, accountId: account.id }, update: {} });
+    }
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.starter_chart_seeded", entityType: "ChartOfAccount", entityId: tenant.organizationId, metadata: { accountCount: created.length } } });
     return created;
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
