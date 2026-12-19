@@ -1,6 +1,7 @@
 import { Prisma, StockMovementType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
+import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { signedQuantity } from "./stock-movements";
 
 /**
@@ -12,6 +13,8 @@ export async function getWarehouseProductBalance(
   productId: string,
   warehouseId: string,
 ) {
+  assertPermission(tenant, PERMISSIONS.stockRead);
+
   const rows = await prisma.stockMovement.groupBy({
     by: ["type"],
     where: {
