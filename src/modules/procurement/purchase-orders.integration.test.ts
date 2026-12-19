@@ -96,4 +96,52 @@ describe("purchase order foundation", () => {
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.cancelled", entityId: cancellable.id } })).toBe(1);
     await expect(listPurchaseOrders({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
   });
+  it("keeps drafts unchanged without an approval workflow and blocks rejected orders from receipt", async () => {
+    const suffix = randomUUID();
+    const [requester, approver] = await Promise.all([
+      prisma.user.create({ data: { email: `procurement-guard-requester-${suffix}@example.invalid` } }),
+      prisma.user.create({ data: { email: `procurement-guard-approver-${suffix}@example.invalid` } }),
+    ]);
+    userIds.push(requester.id, approver.id);
+    const organization = await prisma.organization.create({ data: { name: "Procurement guard tenant", slug: `procurement-guard-${suffix}` } });
+    organizationIds.push(organization.id);
+    const approverMembership = await prisma.membership.create({ data: { organizationId: organization.id, userId: approver.id, status: "ACTIVE", joinedAt: new Date() } });
+    const supplier = await prisma.supplier.create({ data: { organizationId: organization.id, code: "SUP-GUARD", name: "Guard Supplier" } });
+    const product = await prisma.product.create({ data: { organizationId: organization.id, sku: `GUARD-${suffix}`, name: "Guard item" } });
+    const warehouse = await prisma.warehouse.create({ data: { organizationId: organization.id, code: "GUARD", name: "Guard warehouse" } });
+    const tenant: TenantContext = {
+      organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug,
+      userId: requester.id, membershipId: "guard-requester",
+      permissions: new Set([PERMISSIONS.procurementManage, PERMISSIONS.procurementRead, PERMISSIONS.approvalsManage, PERMISSIONS.approvalsSubmit, PERMISSIONS.stockReceive]),
+    };
+    const order = await createPurchaseOrder(tenant, {
+      supplierId: supplier.id, orderNumber: "PO-GUARD",
+      lines: [{ productId: product.id, quantity: "1", unitCost: "250" }],
+    });
+    await expect(submitPurchaseOrderForApproval(tenant, order.id)).rejects.toThrow("No active purchase order approval workflow is configured.");
+    expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("DRAFT");
+    expect(await prisma.approvalRequest.count({ where: { organizationId: organization.id, subjectId: order.id } })).toBe(0);
+
+    await createApprovalWorkflow(tenant, {
+      name: "Guard purchase approval", subjectType: "PURCHASE_ORDER",
+      steps: [{ name: "Finance review", approverMembershipId: approverMembership.id }],
+    });
+    await submitPurchaseOrderForApproval(tenant, order.id);
+    const request = await prisma.approvalRequest.findFirstOrThrow({ where: { organizationId: organization.id, subjectId: order.id } });
+    const approverTenant: TenantContext = {
+      ...tenant, userId: approver.id, membershipId: approverMembership.id,
+      permissions: new Set([PERMISSIONS.approvalsDecide]),
+    };
+    const rejected = await decideApprovalRequest(approverTenant, request.id, { decision: "REJECT", comment: "Please revise the quantities." });
+    expect(rejected.status).toBe("REJECTED");
+    expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: order.id } })).status).toBe("REJECTED");
+    expect(await prisma.notification.count({ where: { organizationId: organization.id, recipientUserId: requester.id, type: "approvals.rejected" } })).toBe(1);
+    const orderLine = await prisma.purchaseOrderLine.findFirstOrThrow({ where: { purchaseOrderId: order.id } });
+    await expect(receivePurchaseOrder(tenant, {
+      purchaseOrderId: order.id, receiptNumber: "GRN-REJECTED", warehouseId: warehouse.id,
+      lines: [{ purchaseOrderLineId: orderLine.id, quantity: "1" }],
+    })).rejects.toThrow("Only approved purchase orders");
+    expect(await prisma.stockMovement.count({ where: { organizationId: organization.id } })).toBe(0);
+  });
+
 });
