@@ -64,7 +64,7 @@ The CSV response is marked private and non-cacheable, includes a UTF-8 BOM for s
 
 ## Accounting periods and posting controls
 
-Organizations can generate a fiscal year as twelve consecutive monthly periods from a first-of-month start date. The operation is atomic: if any generated month overlaps an existing period, none of the twelve periods are created. Each month is independently open/closable and the generation is audited. The fiscal-year label is reflected in each generated period name; a separate fiscal-year entity, annual close, retained-earnings transfer and statutory year-end workflow are not yet implemented.
+Organizations can generate a persisted, organization-scoped fiscal-year record with twelve linked consecutive monthly accounting periods from a first-of-month start date. Fiscal-year and period date ranges are checked for overlap; generation is atomic, so a conflict creates neither the fiscal-year record nor partial periods. The fiscal-year record has a unique name within its organization and stores the exact start/end dates. Each linked month is independently open/closable. This establishes fiscal-year identity and period grouping, but annual close, retained-earnings transfer and statutory year-end workflow are not yet implemented.
 
 Organizations can define non-overlapping accounting periods with explicit start and end dates. A read-only close-readiness assessment checks for draft journals, open bank reconciliations whose date ranges overlap the period, and unmatched bank statement transactions dated within the period. The UI disables closing while any check is unresolved. Closing and reopening remain permission-gated and recorded in the organization audit log; the close service independently enforces the draft-journal rule.
 
