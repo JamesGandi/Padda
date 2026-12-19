@@ -82,6 +82,7 @@ export default async function WorkspacePage({ searchParams }: Props) {
           ["Inventory", "Products, warehouses and stock movements", "Foundation services", "/workspace/inventory"],
           ["Customers & suppliers", "Business contact master data for sales and purchasing", "Foundation services", "/workspace/parties"],
           ["Finance", "Receivables, customer payments and general ledger", "Financial management", "/workspace/finance/ledger"],
+          ["Expenses", "Capture expense claims and route them for approval", "ERP", "/workspace/finance/expenses"],
           ["Sales", "Draft orders and customer transactions", "In development", "/workspace/sales"],
           ["Procurement", "Supplier purchase orders and purchasing", "Draft orders", "/workspace/procurement"],
           ["Documents", "Organization files and document register", "Foundation", "/workspace/documents"],
@@ -94,7 +95,7 @@ export default async function WorkspacePage({ searchParams }: Props) {
             <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{status}</p>
             <h3 className="mt-3 font-semibold">{name}</h3>
             <p className="mt-1 text-sm leading-5 text-slate-500">{detail}</p>
-            {href && <Link href={href} className="mt-4 inline-flex text-sm font-semibold text-emerald-800">{name === "Inventory" ? "Open inventory" : name === "Customers & suppliers" ? "Manage contacts" : name === "Sales" ? "Open sales" : name === "Procurement" ? "Open procurement" : name === "Finance" ? "Open finance" : "Manage members"} →</Link>}
+            {href && <Link href={href} className="mt-4 inline-flex text-sm font-semibold text-emerald-800">{name === "Inventory" ? "Open inventory" : name === "Customers & suppliers" ? "Manage contacts" : name === "Sales" ? "Open sales" : name === "Procurement" ? "Open procurement" : name === "Finance" ? "Open finance" : name === "Expenses" ? "Manage expenses" : "Manage members"} →</Link>}
           </article>
         ))}
       </section>
