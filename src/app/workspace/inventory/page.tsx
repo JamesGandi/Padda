@@ -30,6 +30,7 @@ const messages: Record<string, string> = {
   forbidden: "Your role does not allow that operation.",
   "movement-fields": "Choose a product and warehouse, then enter valid quantity and unit-cost values.",
   "movement-cost": "A unit cost is required for receipts and positive stock adjustments.",
+  "opening-stock-fields": "Enter a product, warehouse, positive opening quantity, unit cost and reference.",
   "transfer-fields": "Choose a product, source, destination and a valid quantity.",
   "transfer-same-warehouse": "Choose two different warehouses for a transfer.",
   "reconciliation-fields": "Choose a product and warehouse, then enter a valid non-negative physical count.",
@@ -73,7 +74,9 @@ export default async function InventoryPage({ searchParams }: Props) {
         ? "Stock movement posted successfully."
         : params.created === "transfer"
           ? "Warehouse transfer posted successfully."
-          : undefined;
+          : params.created === "opening-stock"
+            ? "Opening stock balance posted and valued successfully."
+            : undefined;
 
   const movementType = Object.values(StockMovementType).includes(params.type as StockMovementType)
     ? params.type as StockMovementType
