@@ -53,3 +53,10 @@ The finance reporting workspace provides tenant-scoped management views derived 
 - Cumulative unclosed earnings are shown separately and included in the balance-sheet check because fiscal-period closing and retained-earnings transfer are not yet implemented.
 - The calculation uses decimal arithmetic and excludes draft journals and journals in other currencies.
 - The report is a management view, not a statutory financial statement. Fiscal-period controls, tax reporting, consolidation, formal closing and subledger reconciliation remain outstanding.
+
+
+## Financial report export
+
+The financial reports page provides a CSV export for the selected date range and currency. The export uses the same tenant-scoped, permission-checked posted-ledger calculation as the on-screen report. It includes revenue, expenses, asset, liability and equity account rows, plus period profit, cumulative unclosed earnings and the balance-sheet difference.
+
+The CSV response is marked private and non-cacheable, includes a UTF-8 BOM for spreadsheet compatibility, and neutralizes formula-leading account text. It remains a management report export; it does not imply tax, statutory, consolidation or fiscal-close readiness.
