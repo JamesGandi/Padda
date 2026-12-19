@@ -55,11 +55,18 @@ export async function importBankTransactions(tenant: TenantContext, bankAccountI
     if (!Number.isFinite(transactionDate.getTime()) || !description || description.length > 500 || !["DEBIT", "CREDIT"].includes(direction) || currency !== bankAccount.currency) throw new Error("A statement row has invalid date, description, direction or currency.");
     return { organizationId: tenant.organizationId, bankAccountId, transactionDate, description, reference: row.reference?.trim() || null, amount: amount(row.amount), currency, direction };
   });
-  const dates = normalized.map((row) => row.transactionDate);
-  const earliest = new Date(Math.min(...dates.map((date) => date.getTime())));
-  const latest = new Date(Math.max(...dates.map((date) => date.getTime())));
+  // Check each statement date independently. A min/max batch range would
+  // incorrectly reject rows on either side of an unrelated reconciliation
+  // period even when no imported row falls inside that period.
   const existingSession = await prisma.bankReconciliation.findFirst({
-    where: { organizationId: tenant.organizationId, bankAccountId, periodStart: { lte: latest }, periodEnd: { gte: earliest } },
+    where: {
+      organizationId: tenant.organizationId,
+      bankAccountId,
+      OR: normalized.map((row) => ({
+        periodStart: { lte: row.transactionDate },
+        periodEnd: { gte: row.transactionDate },
+      })),
+    },
     select: { id: true },
   });
   if (existingSession) throw new Error("Statement rows overlap an existing reconciliation session. Import before creating a session.");
