@@ -103,7 +103,7 @@ export async function setCostingMethod(
       effectiveMethod = input.method ?? organization.defaultCostingMethod;
       await tx.product.update({
         where: { id: product.id },
-        data: { costingMethod: input.method },
+        data: { costingMethod: { set: input.method } },
       });
     } else {
       await tx.organization.update({
