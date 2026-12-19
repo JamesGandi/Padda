@@ -210,7 +210,7 @@ export async function reconcileStockAction(formData: FormData): Promise<void> {
   const countedQuantity = String(formData.get("countedQuantity") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
 
-  if (!productId || !warehouseId || !/^(?:0|[1-9]\\d*)(?:\\.\\d{1,4})?$/.test(countedQuantity)) {
+  if (!productId || !warehouseId || !/^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,4})?$/.test(countedQuantity)) {
     redirect("/workspace/inventory?error=reconciliation-fields");
   }
 
