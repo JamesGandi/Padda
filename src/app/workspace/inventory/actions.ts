@@ -8,6 +8,7 @@ import { createWarehouse, updateWarehouse, archiveWarehouse, WarehouseCodeUnavai
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { StockMovementType } from "@prisma/client";
 import { createStockMovement, transferStock, reconcileStock } from "@/modules/inventory/stock-movements";
+import { postValuedStockMovement } from "@/modules/inventory/valuation-posting";
 import { setCostingMethod } from "@/modules/inventory/costing-policy";
 import { InventoryCostingMethod } from "@prisma/client";
 
@@ -80,7 +81,7 @@ export async function createStockMovementAction(formData: FormData): Promise<voi
 
   try {
     const tenant = await requireTenantContext();
-    await createStockMovement(tenant, {
+    const movementInput = {
       productId,
       warehouseId,
       type: type as StockMovementType,
@@ -88,7 +89,15 @@ export async function createStockMovementAction(formData: FormData): Promise<voi
       ...(unitCost ? { unitCost } : {}),
       ...(reference ? { reference } : {}),
       ...(note ? { note } : {}),
-    });
+    };
+    if (type === StockMovementType.RECEIPT || type === StockMovementType.ISSUE) {
+      await postValuedStockMovement(tenant, {
+        ...movementInput,
+        type: type as StockMovementType.RECEIPT | StockMovementType.ISSUE,
+      });
+    } else {
+      await createStockMovement(tenant, movementInput);
+    }
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
     throw error;
