@@ -249,6 +249,8 @@ model ApprovalWorkflowStep {
   name                  String
   approverRoleId        String?
   approverMembershipId  String?
+  approverRole           Role? @relation("ApprovalStepRole", fields: [approverRoleId], references: [id], onDelete: Restrict)
+  approverMembership     Membership? @relation("ApprovalStepMember", fields: [approverMembershipId], references: [id], onDelete: Restrict)
   workflow              ApprovalWorkflow @relation(fields: [organizationId, workflowId], references: [organizationId, id], onDelete: Cascade)
 
   @@unique([organizationId, id])
@@ -328,6 +330,7 @@ model Membership {
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   roles          MembershipRole[]
+  approvalSteps  ApprovalWorkflowStep[] @relation("ApprovalStepMember")
 
   @@unique([organizationId, userId])
   @@unique([organizationId, id])
@@ -346,6 +349,7 @@ model Role {
   memberships    MembershipRole[]
   permissions    RolePermission[]
   invitations    OrganizationInvitation[]
+  approvalSteps  ApprovalWorkflowStep[] @relation("ApprovalStepRole")
 
   @@unique([organizationId, name])
   @@unique([organizationId, id])
