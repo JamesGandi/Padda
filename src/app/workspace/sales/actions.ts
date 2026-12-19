@@ -11,10 +11,11 @@ export async function createSalesOrderAction(formData: FormData): Promise<void> 
   const customerId = String(formData.get("customerId") ?? "").trim();
   const orderNumber = String(formData.get("orderNumber") ?? "");
   const description = String(formData.get("description") ?? "");
+  const productId = String(formData.get("productId") ?? "").trim();
   const quantity = String(formData.get("quantity") ?? "");
   const unitPrice = String(formData.get("unitPrice") ?? "");
   try {
-    await createSalesOrder(await requireTenantContext(), { customerId, orderNumber, lines: [{ description, quantity, unitPrice }] });
+    await createSalesOrder(await requireTenantContext(), { customerId, orderNumber, lines: [{ productId: productId || undefined, description, quantity, unitPrice }] });
   } catch (error) {
     if (error instanceof SalesOrderNumberUnavailableError) redirect("/workspace/sales?error=duplicate");
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/sales?error=forbidden");
