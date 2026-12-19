@@ -23,6 +23,7 @@ export default async function GeneralLedgerPage({ searchParams }: Props) {
       <div><Link href="/workspace/finance/receivables" className="text-sm font-medium text-emerald-800">← Finance / Receivables</Link><h1 className="mt-2 text-2xl font-bold tracking-tight">General ledger</h1><p className="mt-1 text-sm text-slate-500">Chart of accounts, posted journal balances and trial balance.</p></div>
       <Link href="/workspace/finance/receivables" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Accounts receivable</Link>
       <Link href="/workspace/finance/payables" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Accounts payable</Link>
+      <Link href="/workspace/finance/banking" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Banking</Link>
     </header>
     {params.error === "forbidden" && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">Your role does not allow that operation.</p>}
     {params.seeded && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Starter chart checked. Existing account codes were preserved.</p>}
