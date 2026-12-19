@@ -221,25 +221,24 @@ export async function listMyPendingApprovals(tenant: TenantContext) {
   });
   if (!membership) return [];
   const roleIds = membership.roles.map((role) => role.roleId);
-  return prisma.approvalRequest.findMany({
+  const pending = await prisma.approvalRequest.findMany({
     where: {
       organizationId: tenant.organizationId,
       status: "PENDING",
       requestedByUserId: { not: tenant.userId },
-      workflow: {
-        steps: {
-          some: {
-            stepOrder: { equals: 1 },
-            OR: [
-              { approverMembershipId: membership.id },
-              ...(roleIds.length ? [{ approverRoleId: { in: roleIds } }] : []),
-            ],
-          },
-        },
-      },
     },
-    include: { decisions: true, workflow: { include: { steps: { orderBy: { stepOrder: "asc" } } } },
+    include: {
+      decisions: true,
+      workflow: { include: { steps: { orderBy: { stepOrder: "asc" } } } },
+    },
     orderBy: { createdAt: "desc" },
     take: 100,
+  });
+  return pending.filter((request) => {
+    const step = request.workflow.steps.find((item) => item.stepOrder === request.currentStepOrder);
+    return Boolean(step && (
+      step.approverMembershipId === membership.id ||
+      (step.approverRoleId !== null && roleIds.includes(step.approverRoleId))
+    ));
   });
 }
