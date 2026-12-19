@@ -4,6 +4,8 @@ import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { listOrganizationMembers, listPendingOrganizationInvitations } from "@/modules/organizations/members";
+import { PERMISSIONS } from "@/lib/permissions";
+import { setMembershipStatusAction } from "./actions";
 
 function dateLabel(value: Date | null) {
   return value
@@ -86,6 +88,15 @@ export default async function MembersPage() {
                     <span key={role.id} className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">{role.name}</span>
                   ))}
                   <span className={member.status === "ACTIVE" ? "rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800" : "rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800"}>{member.status.toLowerCase()}</span>
+                  {tenant.permissions.has(PERMISSIONS.membersManage) && (member.status === "ACTIVE" || member.status === "SUSPENDED") && (
+                    <form action={setMembershipStatusAction}>
+                      <input type="hidden" name="membershipId" value={member.id} />
+                      <input type="hidden" name="status" value={member.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE"} />
+                      <button type="submit" className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+                        {member.status === "ACTIVE" ? "Suspend" : "Reactivate"}
+                      </button>
+                    </form>
+                  )}
                 </div>
               </article>
             ))}
