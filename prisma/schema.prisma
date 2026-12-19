@@ -157,6 +157,7 @@ model Organization {
   expenseDocuments ExpenseDocument[]
   employees Employee[]
   accountingPeriods AccountingPeriod[]
+  fiscalYears       FiscalYear[]
 
   @@index([createdAt])
 }
@@ -1188,10 +1189,28 @@ model LedgerAccountMapping {
 }
 
 /// Journal headers are append-only after posting. Corrections use linked reversing entries.
+/// Organization-owned fiscal year. Year-end close controls are intentionally separate.
+model FiscalYear {
+  id             String       @id @default(cuid())
+  organizationId String
+  name           String
+  startDate      DateTime
+  endDate        DateTime
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  periods        AccountingPeriod[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@index([organizationId, startDate, endDate])
+}
+
 /// Organization-owned accounting window. Closed periods reject new postings.
 model AccountingPeriod {
   id             String                 @id @default(cuid())
   organizationId String
+  fiscalYearId   String?
   name           String
   startDate      DateTime
   endDate        DateTime
@@ -1201,6 +1220,7 @@ model AccountingPeriod {
   createdAt      DateTime               @default(now())
   updatedAt      DateTime               @updatedAt
   organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  fiscalYear     FiscalYear?             @relation(fields: [organizationId, fiscalYearId], references: [organizationId, id], onDelete: Restrict)
 
   @@unique([organizationId, id])
   @@unique([organizationId, startDate])
