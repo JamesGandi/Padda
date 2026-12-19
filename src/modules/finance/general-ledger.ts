@@ -154,7 +154,9 @@ export async function seedStarterChartOfAccounts(tenant: TenantContext) {
 
 export async function getTrialBalance(tenant: TenantContext, asOf?: Date, currency = "NGN") {
   assertPermission(tenant, PERMISSIONS.ledgerRead);
-  if (asOf && !Number.isFinite(asOf.getTime())) throw new Error("Trial balance date is invalid.");\n  const normalizedCurrency = currency.trim().toUpperCase();\n  if (!/^[A-Z]{3}$/.test(normalizedCurrency)) throw new Error("Trial balance currency must be a three-letter ISO currency code.");
+  if (asOf && !Number.isFinite(asOf.getTime())) throw new Error("Trial balance date is invalid.");
+  const normalizedCurrency = currency.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(normalizedCurrency)) throw new Error("Trial balance currency must be a three-letter ISO currency code.");
   const accounts = await prisma.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, isActive: true }, orderBy: [{ code: "asc" }] });
   const lines = await prisma.journalEntryLine.findMany({ where: { organizationId: tenant.organizationId, journalEntry: { organizationId: tenant.organizationId, status: JournalEntryStatus.POSTED, currency: normalizedCurrency, ...(asOf ? { postingDate: { lte: asOf } } : {}) } }, select: { accountId: true, debit: true, credit: true } });
   const balances = new Map<string, { debit: Prisma.Decimal; credit: Prisma.Decimal }>();
