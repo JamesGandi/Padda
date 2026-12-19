@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
-import { createExpenseDraft, submitExpenseForApproval, recordExpenseReimbursement, cancelExpenseDraft } from "@/modules/finance/expenses";
+import { createExpenseDraft, submitExpenseForApproval, recordExpenseReimbursement, cancelExpenseDraft, attachExpenseDocument, detachExpenseDocument } from "@/modules/finance/expenses";
 
 export async function createExpenseDraftAction(formData: FormData): Promise<void> {
   try {
@@ -71,4 +71,29 @@ export async function cancelExpenseDraftAction(formData: FormData): Promise<void
   }
   revalidatePath("/workspace/finance/expenses");
   redirect("/workspace/finance/expenses?cancelled=1");
+}
+
+
+export async function attachExpenseDocumentAction(formData: FormData): Promise<void> {
+  try {
+    await attachExpenseDocument(await requireTenantContext(), String(formData.get("expenseId") ?? ""), String(formData.get("documentId") ?? ""));
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/expenses?error=forbidden");
+    if (error instanceof Error && /document|expense|attachment/i.test(error.message)) redirect("/workspace/finance/expenses?error=attachment");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/expenses");
+  redirect("/workspace/finance/expenses?attached=1");
+}
+
+export async function detachExpenseDocumentAction(formData: FormData): Promise<void> {
+  try {
+    await detachExpenseDocument(await requireTenantContext(), String(formData.get("expenseId") ?? ""), String(formData.get("documentId") ?? ""));
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/expenses?error=forbidden");
+    if (error instanceof Error && /document|expense|attachment/i.test(error.message)) redirect("/workspace/finance/expenses?error=attachment");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/expenses");
+  redirect("/workspace/finance/expenses?detached=1");
 }
