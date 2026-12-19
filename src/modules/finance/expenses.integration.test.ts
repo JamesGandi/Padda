@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { createExpenseDraft, listExpenses, submitExpenseForApproval } from "./expenses";
+import { decideApprovalRequest } from "@/modules/approvals/approval-service";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -53,6 +54,38 @@ describe("expense management", () => {
     await expect(listExpenses({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
     await expect(submitExpenseForApproval(tenant, expense.id)).rejects.toThrow("Configure an active EXPENSE approval workflow");
     expect((await prisma.expense.findUniqueOrThrow({ where: { id: expense.id } })).status).toBe("DRAFT");
-    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "Expense", entityId: expense.id } })).toBe(1);
+
+    const approver = await prisma.user.create({ data: { email: "expense-approver-" + suffix + "@example.invalid" } });
+    userIds.push(approver.id);
+    const membership = await prisma.membership.create({
+      data: { organizationId: organization.id, userId: approver.id, status: "ACTIVE", joinedAt: new Date() },
+    });
+    const role = await prisma.role.create({
+      data: { organizationId: organization.id, name: "Expense approver " + suffix },
+    });
+    await prisma.membershipRole.create({
+      data: { organizationId: organization.id, membershipId: membership.id, roleId: role.id },
+    });
+    await prisma.approvalWorkflow.create({
+      data: {
+        organizationId: organization.id,
+        name: "Expense workflow " + suffix,
+        subjectType: "EXPENSE",
+        steps: { create: [{ organizationId: organization.id, stepOrder: 1, name: "Manager review", approverRoleId: role.id }] },
+      },
+    });
+    const request = await submitExpenseForApproval(tenant, expense.id);
+    expect(request.subjectType).toBe("EXPENSE");
+    expect((await prisma.expense.findUniqueOrThrow({ where: { id: expense.id } })).status).toBe("PENDING_APPROVAL");
+    const approverTenant: TenantContext = {
+      ...tenant,
+      userId: approver.id,
+      membershipId: membership.id,
+      permissions: new Set([PERMISSIONS.approvalsDecide]),
+    };
+    const decision = await decideApprovalRequest(approverTenant, request.id, { decision: "APPROVE", comment: "Valid business expense." });
+    expect(decision.status).toBe("APPROVED");
+    expect((await prisma.expense.findUniqueOrThrow({ where: { id: expense.id } })).status).toBe("APPROVED");
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "Expense", entityId: expense.id } })).toBe(3);
   });
 });
