@@ -66,6 +66,9 @@ describe("expense management", () => {
     await prisma.membershipRole.create({
       data: { organizationId: organization.id, membershipId: membership.id, roleId: role.id },
     });
+    const expenseAccount = await prisma.chartOfAccount.create({ data: { organizationId: organization.id, code: "6000", name: "Operating expenses", type: "EXPENSE" } });
+    const payableAccount = await prisma.chartOfAccount.create({ data: { organizationId: organization.id, code: "2400", name: "Employee reimbursements payable", type: "LIABILITY" } });
+    await prisma.ledgerAccountMapping.create({ data: { organizationId: organization.id, key: "OPERATING_EXPENSE", accountId: expenseAccount.id } });
     await prisma.approvalWorkflow.create({
       data: {
         organizationId: organization.id,
@@ -86,6 +89,10 @@ describe("expense management", () => {
     const decision = await decideApprovalRequest(approverTenant, request.id, { decision: "APPROVE", comment: "Valid business expense." });
     expect(decision.status).toBe("APPROVED");
     expect((await prisma.expense.findUniqueOrThrow({ where: { id: expense.id } })).status).toBe("APPROVED");
+    const expenseJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "EXPENSE_APPROVAL", sourceId: expense.id }, include: { lines: true } });
+    expect(expenseJournal.status).toBe("POSTED");
+    expect(expenseJournal.lines.reduce((sum, line) => sum + Number(line.debit), 0)).toBe(12500.5);
+    expect(expenseJournal.lines.reduce((sum, line) => sum + Number(line.credit), 0)).toBe(12500.5);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "Expense", entityId: expense.id } })).toBe(3);
   });
 });
