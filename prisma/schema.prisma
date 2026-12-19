@@ -89,6 +89,7 @@ enum ExpenseStatus {
   APPROVED
   REJECTED
   CANCELLED
+  REIMBURSED
 }
 
 enum DocumentStatus {
@@ -141,6 +142,7 @@ model Organization {
   approvalWorkflows ApprovalWorkflow[]
   approvalRequests ApprovalRequest[]
   expenses Expense[]
+  expensePayments ExpensePayment[]
 
   @@index([createdAt])
 }
@@ -164,6 +166,7 @@ model User {
   approvalRequests ApprovalRequest[] @relation("ApprovalRequester")
   approvalDecisions ApprovalDecision[] @relation("ApprovalActor")
   expensesCreated Expense[] @relation("ExpenseCreator")
+  expensePaymentsMade ExpensePayment[] @relation("ExpensePaymentActor")
 }
 
 /// Personal Padda experience settings, independent of organization membership.
@@ -334,12 +337,37 @@ model Expense {
   updatedAt       DateTime      @updatedAt
   organization    Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy       User          @relation("ExpenseCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  payments        ExpensePayment[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, expenseNumber])
   @@index([organizationId, status, expenseDate])
   @@index([organizationId, category, expenseDate])
   @@index([organizationId, createdByUserId, createdAt])
+}
+
+
+/// Records a full reimbursement of an approved employee expense claim.
+model ExpensePayment {
+  id             String       @id @default(cuid())
+  organizationId String
+  expenseId      String
+  paymentNumber  String
+  amount         Decimal      @db.Decimal(20, 4)
+  currency       String
+  paymentMethod  String
+  reference      String?
+  paidAt         DateTime
+  paidByUserId   String
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  expense        Expense      @relation(fields: [organizationId, expenseId], references: [organizationId, id], onDelete: Restrict)
+  paidBy         User         @relation("ExpensePaymentActor", fields: [paidByUserId], references: [id], onDelete: Restrict)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, paymentNumber])
+  @@unique([organizationId, expenseId])
+  @@index([organizationId, paidAt])
 }
 
 model Session {
