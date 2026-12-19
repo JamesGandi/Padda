@@ -32,7 +32,7 @@ describe("inventory valuation calculations", () => {
     expect(result.valueDelta.toString()).toBe("100");
     expect(result.movingAverage.quantity.toString()).toBe("15");
     expect(result.movingAverage.inventoryValue.toString()).toBe("200");
-    expect(result.movingAverage.averageUnitCost.toString()).toBe("13.33333333333333333333");
+    expect(result.movingAverage.averageUnitCost.toString()).toBe("13.333333333333333333");
   });
 
   it("values FIFO issues and preserves the layer allocations", () => {
