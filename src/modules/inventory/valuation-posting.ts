@@ -589,7 +589,7 @@ export async function postValuedStockReconciliation(
         },
         update: {
           quantityOnHand: result.movingAverage.quantity, inventoryValue: result.movingAverage.inventoryValue,
-          averageUnitCost: result.movingAverage.averageUnitCost,
+          averageUnitCost,
         },
       });
     }
