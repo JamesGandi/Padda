@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
-import { createPurchaseOrder, PurchaseOrderNumberUnavailableError } from "@/modules/procurement/purchase-orders";
+import { createPurchaseOrder, PurchaseOrderNumberUnavailableError, submitPurchaseOrderForApproval } from "@/modules/procurement/purchase-orders";
 
 export async function createPurchaseOrderAction(formData: FormData): Promise<void> {
   const supplierId = String(formData.get("supplierId") ?? "").trim();
@@ -27,10 +27,10 @@ export async function createPurchaseOrderAction(formData: FormData): Promise<voi
 export async function decidePurchaseOrderAction(formData: FormData): Promise<void> {
   const purchaseOrderId = String(formData.get("purchaseOrderId") ?? "").trim();
   const decision = String(formData.get("decision") ?? "");
-  if (decision !== "approve" && decision !== "cancel") redirect("/workspace/procurement?error=invalid");
+  if (decision !== "cancel") redirect("/workspace/procurement?error=invalid");
   try {
     const { decidePurchaseOrder } = await import("@/modules/procurement/purchase-orders");
-    await decidePurchaseOrder(await requireTenantContext(), purchaseOrderId, decision);
+    await decidePurchaseOrder(await requireTenantContext(), purchaseOrderId, "cancel");
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/procurement?error=forbidden");
     if (error instanceof Error && /draft purchase order|required/i.test(error.message)) redirect("/workspace/procurement?error=transition");
@@ -59,4 +59,20 @@ export async function receivePurchaseOrderAction(formData: FormData): Promise<vo
   revalidatePath("/workspace/inventory");
   revalidatePath("/workspace/inventory/valuation");
   redirect("/workspace/procurement?received=1");
+}
+
+
+export async function submitPurchaseOrderForApprovalAction(formData: FormData): Promise<void> {
+  const purchaseOrderId = String(formData.get("purchaseOrderId") ?? "").trim();
+  try {
+    await submitPurchaseOrderForApproval(await requireTenantContext(), purchaseOrderId);
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/procurement?error=forbidden");
+    if (error instanceof Error && /workflow/i.test(error.message)) redirect("/workspace/procurement?error=no-workflow");
+    if (error instanceof Error && /draft purchase order|purchase order is required/i.test(error.message)) redirect("/workspace/procurement?error=transition");
+    throw error;
+  }
+  revalidatePath("/workspace/procurement");
+  revalidatePath("/workspace/approvals");
+  redirect("/workspace/procurement?submitted=1");
 }
