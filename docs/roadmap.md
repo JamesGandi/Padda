@@ -29,11 +29,11 @@
 ## Phase 2 — Inventory
 - [x] Product catalogue create, update, search, list and archive services
 - [x] Product creation and catalogue listing UI
-- [ ] Product edit/archive UI
+- [x] Product edit/archive UI
 - [ ] Categories, units of measure and SKU/barcode support
 - [x] Warehouse create, update, search, list and archive services
 - [x] Warehouse creation and listing UI
-- [ ] Warehouse edit/archive UI
+- [x] Warehouse edit/archive UI
 - [ ] Warehouse locations and bin-level storage
 - [x] Permission-checked stock receipt, issue and adjustment ledger posting
 - [x] Paired, atomic inter-warehouse transfer service (one transaction, two ledger entries, one audit event)
