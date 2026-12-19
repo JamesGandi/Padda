@@ -7,7 +7,7 @@ import { listProducts } from "@/modules/inventory/products";
 import { listWarehouses } from "@/modules/inventory/warehouses";
 import { listStockMovements } from "@/modules/inventory/stock-movements";
 import { listStockBalances } from "@/modules/inventory/stock-balance";
-import { createProductAction, createWarehouseAction, createStockMovementAction, transferStockAction } from "./actions";
+import { createProductAction, createWarehouseAction, createStockMovementAction, transferStockAction, updateProductAction, archiveProductAction, updateWarehouseAction, archiveWarehouseAction } from "./actions";
 
 function SectionHeading({ title, description }: { title: string; description: string }) {
   return (
@@ -45,7 +45,15 @@ export default async function InventoryPage({ searchParams }: Props) {
 
   const params = await searchParams;
   const errorMessage = params.error ? messages[params.error] : undefined;
-  const successMessage = params.created === "product"
+  const successMessage = params.updated === "product"
+    ? "Product updated successfully."
+    : params.updated === "warehouse"
+      ? "Warehouse updated successfully."
+      : params.archived === "product"
+        ? "Product archived successfully."
+        : params.archived === "warehouse"
+          ? "Warehouse archived successfully."
+          : params.created === "product"
     ? "Product created successfully."
     : params.created === "warehouse"
       ? "Warehouse created successfully."
@@ -124,7 +132,7 @@ export default async function InventoryPage({ searchParams }: Props) {
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full min-w-[560px] text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                <tr><th className="px-4 py-3 font-semibold">SKU</th><th className="px-4 py-3 font-semibold">Product</th><th className="px-4 py-3 font-semibold">Unit</th><th className="px-4 py-3 font-semibold">Created</th></tr>
+                <tr><th className="px-4 py-3 font-semibold">SKU</th><th className="px-4 py-3 font-semibold">Product</th><th className="px-4 py-3 font-semibold">Unit</th><th className="px-4 py-3 font-semibold">Created</th>{canManageProducts && <th className="px-4 py-3 font-semibold">Manage</th>}</tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {products.map((product) => (
@@ -133,6 +141,22 @@ export default async function InventoryPage({ searchParams }: Props) {
                     <td className="px-4 py-3 font-medium text-slate-900">{product.name}</td>
                     <td className="px-4 py-3 text-slate-600">{product.unit}</td>
                     <td className="px-4 py-3 text-slate-500">{product.createdAt.toLocaleDateString()}</td>
+                    {canManageProducts && <td className="px-4 py-3">
+                      <details className="min-w-52">
+                        <summary className="cursor-pointer text-xs font-semibold text-emerald-800">Edit / archive</summary>
+                        <form action={updateProductAction} className="mt-3 grid gap-2">
+                          <input type="hidden" name="productId" value={product.id} />
+                          <label className="text-xs text-slate-600">SKU<input name="sku" required maxLength={64} defaultValue={product.sku} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm" /></label>
+                          <label className="text-xs text-slate-600">Name<input name="name" required maxLength={160} defaultValue={product.name} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm" /></label>
+                          <label className="text-xs text-slate-600">Unit<input name="unit" required maxLength={24} defaultValue={product.unit} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm" /></label>
+                          <button type="submit" className="rounded bg-emerald-800 px-3 py-2 text-xs font-semibold text-white">Save changes</button>
+                        </form>
+                        <form action={archiveProductAction} className="mt-2">
+                          <input type="hidden" name="productId" value={product.id} />
+                          <button type="submit" className="rounded border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700">Archive product</button>
+                        </form>
+                      </details>
+                    </td>}
                   </tr>
                 ))}
               </tbody>
@@ -168,6 +192,20 @@ export default async function InventoryPage({ searchParams }: Props) {
                 <p className="font-mono text-xs text-emerald-800">{warehouse.code}</p>
                 <h3 className="mt-1 font-semibold">{warehouse.name}</h3>
                 <p className="mt-1 text-sm text-slate-500">{warehouse.address || "No address recorded"}</p>
+                {canManageWarehouses && <details className="mt-3 border-t border-slate-100 pt-3">
+                  <summary className="cursor-pointer text-xs font-semibold text-emerald-800">Edit / archive</summary>
+                  <form action={updateWarehouseAction} className="mt-3 grid gap-2">
+                    <input type="hidden" name="warehouseId" value={warehouse.id} />
+                    <label className="text-xs text-slate-600">Code<input name="code" required maxLength={32} defaultValue={warehouse.code} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm" /></label>
+                    <label className="text-xs text-slate-600">Name<input name="name" required maxLength={120} defaultValue={warehouse.name} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm" /></label>
+                    <label className="text-xs text-slate-600">Address<input name="address" maxLength={240} defaultValue={warehouse.address ?? ""} className="mt-1 w-full rounded border border-slate-300 px-2 py-1.5 text-sm" /></label>
+                    <button type="submit" className="rounded bg-emerald-800 px-3 py-2 text-xs font-semibold text-white">Save changes</button>
+                  </form>
+                  <form action={archiveWarehouseAction} className="mt-2">
+                    <input type="hidden" name="warehouseId" value={warehouse.id} />
+                    <button type="submit" className="rounded border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700">Archive warehouse</button>
+                  </form>
+                </details>}
               </article>
             ))}
           </div>
