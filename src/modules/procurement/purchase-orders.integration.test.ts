@@ -49,12 +49,14 @@ describe("purchase order foundation", () => {
     const workflow = await createApprovalWorkflow(tenant, { name: "Purchase approvals", subjectType: "PURCHASE_ORDER", steps: [{ name: "Finance review", approverMembershipId: approverMembership.id }] });
     const pendingOrder = await submitPurchaseOrderForApproval(tenant, order.id);
     expect(pendingOrder.status).toBe("PENDING_APPROVAL");
+    expect(await prisma.notification.count({ where: { organizationId: organization.id, recipientUserId: approver.id, type: "approvals.action_required" } })).toBe(1);
     const request = await prisma.approvalRequest.findFirstOrThrow({ where: { organizationId: organization.id, subjectId: order.id, workflowId: workflow.id } });
     const approverTenant: TenantContext = { ...tenant, userId: approver.id, membershipId: approverMembership.id, permissions: new Set([PERMISSIONS.approvalsDecide]) };
     const approvedRequest = await decideApprovalRequest(approverTenant, request.id, { decision: "APPROVE" });
     expect(approvedRequest.status).toBe("APPROVED");
     const approved = await prisma.purchaseOrder.findFirstOrThrow({ where: { id: order.id, organizationId: organization.id } });
     expect(approved.status).toBe("APPROVED");
+    expect(await prisma.notification.count({ where: { organizationId: organization.id, recipientUserId: user.id, type: "approvals.completed" } })).toBe(1);
     await expect(decidePurchaseOrder(tenant, order.id, "cancel")).rejects.toThrow("Only a draft purchase order");
     const cancellable = await createPurchaseOrder(tenant, { supplierId: supplier.id, orderNumber: "PO-003", lines: [{ description: "Packaging", quantity: "2", unitCost: "100" }] });
     const cancelled = await decidePurchaseOrder(tenant, cancellable.id, "cancel");
