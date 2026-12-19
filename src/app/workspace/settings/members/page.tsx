@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { ForbiddenPermissionError } from "@/lib/permissions";
-import { listOrganizationMembers } from "@/modules/organizations/members";
+import { listOrganizationMembers, listPendingOrganizationInvitations } from "@/modules/organizations/members";
 
 function dateLabel(value: Date | null) {
   return value
@@ -24,8 +24,12 @@ export default async function MembersPage() {
   }
 
   let members;
+  let invitations;
   try {
-    members = await listOrganizationMembers(tenant);
+    [members, invitations] = await Promise.all([
+      listOrganizationMembers(tenant),
+      listPendingOrganizationInvitations(tenant),
+    ]);
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) {
       return (
@@ -87,7 +91,28 @@ export default async function MembersPage() {
           </div>
         )}
       </section>
-      <p className="mt-4 text-xs leading-5 text-slate-500">Invitations, role changes and membership suspension are not enabled yet. These actions will be added with verified invitation tokens, authorization checks and audit logging.</p>
+      <section className="mt-8 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="border-b border-slate-100 px-5 py-4">
+          <h2 className="font-semibold">Pending invitations</h2>
+          <p className="mt-1 text-xs text-slate-500">Unaccepted invitations that have not expired or been revoked.</p>
+        </div>
+        {invitations.length === 0 ? (
+          <p className="p-6 text-sm text-slate-500">There are no pending invitations.</p>
+        ) : (
+          <div className="divide-y divide-slate-100">
+            {invitations.map((invitation) => (
+              <article key={invitation.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
+                <div>
+                  <p className="font-medium text-slate-900">{invitation.email}</p>
+                  <p className="mt-1 text-xs text-slate-500">Role: {invitation.role.name} · Expires: {dateLabel(invitation.expiresAt)}</p>
+                </div>
+                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">Pending</span>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      <p className="mt-4 text-xs leading-5 text-slate-500">Invitation records and secure acceptance are implemented in the service layer. Sending invitations and administrative issue/revoke controls will be enabled after the email-delivery path is configured.</p>
     </main>
   );
 }
