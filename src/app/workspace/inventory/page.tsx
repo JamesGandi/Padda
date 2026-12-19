@@ -8,7 +8,7 @@ import { listProducts } from "@/modules/inventory/products";
 import { listWarehouses } from "@/modules/inventory/warehouses";
 import { listStockMovements } from "@/modules/inventory/stock-movements";
 import { listStockBalances } from "@/modules/inventory/stock-balance";
-import { createProductAction, createWarehouseAction, createStockMovementAction, transferStockAction, updateProductAction, archiveProductAction, updateWarehouseAction, archiveWarehouseAction } from "./actions";
+import { createProductAction, createWarehouseAction, createStockMovementAction, transferStockAction, updateProductAction, archiveProductAction, updateWarehouseAction, archiveWarehouseAction, reconcileStockAction } from "./actions";
 
 function SectionHeading({ title, description }: { title: string; description: string }) {
   return (
@@ -19,7 +19,7 @@ function SectionHeading({ title, description }: { title: string; description: st
   );
 }
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; archived?: string; productId?: string; warehouseId?: string; type?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; archived?: string; reconciled?: string; productId?: string; warehouseId?: string; type?: string }> };
 
 const messages: Record<string, string> = {
   "product-fields": "Enter a product SKU, name and unit.",
@@ -30,6 +30,7 @@ const messages: Record<string, string> = {
   "movement-fields": "Choose a product, warehouse, movement type and a valid quantity.",
   "transfer-fields": "Choose a product, source, destination and a valid quantity.",
   "transfer-same-warehouse": "Choose two different warehouses for a transfer.",
+  "reconciliation-fields": "Choose a product and warehouse, then enter a valid non-negative physical count.",
 };
 
 export default async function InventoryPage({ searchParams }: Props) {
@@ -46,7 +47,11 @@ export default async function InventoryPage({ searchParams }: Props) {
 
   const params = await searchParams;
   const errorMessage = params.error ? messages[params.error] : undefined;
-  const successMessage = params.updated === "product"
+  const successMessage = params.reconciled === "adjusted"
+    ? "Physical count reconciled. The stock difference was posted as an audited adjustment."
+    : params.reconciled === "unchanged"
+      ? "Physical count matches the ledger. No stock adjustment was necessary."
+      : params.updated === "product"
     ? "Product updated successfully."
     : params.updated === "warehouse"
       ? "Warehouse updated successfully."
@@ -243,6 +248,31 @@ export default async function InventoryPage({ searchParams }: Props) {
           </div>
         )}
       </section>
+
+      {canAdjustStock && canReadProducts && canReadWarehouses && (
+        <section className="mb-8">
+          <SectionHeading title="Physical stock reconciliation" description="Enter a counted quantity. Padda compares it with the ledger and posts only the difference as an auditable adjustment." />
+          <form action={reconcileStockAction} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_1fr_1fr_2fr_auto] sm:items-end">
+            <label className="text-xs font-semibold text-slate-600">Product
+              <select name="productId" required className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                {products.map((product) => <option key={product.id} value={product.id}>{product.sku} — {product.name}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Warehouse
+              <select name="warehouseId" required className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {warehouse.name}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Physical count
+              <input name="countedQuantity" required inputMode="decimal" pattern="(?:0|[1-9][0-9]*)(?:[.][0-9]{1,4})?" placeholder="0.0000" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Reason / note (optional)
+              <input name="note" maxLength={500} placeholder="Count reference or explanation" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <button type="submit" className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Reconcile</button>
+          </form>
+        </section>
+      )}
 
       <section id="ledger">
         <SectionHeading title="Stock movement ledger" description="Filter the latest 100 ledger entries by product, warehouse or movement type." />
