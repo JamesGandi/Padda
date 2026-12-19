@@ -12,7 +12,10 @@ const userIds: string[] = [];
 
 describe("sales order foundation", () => {
   afterAll(async () => {
-    for (const id of organizationIds) await prisma.organization.delete({ where: { id } }).catch(() => undefined);
+    for (const id of organizationIds) {
+      await prisma.salesOrderDispatch.deleteMany({ where: { organizationId: id } }).catch(() => undefined);
+      await prisma.organization.delete({ where: { id } }).catch(() => undefined);
+    }
     for (const id of userIds) await prisma.user.delete({ where: { id } }).catch(() => undefined);
     await prisma.$disconnect();
   });
