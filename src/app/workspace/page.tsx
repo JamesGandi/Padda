@@ -19,7 +19,7 @@ export default async function WorkspacePage() {
     <main className="mx-auto min-h-screen max-w-6xl px-5 py-10">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6">
         <div>
-          <Link href="/" className="text-sm font-medium text-emerald-800">NexusERP</Link>
+          <Link href="/" className="text-sm font-medium text-emerald-800">Padda</Link>
           <h1 className="mt-2 text-2xl font-bold tracking-tight">{tenant.organizationName}</h1>
           <p className="mt-1 text-sm text-slate-500">/{tenant.organizationSlug} · Business workspace</p>
         </div>
