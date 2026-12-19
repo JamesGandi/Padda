@@ -55,8 +55,8 @@ describe("reusable approval workflow engine", () => {
     };
 
     const workflow = await createApprovalWorkflow(requesterTenant, {
-      name: "Purchase approval",
-      subjectType: "PURCHASE_ORDER",
+      name: "Expense approval",
+      subjectType: "EXPENSE",
       steps: [
         { name: "Department review", approverMembershipId: firstMembership.id },
         { name: "Finance review", approverMembershipId: secondMembership.id },
@@ -66,7 +66,7 @@ describe("reusable approval workflow engine", () => {
     expect(await listApprovalWorkflows(requesterTenant)).toHaveLength(1);
 
     const request = await submitApprovalRequest(requesterTenant, {
-      workflowId: workflow.id, subjectType: "PURCHASE_ORDER", subjectId: "PO-TEST-1", title: "Approve purchase order PO-TEST-1",
+      workflowId: workflow.id, subjectType: "EXPENSE", subjectId: "EXP-TEST-1", title: "Review expense EXP-TEST-1",
     });
     expect(request.status).toBe("PENDING");
     expect((await listMyPendingApprovals(firstTenant)).map((item) => item.id)).toContain(request.id);
