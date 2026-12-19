@@ -125,3 +125,51 @@ export function signedQuantity(
   if (outboundTypes.has(type)) return quantity.negated();
   throw new Error("Unsupported stock movement type.");
 }
+
+export type ListStockMovementsInput = {
+  productId?: string;
+  warehouseId?: string;
+  type?: StockMovementType;
+  from?: Date;
+  to?: Date;
+  take?: number;
+  skip?: number;
+};
+
+/** Returns a bounded, tenant-scoped movement history, newest first. */
+export async function listStockMovements(
+  tenant: TenantContext,
+  input: ListStockMovementsInput = {},
+) {
+  assertPermission(tenant, PERMISSIONS.stockRead);
+  if (input.from && input.to && input.from > input.to) {
+    throw new Error("The start date must not be later than the end date.");
+  }
+
+  const take = Math.min(Math.max(input.take ?? 50, 1), 100);
+  const skip = Math.max(input.skip ?? 0, 0);
+
+  return prisma.stockMovement.findMany({
+    where: {
+      organizationId: tenant.organizationId,
+      ...(input.productId ? { productId: input.productId } : {}),
+      ...(input.warehouseId ? { warehouseId: input.warehouseId } : {}),
+      ...(input.type ? { type: input.type } : {}),
+      ...(input.from || input.to
+        ? {
+            occurredAt: {
+              ...(input.from ? { gte: input.from } : {}),
+              ...(input.to ? { lte: input.to } : {}),
+            },
+          }
+        : {}),
+    },
+    orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
+    take,
+    skip,
+    include: {
+      product: { select: { id: true, sku: true, name: true, unit: true } },
+      warehouse: { select: { id: true, code: true, name: true } },
+    },
+  });
+}
