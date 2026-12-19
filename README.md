@@ -46,4 +46,4 @@ The repository contains a web shell, tenant-aware organization and permission sc
 
 ## Local development
 
-See the [inventory costing architecture](docs/architecture/inventory-costing.md), along with the architecture, database and security documents, for implementation details and current constraints.
+See the [inventory costing architecture](docs/architecture/inventory-costing.md) and [database migration guide](docs/database/migrations.md), along with the architecture and security documents, for implementation details and current constraints.
