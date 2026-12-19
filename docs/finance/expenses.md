@@ -6,7 +6,7 @@ An expense claim is tenant-scoped and follows this lifecycle:
 
 `DRAFT → PENDING_APPROVAL → APPROVED → REIMBURSED`
 
-A claim may instead end as `REJECTED`. Approval and reimbursement are separate financial events: approval recognizes the expense and the liability owed to the employee; reimbursement records the actual payment and clears that liability.
+A draft can be cancelled before submission; cancellation preserves the record and writes an audit event. A submitted claim may instead end as `REJECTED`. Approval and reimbursement are separate financial events: approval recognizes the expense and the liability owed to the employee; reimbursement records the actual payment and clears that liability.
 
 ## Approval accounting
 
