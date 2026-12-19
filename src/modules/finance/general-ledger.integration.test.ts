@@ -1,0 +1,50 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/prisma";
+import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
+import type { TenantContext } from "@/lib/tenant";
+import { createJournalEntry, createLedgerAccount, listJournalEntries, listLedgerAccounts, postJournalEntry, reverseJournalEntry } from "./general-ledger";
+
+const organizationIds: string[] = [];
+const userIds: string[] = [];
+
+describe("general ledger foundation", () => {
+  afterAll(async () => {
+    for (const id of organizationIds) await prisma.organization.delete({ where: { id } }).catch(() => undefined);
+    for (const id of userIds) await prisma.user.delete({ where: { id } }).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  it("isolates accounts by tenant and posts balanced journals with auditable reversals", async () => {
+    const suffix = randomUUID();
+    const user = await prisma.user.create({ data: { email: "ledger-" + suffix + "@example.invalid" } });
+    userIds.push(user.id);
+    const organization = await prisma.organization.create({ data: { name: "Ledger tenant", slug: "ledger-" + suffix } });
+    const other = await prisma.organization.create({ data: { name: "Other ledger tenant", slug: "other-ledger-" + suffix } });
+    organizationIds.push(organization.id, other.id);
+    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "ledger-test", permissions: new Set([PERMISSIONS.ledgerRead, PERMISSIONS.ledgerManage]) };
+    const cash = await createLedgerAccount(tenant, { code: "1000", name: "Cash at bank", type: "ASSET", isControl: true });
+    const revenue = await createLedgerAccount(tenant, { code: "4000", name: "Sales revenue", type: "REVENUE" });
+    const foreign = await createLedgerAccount({ ...tenant, organizationId: other.id }, { code: "1000", name: "Foreign cash", type: "ASSET" });
+    await expect(createJournalEntry(tenant, { journalNumber: "JRN-X", postingDate: "2026-12-19", description: "Cross-tenant", lines: [{ accountId: foreign.id, debit: "10" }, { accountId: revenue.id, credit: "10" }] })).rejects.toThrow("active and belong");
+    const unbalanced = await createJournalEntry(tenant, { journalNumber: "JRN-001", postingDate: "2026-12-19", description: "Unbalanced draft", lines: [{ accountId: cash.id, debit: "100" }, { accountId: revenue.id, credit: "90" }] });
+    await expect(postJournalEntry(tenant, unbalanced.id)).rejects.toThrow("not balanced");
+    const journal = await createJournalEntry(tenant, { journalNumber: "JRN-002", postingDate: "2026-12-19", description: "Initial capital contribution", lines: [{ accountId: cash.id, debit: "125000.50" }, { accountId: revenue.id, credit: "125000.50" }] });
+    expect(journal.status).toBe("DRAFT");
+    const posted = await postJournalEntry(tenant, journal.id);
+    expect(posted.status).toBe("POSTED");
+    expect(posted.postedAt).toBeTruthy();
+    await expect(postJournalEntry(tenant, journal.id)).rejects.toThrow("Only draft");
+    const reversal = await reverseJournalEntry(tenant, journal.id, "JRN-REV-001", new Date("2026-12-20T00:00:00.000Z"));
+    expect(reversal.status).toBe("POSTED");
+    expect(reversal.reversalOfId).toBe(journal.id);
+    expect(reversal.lines[0].debit.toString()).toBe("0");
+    expect(reversal.lines[0].credit.toString()).toBe("125000.5");
+    await expect(reverseJournalEntry(tenant, journal.id, "JRN-REV-002")).rejects.toThrow("already been reversed");
+    expect(await listLedgerAccounts(tenant)).toHaveLength(2);
+    expect(await listJournalEntries(tenant)).toHaveLength(3);
+    await expect(listJournalEntries({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_posted", entityId: journal.id } })).toBe(1);
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_reversed", entityId: journal.id } })).toBe(1);
+  });
+});
