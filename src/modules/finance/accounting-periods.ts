@@ -184,7 +184,7 @@ export async function generateFiscalYearPeriods(
 
 
 export type FiscalYearCloseCheck = {
-  key: "periods_configured" | "periods_closed" | "draft_journals" | "open_reconciliations" | "unmatched_bank_transactions";
+  key: "periods_configured" | "periods_contiguous" | "periods_closed" | "draft_journals" | "open_reconciliations" | "unmatched_bank_transactions";
   label: string;
   count: number;
   passed: boolean;
@@ -195,7 +195,7 @@ export async function getFiscalYearCloseReadiness(tenant: TenantContext, fiscalY
   assertPermission(tenant, PERMISSIONS.ledgerRead);
   const fiscalYear = await prisma.fiscalYear.findFirst({
     where: { id: fiscalYearId, organizationId: tenant.organizationId },
-    include: { periods: { select: { id: true, status: true } } },
+    include: { periods: { select: { id: true, status: true, startDate: true, endDate: true }, orderBy: { startDate: "asc" } } },
   });
   if (!fiscalYear) throw new Error("Fiscal year not found.");
 
@@ -212,8 +212,14 @@ export async function getFiscalYearCloseReadiness(tenant: TenantContext, fiscalY
   ]);
   const configuredPeriods = fiscalYear.periods.length;
   const openPeriods = fiscalYear.periods.filter((period) => period.status === AccountingPeriodStatus.OPEN).length;
+  const periodsContiguous = configuredPeriods === 12 && fiscalYear.periods.every((period, index) => {
+    const expectedStart = new Date(Date.UTC(fiscalYear.startDate.getUTCFullYear(), fiscalYear.startDate.getUTCMonth() + index, 1));
+    const expectedEnd = new Date(Date.UTC(expectedStart.getUTCFullYear(), expectedStart.getUTCMonth() + 1, 0, 23, 59, 59, 999));
+    return period.startDate.getTime() === expectedStart.getTime() && period.endDate.getTime() === expectedEnd.getTime();
+  }) && fiscalYear.endDate.getTime() === fiscalYear.periods[11]?.endDate.getTime();
   const checks: FiscalYearCloseCheck[] = [
     { key: "periods_configured", label: "Monthly periods configured (12 expected)", count: configuredPeriods, passed: configuredPeriods === 12 },
+    { key: "periods_contiguous", label: "Periods cover the fiscal year as twelve exact consecutive months", count: periodsContiguous ? 12 : 0, passed: periodsContiguous },
     { key: "periods_closed", label: "Open monthly periods remaining", count: openPeriods, passed: openPeriods === 0 },
     { key: "draft_journals", label: "Draft journal entries", count: draftJournals, passed: draftJournals === 0 },
     { key: "open_reconciliations", label: "Open bank reconciliations overlapping this fiscal year", count: openReconciliations, passed: openReconciliations === 0 },
