@@ -107,6 +107,7 @@ model Organization {
   salesOrders SalesOrder[]
   purchaseOrders PurchaseOrder[]
   supplierBills SupplierBill[]
+  supplierPayments SupplierPayment[]
   purchaseOrderReceipts PurchaseOrderReceipt[]
   stockReservations StockReservation[]
   salesDispatches SalesOrderDispatch[]
@@ -298,6 +299,7 @@ model Supplier {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   purchaseOrders PurchaseOrder[]
   bills SupplierBill[]
+  payments SupplierPayment[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -521,11 +523,49 @@ model SupplierBill {
   organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   supplier       Supplier          @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
   lines          SupplierBillLine[]
+  allocations    SupplierPaymentAllocation[]
   @@unique([organizationId, id])
   @@unique([organizationId, billNumber])
   @@unique([organizationId, supplierId, supplierReference])
   @@index([organizationId, status, createdAt])
   @@index([organizationId, supplierId, issueDate])
+}
+
+
+/// A supplier payment recorded by the organization.
+model SupplierPayment {
+  id             String      @id @default(cuid())
+  organizationId String
+  supplierId     String
+  paymentNumber  String
+  amount         Decimal     @db.Decimal(20, 4)
+  currency       String
+  paymentMethod  String
+  reference      String?
+  paidAt         DateTime
+  notes          String?
+  createdAt      DateTime    @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier       Supplier    @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
+  allocations    SupplierPaymentAllocation[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, paymentNumber])
+  @@index([organizationId, supplierId, paidAt])
+}
+
+/// Applies a supplier payment to an issued supplier bill.
+model SupplierPaymentAllocation {
+  id             String          @id @default(cuid())
+  organizationId String
+  paymentId      String
+  billId         String
+  amount         Decimal         @db.Decimal(20, 4)
+  createdAt      DateTime        @default(now())
+  payment        SupplierPayment @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Cascade)
+  bill           SupplierBill    @relation(fields: [organizationId, billId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([organizationId, id])
+  @@unique([organizationId, paymentId, billId])
+  @@index([organizationId, billId])
 }
 
 /// A bill line matches a received purchase-order line; bill quantity cannot exceed received quantity.
