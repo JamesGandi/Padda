@@ -8,7 +8,7 @@ import { valueIssue, valueReceipt } from "./valuation-calculations";
 export type PostValuedMovementInput = {
   productId: string;
   warehouseId: string;
-  type: "RECEIPT" | "ISSUE";
+  type: "RECEIPT" | "ISSUE" | "ADJUSTMENT_IN" | "ADJUSTMENT_OUT";
   quantity: string;
   unitCost?: string;
   reference?: string;
@@ -25,17 +25,16 @@ export async function postValuedStockMovement(
   tenant: TenantContext,
   input: PostValuedMovementInput,
 ) {
-  if (input.type === StockMovementType.RECEIPT) {
-    assertPermission(tenant, PERMISSIONS.stockReceive);
-  } else {
-    assertPermission(tenant, PERMISSIONS.stockIssue);
-  }
+  const inbound = input.type === StockMovementType.RECEIPT || input.type === StockMovementType.ADJUSTMENT_IN;
+  if (input.type === StockMovementType.RECEIPT) assertPermission(tenant, PERMISSIONS.stockReceive);
+  else if (input.type === StockMovementType.ISSUE) assertPermission(tenant, PERMISSIONS.stockIssue);
+  else assertPermission(tenant, PERMISSIONS.stockAdjust);
 
   const quantity = new Prisma.Decimal(input.quantity);
   if (!quantity.isFinite() || quantity.lte(0)) {
     throw new Error("Quantity must be a positive decimal.");
   }
-  if (input.type === StockMovementType.RECEIPT && input.unitCost === undefined) {
+  if (inbound && input.unitCost === undefined) {
     throw new Error("A unit cost is required for a valued stock receipt.");
   }
   const unitCost = input.unitCost === undefined ? undefined : new Prisma.Decimal(input.unitCost);
@@ -92,7 +91,7 @@ export async function postValuedStockMovement(
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { id: true, remainingQuantity: true, unitCost: true },
       });
-      if (input.type === StockMovementType.RECEIPT) {
+      if (inbound) {
         const result = valueReceipt({
           method,
           layers,
@@ -181,7 +180,7 @@ export async function postValuedStockMovement(
         quantity: current?.quantityOnHand ?? new Prisma.Decimal(0),
         inventoryValue: current?.inventoryValue ?? new Prisma.Decimal(0),
       };
-      const result = input.type === StockMovementType.RECEIPT
+      const result = inbound
         ? valueReceipt({ method, layers: [], movingAverage: state, layerId: movement.id, quantity, unitCost: unitCost! })
         : valueIssue({ method, layers: [], movingAverage: state, quantity });
       quantityDelta = result.quantityDelta;
