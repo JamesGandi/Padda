@@ -42,7 +42,7 @@ Start as a **modular monolith** with clear domain boundaries. Avoid premature mi
 
 ## Development status
 
-The repository contains a web shell, initial tenant-aware data models, inventory ledger services, and early organization/permission scaffolding. Authentication, migrations, automated tests and deployment have not yet been verified. Treat the current application as an early development build, not production software.
+The repository contains a web shell, tenant-aware organization and permission scaffolding, inventory ledger services, costing policy controls, and pure FIFO / moving weighted-average calculation engines. The unit-test suite and CI validation are in place. Verified authentication, deployable database migrations, persistent inventory valuation posting, integration tests and deployment are still outstanding. Treat the current application as an early development build, not production software.
 
 ## Local development
 
