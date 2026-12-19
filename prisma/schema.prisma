@@ -109,6 +109,7 @@ model Organization {
   supplierBills SupplierBill[]
   supplierPayments SupplierPayment[]
   bankAccounts BankAccount[]
+  bankReconciliations BankReconciliation[]
   purchaseOrderReceipts PurchaseOrderReceipt[]
   stockReservations StockReservation[]
   salesDispatches SalesOrderDispatch[]
@@ -193,6 +194,7 @@ model Membership {
   @@unique([organizationId, id])
   @@index([userId, status])
   @@index([organizationId, status])
+  @@index([organizationId, reconciliationId])
 }
 
 model Role {
@@ -975,6 +977,7 @@ model BankAccount {
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   ledgerAccount  ChartOfAccount @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Restrict)
   transactions   BankTransaction[]
+  reconciliations BankReconciliation[]
   @@unique([organizationId, id])
   @@unique([organizationId, accountNumberLast4, bankName])
   @@index([organizationId, isActive])
@@ -993,6 +996,9 @@ model BankTransaction {
   status         String      @default("UNMATCHED")
   matchedJournalEntryLineId String?
   matchedAt      DateTime?
+  reconciliationId String?
+  reconciledAt   DateTime?
+  reconciliation BankReconciliation? @relation(fields: [organizationId, reconciliationId], references: [organizationId, id], onDelete: Restrict)
   createdAt      DateTime    @default(now())
   bankAccount    BankAccount @relation(fields: [organizationId, bankAccountId], references: [organizationId, id], onDelete: Cascade)
   matchedJournalEntryLine JournalEntryLine? @relation(fields: [organizationId, matchedJournalEntryLineId], references: [organizationId, id], onDelete: Restrict)
