@@ -90,6 +90,7 @@ model Organization {
   purchaseOrderReceipts PurchaseOrderReceipt[]
   stockReservations StockReservation[]
   salesDispatches SalesOrderDispatch[]
+  salesInvoices SalesInvoice[]
 
   @@index([createdAt])
 }
@@ -247,6 +248,7 @@ model Customer {
   updatedAt      DateTime     @updatedAt
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   salesOrders    SalesOrder[]
+  salesInvoices  SalesInvoice[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -292,6 +294,7 @@ model SalesOrder {
   customer       Customer         @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
   lines          SalesOrderLine[]
   dispatches     SalesOrderDispatch[]
+  invoices       SalesInvoice[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, orderNumber])
@@ -314,6 +317,7 @@ model SalesOrderLine {
   product        Product?   @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
   reservation    StockReservation?
   dispatchLines  SalesOrderDispatchLine[]
+  invoiceLines   SalesInvoiceLine[]
 
   @@unique([organizationId, id])
   @@unique([salesOrderId, lineNumber])
@@ -356,6 +360,7 @@ model SalesOrderDispatch {
   salesOrder     SalesOrder @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Restrict)
   warehouse      Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
   lines          SalesOrderDispatchLine[]
+  invoiceLines   SalesInvoiceLine[]
   @@unique([organizationId, id])
   @@unique([organizationId, dispatchNumber])
   @@index([organizationId, salesOrderId, dispatchedAt])
