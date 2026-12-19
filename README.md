@@ -46,4 +46,4 @@ The repository contains a web shell, initial tenant-aware data models, inventory
 
 ## Local development
 
-See the architecture, database, security and roadmap documents for implementation details and current constraints.
+See the [inventory costing architecture](docs/architecture/inventory-costing.md), along with the architecture, database and security documents, for implementation details and current constraints.
