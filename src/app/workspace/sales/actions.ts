@@ -6,7 +6,8 @@ import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
 import { createSalesOrder, SalesOrderNumberUnavailableError } from "@/modules/sales/sales-orders";
 import { confirmSalesOrder, cancelSalesOrder } from "@/modules/sales/stock-reservations";
-import { dispatchSalesOrder } from "@/modules/sales/sales-dispatch";\nimport { createSalesInvoiceDraft, issueSalesInvoice } from "@/modules/sales/sales-invoices";
+import { dispatchSalesOrder } from "@/modules/sales/sales-dispatch";
+import { createSalesInvoiceDraft, issueSalesInvoice } from "@/modules/sales/sales-invoices";
 
 export async function createSalesOrderAction(formData: FormData): Promise<void> {
   const customerId = String(formData.get("customerId") ?? "").trim();
