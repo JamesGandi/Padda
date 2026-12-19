@@ -46,6 +46,7 @@ export async function recordExpenseReimbursementAction(formData: FormData): Prom
     await recordExpenseReimbursement(await requireTenantContext(), String(formData.get("expenseId") ?? ""), {
       paymentNumber: String(formData.get("paymentNumber") ?? ""),
       paymentMethod: String(formData.get("paymentMethod") ?? ""),
+      amount: String(formData.get("amount") ?? ""),
       reference: String(formData.get("reference") ?? ""),
       paidAt: String(formData.get("paidAt") ?? "") || undefined,
     });
@@ -57,7 +58,7 @@ export async function recordExpenseReimbursementAction(formData: FormData): Prom
   }
   revalidatePath("/workspace/finance/expenses");
   revalidatePath("/workspace/finance/ledger");
-  redirect("/workspace/finance/expenses?reimbursed=1");
+  redirect("/workspace/finance/expenses?payment=1");
 }
 
 
