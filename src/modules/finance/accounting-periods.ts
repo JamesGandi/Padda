@@ -136,3 +136,39 @@ export async function generateFiscalYearPeriods(
     return { count: created.count, periods };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
+
+
+export type AccountingPeriodCloseCheck = {
+  key: "draft_journals" | "open_reconciliations" | "unmatched_bank_transactions";
+  label: string;
+  count: number;
+  passed: boolean;
+};
+
+/** Read-only close-readiness assessment. It never posts, reconciles, or mutates financial records. */
+export async function getAccountingPeriodCloseReadiness(tenant: TenantContext, periodId: string) {
+  assertPermission(tenant, PERMISSIONS.ledgerRead);
+  const period = await prisma.accountingPeriod.findFirst({
+    where: { id: periodId, organizationId: tenant.organizationId },
+  });
+  if (!period) throw new Error("Accounting period not found.");
+
+  const [draftJournals, openReconciliations, unmatchedBankTransactions] = await Promise.all([
+    prisma.journalEntry.count({
+      where: { organizationId: tenant.organizationId, status: JournalEntryStatus.DRAFT, postingDate: { gte: period.startDate, lte: period.endDate } },
+    }),
+    prisma.bankReconciliation.count({
+      where: { organizationId: tenant.organizationId, status: "OPEN", periodStart: { lte: period.endDate }, periodEnd: { gte: period.startDate } },
+    }),
+    prisma.bankTransaction.count({
+      where: { organizationId: tenant.organizationId, status: "UNMATCHED", transactionDate: { gte: period.startDate, lte: period.endDate } },
+    }),
+  ]);
+
+  const checks: AccountingPeriodCloseCheck[] = [
+    { key: "draft_journals", label: "Draft journal entries", count: draftJournals, passed: draftJournals === 0 },
+    { key: "open_reconciliations", label: "Open bank reconciliations overlapping this period", count: openReconciliations, passed: openReconciliations === 0 },
+    { key: "unmatched_bank_transactions", label: "Unmatched bank statement transactions", count: unmatchedBankTransactions, passed: unmatchedBankTransactions === 0 },
+  ];
+  return { periodId: period.id, periodName: period.name, status: period.status, checks, ready: period.status === AccountingPeriodStatus.OPEN && checks.every((check) => check.passed) };
+}
