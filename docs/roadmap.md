@@ -5,27 +5,41 @@
 - [x] Modular-monolith direction and ERP domain boundaries
 - [x] Initial tenant-aware database schema
 - [x] Inventory ledger data model and append service
-- [ ] Validate Prisma schema and create reviewed migrations
+- [x] Validate the current Prisma schema in CI
+- [ ] Create and review deployable database migrations
 - [ ] Add automated unit and integration test foundations
-- [ ] Complete authentication, session and tenant-context resolution
-- [ ] Establish a reusable audit service and authorization middleware
+- [x] Implement database-backed session primitives and tenant-context resolution
+- [ ] Connect a verified authentication provider and complete account lifecycle
+- [x] Establish permission checks and transactional audit events in core services
+- [ ] Consolidate reusable audit and authorization middleware
 
 ## Phase 1 — Core business foundation
-- [ ] Organization onboarding and multi-company workspace
-- [ ] User invitations, memberships and role-based access
-- [ ] Company settings: currency, timezone, fiscal year and numbering
-- [ ] Shared master-data conventions and audit history
-- [ ] Responsive application shell and navigation
+- [x] Organization creation service, owner membership and initial owner role
+- [x] Organization setup screen and tenant-aware workspace landing page (requires verified sign-in)
+- [x] Permission model and tenant membership checks
+- [ ] Connect verified sign-in so onboarding can be used end to end
+- [ ] Organization switching and multi-company workspace navigation
+- [ ] User invitations, membership lifecycle and role administration UI
+- [x] Organization currency and timezone setup
+- [ ] Fiscal year, document numbering and broader company settings
+- [ ] Shared master-data conventions and audit history UI
+- [x] Responsive application shell foundation
 - [ ] Dashboard with meaningful, permission-aware business metrics
 
 ## Phase 2 — Inventory
 - [x] Product catalogue create, update, search, list and archive services
+- [x] Product creation and catalogue listing UI
+- [ ] Product edit/archive UI
 - [ ] Categories, units of measure and SKU/barcode support
 - [x] Warehouse create, update, search, list and archive services
+- [x] Warehouse creation and listing UI
+- [ ] Warehouse edit/archive UI
 - [ ] Warehouse locations and bin-level storage
 - [x] Permission-checked stock receipt, issue and adjustment ledger posting
 - [x] Paired, atomic inter-warehouse transfer service (one transaction, two ledger entries, one audit event)
 - [x] Stock-on-hand balance query and filtered movement history
+- [x] Recent movement ledger view
+- [ ] Stock receipt, issue, adjustment and transfer entry screens
 - [ ] Reconciliation, costing and adjustment approvals
 
 ## Phase 3 — Sales and procurement
