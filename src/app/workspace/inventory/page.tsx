@@ -48,7 +48,11 @@ export default async function InventoryPage({ searchParams }: Props) {
     ? "Product created successfully."
     : params.created === "warehouse"
       ? "Warehouse created successfully."
-      : undefined;
+      : params.created === "movement"
+        ? "Stock movement posted successfully."
+        : params.created === "transfer"
+          ? "Warehouse transfer posted successfully."
+          : undefined;
 
   const canManageProducts = hasPermission(tenant, PERMISSIONS.productsManage);
   const canManageWarehouses = hasPermission(tenant, PERMISSIONS.warehousesManage);
