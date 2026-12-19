@@ -23,6 +23,10 @@ Direction is `DEBIT` or `CREDIT`. Each row must use the bank account currency. S
 
 Imported rows are stored as `UNMATCHED`. They do not create or alter ledger journals. This is deliberate: statement import is not the same as reconciliation, and no bank transaction should be silently posted to the ledger.
 
-## Reconciliation boundary
+## Ledger matching
 
-The current implementation provides the bank account register, statement import, transaction history and unmatched queue. Matching statement lines against posted ledger activity, recording reconciliation decisions, and calculating reconciled balances remain the next development step. No imported row is represented as reconciled until that workflow is implemented.
+Finance managers can match an imported statement row to an existing posted general-ledger line. Candidate suggestions are limited to the bank account's linked asset account, the bank currency, the exact amount and the corresponding accounting side (a bank credit matches a ledger debit; a bank debit matches a ledger credit). The initial candidate search uses a three-calendar-day posting-date window.
+
+Matching is always a user-confirmed action. A candidate must still be posted, belong to the same organisation, use the linked bank asset account and match the exact amount and direction at the moment the user confirms. Each ledger line can be linked to at most one statement transaction. Match decisions are timestamped and audited; duplicate or concurrent attempts are rejected.
+
+A matched row is not yet a fully reconciled bank statement. Formal reconciliation sessions, statement opening/closing balance checks, unmatched/duplicate review, and controlled bank-fee or interest postings remain separate work. Importing or matching a row never creates a journal automatically.
