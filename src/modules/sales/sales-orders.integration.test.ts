@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { createSalesOrder, listSalesOrders, SalesOrderNumberUnavailableError } from "./sales-orders";
+import { cancelSalesOrder, confirmSalesOrder } from "./stock-reservations";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -25,7 +26,7 @@ describe("sales order foundation", () => {
     const customer = await prisma.customer.create({ data: { organizationId: organization.id, code: "CUS-1", name: "Northern Stores" } });
     const foreignCustomer = await prisma.customer.create({ data: { organizationId: other.id, code: "CUS-1", name: "Foreign Customer" } });
     const product = await prisma.product.create({ data: { organizationId: organization.id, sku: "SKU-1", name: "Rice 50kg" } });
-    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.salesRead, PERMISSIONS.salesManage]) };
+    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.salesRead, PERMISSIONS.salesManage, PERMISSIONS.stockRead]) };
     const order = await createSalesOrder(tenant, { customerId: customer.id, orderNumber: "so-001", lines: [{ productId: product.id, quantity: "2", unitPrice: "12500.50" }, { description: "Delivery", quantity: "1", unitPrice: "500" }] });
     expect(order.orderNumber).toBe("SO-001");
     expect(order.status).toBe("DRAFT");
@@ -36,6 +37,19 @@ describe("sales order foundation", () => {
     await expect(createSalesOrder(tenant, { customerId: foreignCustomer.id, orderNumber: "SO-002", lines: [{ description: "Invalid tenant", quantity: "1", unitPrice: "1" }] })).rejects.toThrow("Active customer not found");
     expect(await listSalesOrders(tenant)).toHaveLength(1);
     expect(await prisma.stockMovement.count({ where: { organizationId: organization.id } })).toBe(0);
+    const warehouse = await prisma.warehouse.create({ data: { organizationId: organization.id, code: "MAIN", name: "Main warehouse" } });
+    await prisma.stockMovement.create({ data: { organizationId: organization.id, productId: product.id, warehouseId: warehouse.id, type: "RECEIPT", quantity: "5", unitCost: "100" } });
+    const confirmed = await confirmSalesOrder(tenant, order.id, warehouse.id);
+    expect(confirmed.status).toBe("CONFIRMED");
+    expect(confirmed.lines.find((line) => line.productId)?.reservation?.quantity.toString()).toBe("2");
+    const second = await createSalesOrder(tenant, { customerId: customer.id, orderNumber: "SO-002", lines: [{ productId: product.id, quantity: "4", unitPrice: "10" }] });
+    await expect(confirmSalesOrder(tenant, second.id, warehouse.id)).rejects.toThrow("Insufficient available stock");
+    await cancelSalesOrder(tenant, order.id);
+    expect(await prisma.stockReservation.count({ where: { organizationId: organization.id, status: "ACTIVE" } })).toBe(0);
+    const confirmedSecond = await confirmSalesOrder(tenant, second.id, warehouse.id);
+    expect(confirmedSecond.status).toBe("CONFIRMED");
+    expect(await prisma.stockMovement.count({ where: { organizationId: organization.id } })).toBe(1);
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "sales.order.confirmed" } })).toBe(2);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "sales.order.draft_created", entityId: order.id } })).toBe(1);
     await expect(listSalesOrders({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
   });
