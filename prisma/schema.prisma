@@ -22,20 +22,27 @@ enum StockMovementType {
   TRANSFER_OUT
 }
 
+enum InventoryCostingMethod {
+  FIFO
+  WEIGHTED_AVERAGE
+}
+
 model Organization {
   id          String       @id @default(cuid())
   name        String
   slug        String       @unique
-  currency    String       @default("NGN")
-  timezone    String       @default("Africa/Lagos")
+  currency             String                 @default("NGN")
+  timezone             String                 @default("Africa/Lagos")
+  defaultCostingMethod InventoryCostingMethod @default(WEIGHTED_AVERAGE)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   memberships Membership[]
   roles       Role[]
   products    Product[]
   warehouses  Warehouse[]
-  movements   StockMovement[]
-  auditEvents AuditEvent[]
+  movements       StockMovement[]
+  auditEvents     AuditEvent[]
+  costingPolicies InventoryCostingPolicy[]
 
   @@index([createdAt])
 }
@@ -139,7 +146,9 @@ model Product {
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  movements      StockMovement[]
+  movements       StockMovement[]
+  costingMethod   InventoryCostingMethod?
+  costingPolicies InventoryCostingPolicy[]
 
   @@unique([organizationId, sku])
   @@unique([organizationId, id])
@@ -200,4 +209,24 @@ model AuditEvent {
   @@index([organizationId, occurredAt])
   @@index([organizationId, entityType, entityId])
   @@index([actorUserId, occurredAt])
+}
+
+
+/// Append-only record of organization defaults and product-level costing overrides.
+/// A null productId represents an organization-wide policy. Effective dates are
+/// retained so historical valuation can be explained without rewriting old policy.
+model InventoryCostingPolicy {
+  id             String                 @id @default(cuid())
+  organizationId String
+  productId      String?
+  method         InventoryCostingMethod
+  effectiveFrom  DateTime
+  effectiveTo    DateTime?
+  reason         String?
+  createdAt      DateTime               @default(now())
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product        Product?               @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Cascade)
+
+  @@index([organizationId, effectiveFrom])
+  @@index([organizationId, productId, effectiveFrom])
 }
