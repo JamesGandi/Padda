@@ -27,6 +27,8 @@ export const PERMISSIONS = {
   procurementManage: "procurement.manage",
   financeRead: "finance.read",
   financeManage: "finance.manage",
+  ledgerRead: "finance.ledger.read",
+  ledgerManage: "finance.ledger.manage",
   reportsRead: "reports.read",
 } as const;
 
@@ -62,6 +64,8 @@ export const PERMISSION_DEFINITIONS: ReadonlyArray<{
   { key: PERMISSIONS.procurementManage, description: "Manage procurement records." },
   { key: PERMISSIONS.financeRead, description: "View financial records." },
   { key: PERMISSIONS.financeManage, description: "Manage financial records." },
+  { key: PERMISSIONS.ledgerRead, description: "View the chart of accounts and general ledger." },
+  { key: PERMISSIONS.ledgerManage, description: "Manage accounts and create, post, or reverse journal entries." },
   { key: PERMISSIONS.reportsRead, description: "View business reports." },
 ];
 
