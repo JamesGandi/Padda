@@ -88,7 +88,10 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Organization creation for the verified current session
 - Role and permission scaffolding
 - User profile fields (name and image URL)
-- Personal experience-mode preference storage and settings page (Adaptive, Classic, Custom)
+- Personal experience-mode preference storage and settings page (Adaptive, Classic, Custom); full adaptive UI behavior remains future work
+- Personal profile editing for display name; account email remains read-only pending verified email lifecycle
+- Active organization switching for users with multiple active memberships, with server-side membership verification
+- Tenant-scoped organization member directory with `members.read` permission enforcement
 - Organization and user audit-event foundation
 
 ### Implemented ERP capabilities
@@ -104,9 +107,9 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 ### Still required before Phase 1 is complete
 
 - Production-ready Padda ID authentication provider and complete account lifecycle
-- Profile management UI and verified email lifecycle
+- Verified email lifecycle and account email changes
 - Personal workspace data model and personal/organization workspace switcher
-- Invitation issuance, secure acceptance and membership administration UI
+- Invitation issuance, secure acceptance, membership status/role administration and member-management actions
 - Role administration UI and permission review
 - Reviewed, checked-in database migration history
 - File/document storage and access controls
