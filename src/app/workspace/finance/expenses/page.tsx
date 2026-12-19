@@ -21,7 +21,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
   const canManage = hasPermission(tenant, PERMISSIONS.expensesManage);
   const expenses = canRead ? await listExpenses(tenant) : [];
   const payments = canRead ? await listExpensePayments(tenant) : [];
-  const totalPending = expenses.filter((expense) => expense.status === "PENDING_APPROVAL").reduce((sum, expense) => sum + Number(expense.amount), 0);
+  const pendingByCurrency = expenses.filter((expense) => expense.status === "PENDING_APPROVAL").reduce<Record<string, number>>((totals, expense) => { totals[expense.currency] = (totals[expense.currency] ?? 0) + Number(expense.amount); return totals; }, {});
   const messages: Record<string, string> = {
     forbidden: "Your role does not allow that operation.",
     duplicate: "An expense with that number already exists.",
@@ -43,7 +43,7 @@ export default async function ExpensesPage({ searchParams }: Props) {
         <section className="mb-8 grid gap-4 sm:grid-cols-3">
           <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Expense records</p><p className="mt-2 text-3xl font-semibold tabular-nums">{expenses.length}</p></article>
           <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Pending approval</p><p className="mt-2 text-3xl font-semibold tabular-nums">{expenses.filter((expense) => expense.status === "PENDING_APPROVAL").length}</p></article>
-          <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Pending amount</p><p className="mt-2 text-2xl font-semibold tabular-nums">{money({ toString: () => String(totalPending) }, expenses[0]?.currency ?? "NGN")}</p></article>
+          <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Pending amount by currency</p>{Object.keys(pendingByCurrency).length === 0 ? <p className="mt-2 text-sm font-medium text-slate-500">No pending claims</p> : <div className="mt-2 space-y-1">{Object.entries(pendingByCurrency).sort(([a], [b]) => a.localeCompare(b)).map(([currency, amount]) => <p key={currency} className="text-lg font-semibold tabular-nums">{money({ toString: () => String(amount) }, currency)}</p>)}</div>}</article>
         </section>
         {canManage && <section className="mb-9 rounded-xl border border-slate-200 bg-white p-5">
           <h2 className="mb-1 text-lg font-semibold">Create expense draft</h2>
