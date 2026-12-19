@@ -170,7 +170,7 @@ export default async function InventoryPage({ searchParams }: Props) {
               )}
             </div>
           </div>
-          <p className="mt-3 text-xs text-slate-500">These settings establish policy only. Financial valuation posting is not yet active; existing stock movements are not retrospectively costed or changed.</p>
+          <p className="mt-3 text-xs text-slate-500">These settings determine the costing method for future valued movements. Posted valuation entries retain their original method and values; changing policy never rewrites historical postings.</p>
         </section>
       )}
 
@@ -279,11 +279,11 @@ export default async function InventoryPage({ searchParams }: Props) {
       </section>
 
       <section className="mb-8">
-        <SectionHeading title="Stock on hand" description="Current quantities calculated from posted stock movements, grouped by product and warehouse." />
+        <SectionHeading title="Stock on hand" description="Current quantities calculated from the stock ledger, grouped by product and warehouse. Receipts, issues, adjustments and transfers also post financial valuation atomically." />
         {!canReadStock ? (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">You do not have permission to view stock balances.</div>
         ) : balances.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">No stock balances yet. Post a receipt or adjustment to establish opening stock.</div>
+          <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center text-sm text-slate-500">No stock balances yet. Post an opening receipt or a valued adjustment to establish opening stock.</div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
             <table className="w-full min-w-[560px] text-left text-sm">
