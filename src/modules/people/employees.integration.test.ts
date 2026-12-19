@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createEmployee, listEmployees, updateEmployeeStatus } from "./employees";
+import { createEmployee, listEmployees, updateEmployeeProfile, updateEmployeeStatus } from "./employees";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -17,6 +17,11 @@ describe("employee management", () => {
     const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: actor.id, membershipId: "people-test", permissions: new Set([PERMISSIONS.employeesRead, PERMISSIONS.employeesManage]) };
     const employee = await createEmployee(tenant, { employeeNumber: "EMP-001", firstName: "Ada", lastName: "Okafor", workEmail: "ada@example.invalid", jobTitle: "Operations manager", department: "Operations", employmentType: "FULL_TIME", startDate: "2026-01-05" });
     expect(employee.status).toBe("ACTIVE");
+    const edited = await updateEmployeeProfile(tenant, employee.id, { firstName: "Ada-Mae", lastName: "Okafor", workEmail: "ada.updated@example.invalid", phone: "+2348000000000", jobTitle: "Senior operations manager", department: "Operations", employmentType: "FULL_TIME", startDate: "2026-01-06" });
+    expect(edited.firstName).toBe("Ada-Mae");
+    expect(edited.jobTitle).toBe("Senior operations manager");
+    await expect(updateEmployeeProfile(tenant, "foreign-employee-id", { firstName: "X", lastName: "Y", jobTitle: "Z", employmentType: "FULL_TIME", startDate: "2026-01-01" })).rejects.toThrow("Employee not found");
+    await expect(updateEmployeeProfile(tenant, employee.id, { firstName: "Ada", lastName: "Okafor", jobTitle: "Manager", employmentType: "FULL_TIME", startDate: "2026-02-30" })).rejects.toThrow("Start date is invalid");
     const membership = await prisma.membership.create({ data: { organizationId: organization.id, userId: actor.id, status: "ACTIVE", joinedAt: new Date() } });
     const linked = await createEmployee(tenant, { employeeNumber: "EMP-002", firstName: "Tomi", lastName: "Adebayo", jobTitle: "Accountant", startDate: "2026-02-01", userId: actor.id });
     expect(linked.userId).toBe(actor.id);
@@ -31,7 +36,7 @@ describe("employee management", () => {
     const terminated = await updateEmployeeStatus(tenant, employee.id, "TERMINATED");
     expect(terminated.endDate).not.toBeNull();
     await expect(updateEmployeeStatus(tenant, employee.id, "ACTIVE")).rejects.toThrow("cannot be reactivated");
-    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "Employee", entityId: employee.id } })).toBe(3);
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "Employee", entityId: employee.id } })).toBe(4);
     await expect(listEmployees({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
   });
 });
