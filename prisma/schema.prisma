@@ -54,6 +54,12 @@ enum StockReservationStatus {
   FULFILLED
 }
 
+enum SupplierBillStatus {
+  DRAFT
+  ISSUED
+  VOID
+}
+
 enum PurchaseOrderStatus {
   DRAFT
   APPROVED
@@ -100,6 +106,8 @@ model Organization {
   suppliers Supplier[]
   salesOrders SalesOrder[]
   purchaseOrders PurchaseOrder[]
+  supplierBills SupplierBill[]
+  supplierBills SupplierBill[]
   purchaseOrderReceipts PurchaseOrderReceipt[]
   stockReservations StockReservation[]
   salesDispatches SalesOrderDispatch[]
@@ -290,6 +298,7 @@ model Supplier {
   updatedAt      DateTime     @updatedAt
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   purchaseOrders PurchaseOrder[]
+  bills SupplierBill[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -492,6 +501,51 @@ model CustomerPaymentAllocation {
   @@index([organizationId, invoiceId])
 }
 
+
+/// Supplier invoice entered against goods already received. Issuing posts GRNI and AP.
+model SupplierBill {
+  id             String            @id @default(cuid())
+  organizationId String
+  supplierId     String
+  billNumber     String
+  supplierReference String
+  status         SupplierBillStatus @default(DRAFT)
+  currency       String
+  issueDate      DateTime?
+  dueDate        DateTime?
+  issuedAt       DateTime?
+  subtotal       Decimal           @db.Decimal(20, 4)
+  taxTotal       Decimal           @default(0) @db.Decimal(20, 4)
+  total          Decimal           @db.Decimal(20, 4)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier       Supplier          @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
+  lines          SupplierBillLine[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, billNumber])
+  @@unique([organizationId, supplierId, supplierReference])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, supplierId, issueDate])
+}
+
+/// A bill line matches a received purchase-order line; bill quantity cannot exceed received quantity.
+model SupplierBillLine {
+  id                    String                @id @default(cuid())
+  organizationId        String
+  billId                String
+  receiptLineId         String
+  description           String
+  quantity              Decimal               @db.Decimal(18, 4)
+  unitPrice             Decimal               @db.Decimal(18, 4)
+  subtotal              Decimal               @db.Decimal(20, 4)
+  bill                  SupplierBill          @relation(fields: [organizationId, billId], references: [organizationId, id], onDelete: Cascade)
+  receiptLine           PurchaseOrderReceiptLine @relation(fields: [organizationId, receiptLineId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([organizationId, id])
+  @@index([organizationId, receiptLineId])
+  @@index([organizationId, billId])
+}
+
 model PurchaseOrder {
   id             String              @id @default(cuid())
   organizationId String
@@ -547,6 +601,7 @@ model PurchaseOrderReceipt {
   purchaseOrder   PurchaseOrder @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: Restrict)
   warehouse       Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
   lines           PurchaseOrderReceiptLine[]
+  supplierBillLines SupplierBillLine[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, receiptNumber])
@@ -558,6 +613,7 @@ model PurchaseOrderReceiptLine {
   organizationId        String
   receiptId             String
   purchaseOrderLineId   String
+  supplierBillLines SupplierBillLine[]
   stockMovementId       String @unique
   quantity              Decimal @db.Decimal(18, 4)
   unitCost              Decimal @db.Decimal(18, 4)
