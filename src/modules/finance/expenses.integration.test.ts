@@ -1,0 +1,58 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/prisma";
+import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
+import type { TenantContext } from "@/lib/tenant";
+import { createExpenseDraft, listExpenses, submitExpenseForApproval } from "./expenses";
+
+const organizationIds: string[] = [];
+const userIds: string[] = [];
+
+describe("expense management", () => {
+  afterAll(async () => {
+    for (const id of organizationIds) await prisma.organization.delete({ where: { id } }).catch(() => undefined);
+    for (const id of userIds) await prisma.user.delete({ where: { id } }).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  it("creates tenant-scoped expense drafts and requires a configured approval workflow", async () => {
+    const suffix = randomUUID();
+    const user = await prisma.user.create({ data: { email: "expense-" + suffix + "@example.invalid" } });
+    userIds.push(user.id);
+    const organization = await prisma.organization.create({ data: { name: "Expense tenant", slug: "expense-" + suffix } });
+    const other = await prisma.organization.create({ data: { name: "Other expense tenant", slug: "other-expense-" + suffix } });
+    organizationIds.push(organization.id, other.id);
+    const tenant: TenantContext = {
+      organizationId: organization.id,
+      organizationName: organization.name,
+      organizationSlug: organization.slug,
+      userId: user.id,
+      membershipId: "expense-test",
+      permissions: new Set([PERMISSIONS.expensesRead, PERMISSIONS.expensesManage, PERMISSIONS.approvalsSubmit]),
+    };
+    const expense = await createExpenseDraft(tenant, {
+      expenseNumber: "EXP-001",
+      category: "Travel",
+      merchant: "Rail operator",
+      description: "Client site visit",
+      amount: "12500.50",
+      currency: "NGN",
+      expenseDate: "2026-12-19",
+    });
+    expect(expense.status).toBe("DRAFT");
+    expect(expense.amount.toString()).toBe("12500.5");
+    expect(await listExpenses(tenant)).toHaveLength(1);
+    expect(await listExpenses({ ...tenant, organizationId: other.id })).toHaveLength(0);
+    await expect(createExpenseDraft(tenant, {
+      expenseNumber: "EXP-002",
+      category: "Travel",
+      description: "Invalid zero claim",
+      amount: "0",
+      expenseDate: "2026-12-19",
+    })).rejects.toThrow("greater than zero");
+    await expect(listExpenses({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
+    await expect(submitExpenseForApproval(tenant, expense.id)).rejects.toThrow("Configure an active EXPENSE approval workflow");
+    expect((await prisma.expense.findUniqueOrThrow({ where: { id: expense.id } })).status).toBe("DRAFT");
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "Expense", entityId: expense.id } })).toBe(1);
+  });
+});
