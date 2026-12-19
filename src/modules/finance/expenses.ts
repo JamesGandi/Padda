@@ -81,7 +81,7 @@ export async function listExpenses(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.expensesRead);
   return prisma.expense.findMany({
     where: { organizationId: tenant.organizationId },
-    include: { createdBy: { select: { id: true, name: true, email: true } } },
+    include: { createdBy: { select: { id: true, name: true, email: true } }, attachments: { include: { document: { select: { id: true, originalName: true, mediaType: true, sizeBytes: true, status: true } } }, orderBy: { createdAt: "asc" } } },
     orderBy: [{ expenseDate: "desc" }, { createdAt: "desc" }],
     take: 500,
   });
@@ -244,5 +244,56 @@ export async function cancelExpenseDraft(tenant: TenantContext, expenseId: strin
       },
     });
     return tx.expense.findFirstOrThrow({ where: { id, organizationId: tenant.organizationId } });
+  });
+}
+
+
+/** Attach an already-available document owned by this organization to a claim. */
+export async function attachExpenseDocument(tenant: TenantContext, expenseId: string, documentId: string) {
+  assertPermission(tenant, PERMISSIONS.expensesManage);
+  assertPermission(tenant, PERMISSIONS.documentsRead);
+  const id = expenseId.trim();
+  const fileId = documentId.trim();
+  if (!id || !fileId) throw new Error("An expense and document are required.");
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const expense = await tx.expense.findFirst({
+        where: { id, organizationId: tenant.organizationId, status: { in: ["DRAFT", "PENDING_APPROVAL", "APPROVED"] } },
+        select: { id: true, expenseNumber: true },
+      });
+      if (!expense) throw new Error("Expense not found or no longer accepts attachments.");
+      const document = await tx.document.findFirst({
+        where: { id: fileId, organizationId: tenant.organizationId, status: "AVAILABLE" },
+        select: { id: true, originalName: true },
+      });
+      if (!document) throw new Error("Available organization document not found.");
+      const link = await tx.expenseDocument.create({
+        data: { organizationId: tenant.organizationId, expenseId: expense.id, documentId: document.id, attachedByUserId: tenant.userId },
+      });
+      await tx.auditEvent.create({
+        data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.expense.document_attached", entityType: "Expense", entityId: expense.id, metadata: { documentId: document.id, originalName: document.originalName } },
+      });
+      return link;
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new Error("This document is already attached to the expense.");
+    throw error;
+  }
+}
+
+/** Detach is restricted to drafts; submitted evidence remains part of the claim record. */
+export async function detachExpenseDocument(tenant: TenantContext, expenseId: string, documentId: string) {
+  assertPermission(tenant, PERMISSIONS.expensesManage);
+  const id = expenseId.trim(), fileId = documentId.trim();
+  if (!id || !fileId) throw new Error("An expense and document are required.");
+  return prisma.$transaction(async (tx) => {
+    const expense = await tx.expense.findFirst({ where: { id, organizationId: tenant.organizationId }, select: { id: true, status: true } });
+    if (!expense || expense.status !== "DRAFT") throw new Error("Attachments can only be removed from draft expenses.");
+    const link = await tx.expenseDocument.findFirst({ where: { organizationId: tenant.organizationId, expenseId: id, documentId: fileId }, include: { document: { select: { originalName: true } } } });
+    if (!link) throw new Error("Expense attachment not found.");
+    await tx.expenseDocument.delete({ where: { id: link.id } });
+    await tx.auditEvent.create({
+      data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.expense.document_detached", entityType: "Expense", entityId: id, metadata: { documentId: fileId, originalName: link.document.originalName } },
+    });
   });
 }
