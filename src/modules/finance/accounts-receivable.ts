@@ -52,10 +52,10 @@ export async function recordCustomerPayment(tenant: TenantContext, input: Record
       }
       const unapplied = amount.minus(allocationTotal);
       const journalLines: Array<{ accountCode: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> = [
-        { accountCode: "1000", debit: amount, description: "Customer receipt" },
+        { accountCode: "1000", mappingKey: "CASH", debit: amount, description: "Customer receipt" },
       ];
-      if (allocationTotal.gt(0)) journalLines.push({ accountCode: "1100", credit: allocationTotal, description: "Receivables settled" });
-      if (unapplied.gt(0)) journalLines.push({ accountCode: "2300", credit: unapplied, description: "Unapplied customer receipt" });
+      if (allocationTotal.gt(0)) journalLines.push({ accountCode: "1100", mappingKey: "ACCOUNTS_RECEIVABLE", credit: allocationTotal, description: "Receivables settled" });
+      if (unapplied.gt(0)) journalLines.push({ accountCode: "2300", mappingKey: "CUSTOMER_ADVANCES", credit: unapplied, description: "Unapplied customer receipt" });
       await postOperationalJournal(tx, tenant, {
         journalNumber: ("CP-" + payment.id).slice(0, 64),
         sourceType: "CUSTOMER_PAYMENT",
