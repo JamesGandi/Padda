@@ -96,6 +96,7 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Administrator invitation issuance UI with role selection, one-time share link, and session-bound acceptance page; email delivery and production sign-in remain unconnected
 - Pending invitation summaries that never expose token hashes or bearer tokens
 - Organization role and permission review page with tenant-scoped role data and member/invitation counts
+- Custom-role permission editor with immutable system roles, tenant-scoped grant replacement, self-lockout protection and audit events
 - Guarded organization member role replacement service and workspace controls, with final-Owner protection, self-lockout prevention, system-role assignment restrictions and audit events
 - Guarded member suspension/reactivation service and workspace controls, with self-suspension and final-active-Owner protections plus audit events
 - Pending invitation revocation control, with server-side tenant and permission checks
@@ -120,7 +121,7 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Email delivery and administrator-facing invitation issuance; revocation controls are implemented but require end-to-end validation
 - Personal workspace data model and personal/organization workspace switcher
 - Invitation issuance and delivery; member removal implementation and integration coverage are committed, pending CI validation
-- Role permission grant editing UI; role assignment and read-only permission review are implemented
+- Role permission grant editing UI is implemented for custom roles; system roles remain immutable and grant changes are protected and audited
 - Reviewed, checked-in database migration history
 - File/document storage and access controls
 - Notification delivery
