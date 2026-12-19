@@ -89,6 +89,7 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Role and permission scaffolding
 - User profile fields (name and image URL)
 - Personal experience-mode preference storage and settings page (Adaptive, Classic, Custom); full adaptive UI behavior remains future work
+- Identity-owned private personal workspace record and home page, separate from organization membership and data, with navigation between personal and organization workspaces
 - Personal profile editing for display name; account email remains read-only pending verified email lifecycle
 - Active organization switching for users with multiple active memberships, with server-side membership verification
 - Tenant-scoped organization member directory with `members.read` permission enforcement
@@ -119,7 +120,7 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Production-ready Padda ID authentication provider and complete account lifecycle
 - Production verified-email issuance and verification flow (the verified timestamp is currently a trusted prerequisite, not a live verification service)
 - Email delivery and administrator-facing invitation issuance; revocation controls are implemented but require end-to-end validation
-- Personal workspace data model and personal/organization workspace switcher
+- Expand personal workspace with its own data domains and richer unified workspace switcher; current private workspace foundation and navigation are implemented
 - Invitation issuance and delivery; member removal implementation and integration coverage are committed, pending CI validation
 - Role permission grant editing UI is implemented for custom roles; system roles remain immutable and grant changes are protected and audited
 - Reviewed, checked-in database migration history
