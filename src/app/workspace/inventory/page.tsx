@@ -32,6 +32,7 @@ const messages: Record<string, string> = {
   "transfer-fields": "Choose a product, source, destination and a valid quantity.",
   "transfer-same-warehouse": "Choose two different warehouses for a transfer.",
   "reconciliation-fields": "Choose a product and warehouse, then enter a valid non-negative physical count.",
+  "reconciliation-cost": "A valid surplus unit cost is required when the physical count is higher than recorded stock.",
   "costing-fields": "Choose a costing method and provide a reason of at least five characters.",
 };
 
@@ -305,8 +306,8 @@ export default async function InventoryPage({ searchParams }: Props) {
 
       {canAdjustStock && canReadProducts && canReadWarehouses && (
         <section className="mb-8">
-          <SectionHeading title="Physical stock reconciliation" description="Enter a counted quantity. Padda compares it with the ledger and posts only the difference as an auditable adjustment." />
-          <form action={reconcileStockAction} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_1fr_1fr_2fr_auto] sm:items-end">
+          <SectionHeading title="Physical stock reconciliation" description="Enter a counted quantity. Padda compares it with the ledger and posts the quantity and financial variance together. A surplus requires its unit cost." />
+          <form action={reconcileStockAction} className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-3">
             <label className="text-xs font-semibold text-slate-600">Product
               <select name="productId" required className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
                 {products.map((product) => <option key={product.id} value={product.id}>{product.sku} — {product.name}</option>)}
@@ -320,10 +321,13 @@ export default async function InventoryPage({ searchParams }: Props) {
             <label className="text-xs font-semibold text-slate-600">Physical count
               <input name="countedQuantity" required inputMode="decimal" pattern="(?:0|[1-9][0-9]*)(?:[.][0-9]{1,4})?" placeholder="0.0000" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
             </label>
+            <label className="text-xs font-semibold text-slate-600">Surplus unit cost (required only if count is higher)
+              <input name="surplusUnitCost" inputMode="decimal" pattern="(?:0|[1-9][0-9]*)(?:[.][0-9]{1,4})?" placeholder="e.g. 1250.00" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
             <label className="text-xs font-semibold text-slate-600">Reason / note (optional)
               <input name="note" maxLength={500} placeholder="Count reference or explanation" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
             </label>
-            <button type="submit" className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Reconcile</button>
+            <div className="flex items-end"><button type="submit" className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Reconcile</button></div>
           </form>
         </section>
       )}
