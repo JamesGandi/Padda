@@ -1,0 +1,51 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/prisma";
+import { PERMISSIONS } from "@/lib/permissions";
+import type { TenantContext } from "@/lib/tenant";
+import { createPurchaseOrder, decidePurchaseOrder } from "@/modules/procurement/purchase-orders";
+import { receivePurchaseOrder } from "@/modules/procurement/goods-receipts";
+import { seedStarterChartOfAccounts } from "./general-ledger";
+import { createSupplierBillDraft, issueSupplierBill, listAccountsPayable } from "./accounts-payable";
+
+const organizationIds: string[] = [];
+const userIds: string[] = [];
+
+describe("accounts payable and GRNI clearing", () => {
+  afterAll(async () => {
+    for (const id of organizationIds) await prisma.organization.delete({ where: { id } }).catch(() => undefined);
+    for (const id of userIds) await prisma.user.delete({ where: { id } }).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  it("matches supplier bills to received goods and posts GRNI to accounts payable", async () => {
+    const suffix = randomUUID();
+    const user = await prisma.user.create({ data: { email: "ap-" + suffix + "@example.invalid" } });
+    userIds.push(user.id);
+    const organization = await prisma.organization.create({ data: { name: "AP tenant", slug: "ap-" + suffix } });
+    organizationIds.push(organization.id);
+    const supplier = await prisma.supplier.create({ data: { organizationId: organization.id, code: "SUP-1", name: "Supplier One" } });
+    const product = await prisma.product.create({ data: { organizationId: organization.id, sku: "AP-PRODUCT", name: "AP product" } });
+    const warehouse = await prisma.warehouse.create({ data: { organizationId: organization.id, code: "MAIN", name: "Main warehouse" } });
+    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.procurementManage, PERMISSIONS.stockReceive, PERMISSIONS.financeManage, PERMISSIONS.financeRead, PERMISSIONS.ledgerManage, PERMISSIONS.ledgerRead]) };
+    await seedStarterChartOfAccounts(tenant);
+    const order = await createPurchaseOrder(tenant, { supplierId: supplier.id, orderNumber: "PO-AP-1", lines: [{ productId: product.id, quantity: "5", unitCost: "1200" }] });
+    await decidePurchaseOrder(tenant, order.id, "approve");
+    const receipt = await receivePurchaseOrder(tenant, { purchaseOrderId: order.id, receiptNumber: "GRN-AP-1", warehouseId: warehouse.id, lines: [{ purchaseOrderLineId: order.lines[0].id, quantity: "5" }] });
+    const receiptLine = receipt.lines[0];
+    const bill = await createSupplierBillDraft(tenant, { supplierId: supplier.id, billNumber: "BILL-AP-1", supplierReference: "INV-EXT-1", issueDate: "2026-12-19", dueDate: "2027-01-18", taxTotal: "900", lines: [{ receiptLineId: receiptLine.id, quantity: "5" }] });
+    expect(bill.status).toBe("DRAFT");
+    expect(bill.subtotal.toString()).toBe("6000");
+    expect(bill.total.toString()).toBe("6900");
+    await expect(createSupplierBillDraft(tenant, { supplierId: supplier.id, billNumber: "BILL-AP-2", supplierReference: "INV-EXT-2", issueDate: "2026-12-19", lines: [{ receiptLineId: receiptLine.id, quantity: "0.1" }] })).rejects.toThrow("unbilled received quantity");
+    await issueSupplierBill(tenant, bill.id);
+    const journal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "SUPPLIER_BILL", sourceId: bill.id }, include: { lines: { include: { account: true } } } });
+    expect(journal.status).toBe("POSTED");
+    expect(journal.lines.find((line) => line.account.code === "2200")?.debit.toString()).toBe("6000");
+    expect(journal.lines.find((line) => line.account.code === "1300")?.debit.toString()).toBe("900");
+    expect(journal.lines.find((line) => line.account.code === "2000")?.credit.toString()).toBe("6900");
+    expect(await listAccountsPayable(tenant)).toHaveLength(1);
+    await expect(issueSupplierBill(tenant, bill.id)).rejects.toThrow("Only draft supplier bills");
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.supplier_bill.issued", entityId: bill.id } })).toBe(1);
+  });
+});
