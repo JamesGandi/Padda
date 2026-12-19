@@ -537,6 +537,7 @@ export async function postValuedStockReconciliation(
 
     let quantityDelta: Prisma.Decimal;
     let valueDelta: Prisma.Decimal;
+    let fifoAllocations: Array<{ layerId: string; quantity: Prisma.Decimal; unitCost: Prisma.Decimal; value: Prisma.Decimal }> = [];
     if (method === InventoryCostingMethod.FIFO) {
       const layers = await tx.inventoryCostLayer.findMany({
         where: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id, remainingQuantity: { gt: 0 } },
@@ -548,6 +549,7 @@ export async function postValuedStockReconciliation(
         : valueIssue({ method, layers, movingAverage: { quantity: new Prisma.Decimal(0), inventoryValue: new Prisma.Decimal(0) }, quantity });
       quantityDelta = result.quantityDelta;
       valueDelta = result.valueDelta;
+      fifoAllocations = result.allocations;
       if (difference.isPositive()) {
         await tx.inventoryCostLayer.create({
           data: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id, sourceMovementId: movement.id, originalQuantity: quantity, remainingQuantity: quantity, unitCost: surplusUnitCost! },
@@ -590,23 +592,17 @@ export async function postValuedStockReconciliation(
         warehouseId: warehouse.id, method, quantityDelta, valueDelta, currency: organization.currency, occurredAt,
       },
     });
-    if (method === InventoryCostingMethod.FIFO && difference.isNegative()) {
-      const layers = await tx.inventoryCostLayer.findMany({
-        where: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id },
-        select: { id: true },
+    if (fifoAllocations.length > 0) {
+      await tx.inventoryCostAllocation.createMany({
+        data: fifoAllocations.map((allocation) => ({
+          organizationId: tenant.organizationId,
+          valuationEntryId: valuation.id,
+          costLayerId: allocation.layerId,
+          quantity: allocation.quantity,
+          unitCost: allocation.unitCost,
+          value: allocation.value,
+        })),
       });
-      const result = valueIssue({
-        method,
-        layers: await tx.inventoryCostLayer.findMany({
-          where: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id, remainingQuantity: { gte: 0 } },
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: { id: true, remainingQuantity: true, unitCost: true },
-        }),
-        movingAverage: { quantity: new Prisma.Decimal(0), inventoryValue: new Prisma.Decimal(0) },
-        quantity: new Prisma.Decimal(0),
-      });
-      void layers;
-      void result;
     }
     await tx.auditEvent.create({
       data: {
