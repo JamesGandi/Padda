@@ -67,7 +67,7 @@ describe("expense management", () => {
       data: { organizationId: organization.id, membershipId: membership.id, roleId: role.id },
     });
     const expenseAccount = await prisma.chartOfAccount.create({ data: { organizationId: organization.id, code: "6000", name: "Operating expenses", type: "EXPENSE" } });
-    const payableAccount = await prisma.chartOfAccount.create({ data: { organizationId: organization.id, code: "2400", name: "Employee reimbursements payable", type: "LIABILITY" } });
+    await prisma.chartOfAccount.create({ data: { organizationId: organization.id, code: "2400", name: "Employee reimbursements payable", type: "LIABILITY" } });
     await prisma.ledgerAccountMapping.create({ data: { organizationId: organization.id, key: "OPERATING_EXPENSE", accountId: expenseAccount.id } });
     await prisma.approvalWorkflow.create({
       data: {
