@@ -2,6 +2,7 @@ import { Prisma, AccountType, JournalEntryStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+import { assertPostingDateInOpenPeriod } from "./accounting-periods";
 
 export type CreateAccountInput = { code: string; name: string; type: AccountType; description?: string; parentId?: string; isControl?: boolean };
 export type JournalLineInput = { accountId: string; debit?: string; credit?: string; description?: string };
@@ -89,6 +90,7 @@ export async function postJournalEntry(tenant: TenantContext, journalEntryId: st
     if (!entry) throw new Error("Journal entry not found.");
     if (entry.status !== JournalEntryStatus.DRAFT) throw new Error("Only draft journals can be posted.");
     assertBalanced(entry.lines);
+    await assertPostingDateInOpenPeriod(tx, tenant.organizationId, entry.postingDate);
     const result = await tx.journalEntry.updateMany({ where: { id: entry.id, organizationId: tenant.organizationId, status: JournalEntryStatus.DRAFT }, data: { status: JournalEntryStatus.POSTED, postedAt: new Date() } });
     if (result.count !== 1) throw new Error("Journal was changed by another request. Refresh and retry.");
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_posted", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber: entry.journalNumber, currency: entry.currency, totals: assertBalanced(entry.lines).debit.toString() } } });
@@ -106,6 +108,7 @@ export async function reverseJournalEntry(tenant: TenantContext, journalEntryId:
       const original = await tx.journalEntry.findFirst({ where: { id: journalEntryId, organizationId: tenant.organizationId }, include: { lines: true } });
       if (!original) throw new Error("Journal entry not found.");
       if (original.status !== JournalEntryStatus.POSTED) throw new Error("Only posted journals can be reversed.");
+      await assertPostingDateInOpenPeriod(tx, tenant.organizationId, postingDate);
       if (await tx.journalEntry.findFirst({ where: { organizationId: tenant.organizationId, reversalOfId: original.id }, select: { id: true } })) throw new Error("This journal has already been reversed.");
       const reversal = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber: number, description: "Reversal: " + original.description, postingDate, currency: original.currency, status: JournalEntryStatus.POSTED, reversalOfId: original.id, createdByUserId: tenant.userId, postedAt: new Date(), lines: { create: original.lines.map((line) => ({ accountId: line.accountId, lineNumber: line.lineNumber, debit: line.credit, credit: line.debit, description: line.description })) } }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
       await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_reversed", entityType: "JournalEntry", entityId: original.id, metadata: { reversalEntryId: reversal.id, reversalNumber: number } } });
