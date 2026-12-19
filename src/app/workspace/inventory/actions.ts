@@ -7,7 +7,7 @@ import { createProduct, updateProduct, archiveProduct, ProductSkuUnavailableErro
 import { createWarehouse, updateWarehouse, archiveWarehouse, WarehouseCodeUnavailableError } from "@/modules/inventory/warehouses";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { StockMovementType } from "@prisma/client";
-import { createStockMovement, transferStock } from "@/modules/inventory/stock-movements";
+import { createStockMovement, transferStock, reconcileStock } from "@/modules/inventory/stock-movements";
 
 export async function createProductAction(formData: FormData): Promise<void> {
   const sku = String(formData.get("sku") ?? "").trim();
@@ -201,4 +201,31 @@ export async function archiveWarehouseAction(formData: FormData): Promise<void> 
 
   revalidatePath("/workspace/inventory");
   redirect("/workspace/inventory?archived=warehouse");
+}
+
+
+export async function reconcileStockAction(formData: FormData): Promise<void> {
+  const productId = String(formData.get("productId") ?? "").trim();
+  const warehouseId = String(formData.get("warehouseId") ?? "").trim();
+  const countedQuantity = String(formData.get("countedQuantity") ?? "").trim();
+  const note = String(formData.get("note") ?? "").trim();
+
+  if (!productId || !warehouseId || !/^(?:0|[1-9]\\d*)(?:\\.\\d{1,4})?$/.test(countedQuantity)) {
+    redirect("/workspace/inventory?error=reconciliation-fields");
+  }
+
+  try {
+    const tenant = await requireTenantContext();
+    const result = await reconcileStock(tenant, {
+      productId,
+      warehouseId,
+      countedQuantity,
+      ...(note ? { note } : {}),
+    });
+    revalidatePath("/workspace/inventory");
+    redirect(`/workspace/inventory?reconciled=${result.difference.isZero() ? "unchanged" : "adjusted"}`);
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
+    throw error;
+  }
 }
