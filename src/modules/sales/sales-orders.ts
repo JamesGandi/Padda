@@ -67,7 +67,7 @@ export async function listSalesOrders(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.salesRead);
   return prisma.salesOrder.findMany({
     where: { organizationId: tenant.organizationId },
-    include: { customer: { select: { id: true, code: true, name: true } }, lines: { orderBy: { lineNumber: "asc" }, include: { reservation: true } } },
+    include: { customer: { select: { id: true, code: true, name: true } }, lines: { orderBy: { lineNumber: "asc" }, include: { reservation: true } }, dispatches: { include: { lines: true } } },
     orderBy: [{ createdAt: "desc" }, { orderNumber: "asc" }], take: 100,
   });
 }
