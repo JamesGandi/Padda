@@ -90,8 +90,8 @@ export async function receivePurchaseOrder(tenant: TenantContext, input: Receive
         postingDate: receipt.receivedAt,
         currency: organization.currency,
         lines: [
-          { accountCode: "1200", debit: receiptValue, description: "Inventory received" },
-          { accountCode: "2200", credit: receiptValue, description: "Goods received not invoiced" },
+          { accountCode: "1200", mappingKey: "INVENTORY", debit: receiptValue, description: "Inventory received" },
+          { accountCode: "2200", mappingKey: "GOODS_RECEIVED_NOT_INVOICED", credit: receiptValue, description: "Goods received not invoiced" },
         ],
       });
     }
