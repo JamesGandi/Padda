@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
-import { createJournalEntry, postJournalEntry, seedStarterChartOfAccounts } from "@/modules/finance/general-ledger";
+import { createJournalEntry, postJournalEntry, seedStarterChartOfAccounts, setLedgerAccountMapping } from "@/modules/finance/general-ledger";
 
 export async function seedStarterChartAction(): Promise<void> {
   try { await seedStarterChartOfAccounts(await requireTenantContext()); }
@@ -32,4 +32,13 @@ export async function postJournalDraftAction(formData: FormData): Promise<void> 
   catch (error) { if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/ledger?error=forbidden"); if (error instanceof Error && /not balanced|Only draft|not found/i.test(error.message)) redirect("/workspace/finance/ledger?error=post"); throw error; }
   revalidatePath("/workspace/finance/ledger");
   redirect("/workspace/finance/ledger?posted=1");
+}
+
+export async function saveLedgerAccountMappingAction(formData: FormData): Promise<void> {
+  const key = String(formData.get("mappingKey") ?? "");
+  const accountId = String(formData.get("accountId") ?? "");
+  try { await setLedgerAccountMapping(await requireTenantContext(), key, accountId); }
+  catch (error) { if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/ledger?error=forbidden"); if (error instanceof Error && /mapping|account|type/i.test(error.message)) redirect("/workspace/finance/ledger?error=mapping"); throw error; }
+  revalidatePath("/workspace/finance/ledger");
+  redirect("/workspace/finance/ledger?mapped=1");
 }
