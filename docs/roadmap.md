@@ -42,8 +42,9 @@
 - [x] Recent movement ledger view
 - [x] Stock receipt, issue, adjustment and transfer entry screens (permission-gated, tenant-scoped server actions)
 - [x] Physical stock-count reconciliation posts the variance as an audited ledger adjustment
-- [ ] Costing policy and effective-dated organization/product defaults (schema foundation implemented)
-- [x] Pure FIFO and moving weighted-average calculation engines with unit tests (CI validation pending)
+- [x] Costing policy foundation with organization defaults and product overrides
+- [x] Tenant-scoped costing policy service, audit events and inventory workspace controls
+- [x] Pure FIFO and moving weighted-average calculation engines with unit tests
 - [ ] Persistent valuation subledger, FIFO cost layers and moving-average pool state
 - [ ] Transactional valuation posting, transfer valuation and inventory valuation reports
 - [ ] Costing and adjustment approvals
