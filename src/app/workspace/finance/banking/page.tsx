@@ -19,9 +19,10 @@ export default async function BankingPage({ searchParams }: Props) {
   const canManage = hasPermission(tenant, PERMISSIONS.financeManage);
   const accounts = canRead ? await listBankAccounts(tenant) : [];
   const selected = accounts.find((account) => account.id === params.account) ?? accounts[0];
-  const [transactions, ledgerAccounts] = await Promise.all([
+  const [transactions, ledgerAccounts, organization] = await Promise.all([
     selected ? listBankTransactions(tenant, selected.id) : Promise.resolve([]),
     canManage ? prisma.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, isActive: true, type: "ASSET" }, orderBy: { code: "asc" } }) : Promise.resolve([]),
+    prisma.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } }),
   ]);
   const unmatched = transactions.filter((transaction) => transaction.status === "UNMATCHED").length;
   return <main className="mx-auto min-h-screen max-w-7xl px-5 py-10">
@@ -42,7 +43,7 @@ export default async function BankingPage({ searchParams }: Props) {
         <label className="grid gap-1 text-sm">Account display name<input name="name" required maxLength={100} placeholder="Main operating account" className="rounded border border-slate-300 px-3 py-2" /></label>
         <label className="grid gap-1 text-sm">Bank name<input name="bankName" required maxLength={100} className="rounded border border-slate-300 px-3 py-2" /></label>
         <label className="grid gap-1 text-sm">Last four account digits<input name="accountNumberLast4" required inputMode="numeric" pattern="[0-9]{4}" maxLength={4} className="rounded border border-slate-300 px-3 py-2" /></label>
-        <label className="grid gap-1 text-sm">Currency<input name="currency" required defaultValue="NGN" maxLength={3} className="rounded border border-slate-300 px-3 py-2 uppercase" /></label>
+        <label className="grid gap-1 text-sm">Currency<input name="currency" required defaultValue={organization?.currency ?? "NGN"} maxLength={3} className="rounded border border-slate-300 px-3 py-2 uppercase" /></label>
         <label className="grid gap-1 text-sm">Linked ledger asset account<select name="accountId" required className="rounded border border-slate-300 px-3 py-2">{ledgerAccounts.map((account) => <option key={account.id} value={account.id}>{account.code} · {account.name}</option>)}</select></label>
         <label className="grid gap-1 text-sm">Opening balance<input name="openingBalance" type="number" min="0" step="0.0001" defaultValue="0" className="rounded border border-slate-300 px-3 py-2" /></label>
         <div className="sm:col-span-2 lg:col-span-3"><button className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Add bank account</button></div>
