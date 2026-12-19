@@ -442,7 +442,6 @@ model StockMovement {
   valuationEntry InventoryValuationEntry?
   costLayers     InventoryCostLayer[]
   purchaseReceiptLine PurchaseOrderReceiptLine?
-  purchaseReceiptLine PurchaseOrderReceiptLine?
 
   @@unique([organizationId, id])
   @@index([organizationId, productId, occurredAt])
