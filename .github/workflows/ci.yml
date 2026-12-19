@@ -32,6 +32,9 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/padda?schema=public
 
+      - name: Generate migration baseline SQL for review
+        run: npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script > /tmp/padda-schema-baseline.sql
+
       - name: Type-check
         run: npm run typecheck
 
