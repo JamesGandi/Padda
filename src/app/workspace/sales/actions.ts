@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
 import { createSalesOrder, SalesOrderNumberUnavailableError } from "@/modules/sales/sales-orders";
+import { confirmSalesOrder, cancelSalesOrder } from "@/modules/sales/stock-reservations";
 
 export async function createSalesOrderAction(formData: FormData): Promise<void> {
   const customerId = String(formData.get("customerId") ?? "").trim();
@@ -23,8 +24,6 @@ export async function createSalesOrderAction(formData: FormData): Promise<void> 
   revalidatePath("/workspace/sales");
   redirect("/workspace/sales?created=1");
 }
-import { confirmSalesOrder, cancelSalesOrder } from "@/modules/sales/stock-reservations";
-
 export async function confirmSalesOrderAction(formData: FormData): Promise<void> {
   const salesOrderId = String(formData.get("salesOrderId") ?? "").trim();
   const warehouseId = String(formData.get("warehouseId") ?? "").trim();
