@@ -1,0 +1,99 @@
+import { afterAll, describe, expect, it } from "vitest";
+import { InventoryCostingMethod, Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { PERMISSIONS } from "@/lib/permissions";
+import { postValuedStockMovement, postValuedStockTransfer } from "./valuation-posting";
+import type { TenantContext } from "@/lib/tenant";
+
+const suffix = crypto.randomUUID();
+let organizationId = "";
+let userId = "";
+let tenant: TenantContext;
+let productId = "";
+let sourceWarehouseId = "";
+let destinationWarehouseId = "";
+
+async function seed(method: InventoryCostingMethod) {
+  const user = await prisma.user.create({ data: { email: `inventory-test-${suffix}@example.invalid` } });
+  const organization = await prisma.organization.create({
+    data: { name: "Inventory integration test", slug: `inventory-test-${suffix}`, defaultCostingMethod: method },
+  });
+  const membership = await prisma.membership.create({
+    data: { organizationId: organization.id, userId: user.id, status: "ACTIVE", joinedAt: new Date() },
+  });
+  const product = await prisma.product.create({
+    data: { organizationId: organization.id, sku: "TEST-001", name: "Test item" },
+  });
+  const [source, destination] = await Promise.all([
+    prisma.warehouse.create({ data: { organizationId: organization.id, code: "SRC", name: "Source" } }),
+    prisma.warehouse.create({ data: { organizationId: organization.id, code: "DST", name: "Destination" } }),
+  ]);
+  organizationId = organization.id;
+  userId = user.id;
+  productId = product.id;
+  sourceWarehouseId = source.id;
+  destinationWarehouseId = destination.id;
+  tenant = {
+    organizationId: organization.id,
+    organizationName: organization.name,
+    organizationSlug: organization.slug,
+    userId: user.id,
+    membershipId: membership.id,
+    permissions: new Set(Object.values(PERMISSIONS)),
+  };
+}
+
+describe("inventory valuation database integration", () => {
+  afterAll(async () => {
+    if (organizationId) await prisma.organization.delete({ where: { id: organizationId } });
+    if (userId) await prisma.user.delete({ where: { id: userId } }).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  it("posts a FIFO receipt, transfer and issue with matching quantity and value", async () => {
+    await seed(InventoryCostingMethod.FIFO);
+    await postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "10", unitCost: "12.50",
+      reference: "OPENING-TEST",
+    });
+    await postValuedStockTransfer(tenant, {
+      productId, sourceWarehouseId, destinationWarehouseId, quantity: "4",
+    });
+    await postValuedStockMovement(tenant, {
+      productId, warehouseId: destinationWarehouseId, type: "ISSUE", quantity: "1",
+    });
+
+    const [sourceLayer, destinationLayer, entries] = await Promise.all([
+      prisma.inventoryCostLayer.findMany({ where: { organizationId, warehouseId: sourceWarehouseId } }),
+      prisma.inventoryCostLayer.findMany({ where: { organizationId, warehouseId: destinationWarehouseId } }),
+      prisma.inventoryValuationEntry.findMany({ where: { organizationId }, orderBy: { postedAt: "asc" } }),
+    ]);
+    expect(sourceLayer.reduce((sum, layer) => sum.plus(layer.remainingQuantity), new Prisma.Decimal(0)).toString()).toBe("6");
+    expect(destinationLayer.reduce((sum, layer) => sum.plus(layer.remainingQuantity), new Prisma.Decimal(0)).toString()).toBe("3");
+    expect(entries.reduce((sum, entry) => sum.plus(entry.quantityDelta), new Prisma.Decimal(0)).toString()).toBe("9");
+    expect(entries.reduce((sum, entry) => sum.plus(entry.valueDelta), new Prisma.Decimal(0)).toString()).toBe("112.5");
+    expect(await prisma.inventoryCostAllocation.count({ where: { organizationId } })).toBe(2);
+  });
+
+  it("keeps weighted-average value consistent through receipt, transfer and issue", async () => {
+    await seed(InventoryCostingMethod.WEIGHTED_AVERAGE);
+    await postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "10", unitCost: "10",
+    });
+    await postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "10", unitCost: "20",
+    });
+    await postValuedStockTransfer(tenant, {
+      productId, sourceWarehouseId, destinationWarehouseId, quantity: "5",
+    });
+    await postValuedStockMovement(tenant, {
+      productId, warehouseId: destinationWarehouseId, type: "ISSUE", quantity: "2",
+    });
+
+    const balances = await prisma.movingAverageBalance.findMany({ where: { organizationId } });
+    const totalQuantity = balances.reduce((sum, balance) => sum.plus(balance.quantityOnHand), new Prisma.Decimal(0));
+    const totalValue = balances.reduce((sum, balance) => sum.plus(balance.inventoryValue), new Prisma.Decimal(0));
+    expect(totalQuantity.toString()).toBe("18");
+    expect(totalValue.toString()).toBe("270");
+  });
+});
