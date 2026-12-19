@@ -4,7 +4,6 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { submitApprovalRequest } from "@/modules/approvals/approval-service";
 
 export type CreateExpenseInput = {
   expenseNumber: string;
