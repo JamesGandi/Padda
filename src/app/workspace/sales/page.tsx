@@ -28,6 +28,7 @@ export default async function SalesPage({ searchParams }: Props) {
     canRead ? listSalesOrders(tenant) : Promise.resolve([]),
     canConfirm ? listWarehouses(tenant) : Promise.resolve([]),
     canManage && hasPermission(tenant, PERMISSIONS.productsRead) ? listProducts(tenant, { take: 100 }) : Promise.resolve([]),
+    canReadInvoices ? listSalesInvoices(tenant) : Promise.resolve([]),
   ]);
   const messages: Record<string, string> = { duplicate: "That order number is already in use.", forbidden: "Your role does not allow that operation.", invalid: "Check the customer and order details, then try again.", reservation: "The order could not be confirmed. Check warehouse availability and available stock.", transition: "That order cannot be cancelled in its current state.", dispatch: "The dispatch could not be posted. Check the remaining reservation and dispatch quantities.", invoice: "The invoice could not be created or issued. Check dispatched quantities and tax details.", invoice_duplicate: "That invoice number is already in use." };
   return (
