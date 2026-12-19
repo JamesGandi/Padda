@@ -7,8 +7,8 @@ import { createProduct, updateProduct, archiveProduct, ProductSkuUnavailableErro
 import { createWarehouse, updateWarehouse, archiveWarehouse, WarehouseCodeUnavailableError } from "@/modules/inventory/warehouses";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { StockMovementType } from "@prisma/client";
-import { createStockMovement, reconcileStock } from "@/modules/inventory/stock-movements";
-import { postValuedStockMovement, postValuedStockTransfer } from "@/modules/inventory/valuation-posting";
+import { createStockMovement } from "@/modules/inventory/stock-movements";
+import { postValuedStockMovement, postValuedStockTransfer, postValuedStockReconciliation } from "@/modules/inventory/valuation-posting";
 import { setCostingMethod } from "@/modules/inventory/costing-policy";
 import { InventoryCostingMethod } from "@prisma/client";
 
@@ -219,6 +219,7 @@ export async function reconcileStockAction(formData: FormData): Promise<void> {
   const productId = String(formData.get("productId") ?? "").trim();
   const warehouseId = String(formData.get("warehouseId") ?? "").trim();
   const countedQuantity = String(formData.get("countedQuantity") ?? "").trim();
+  const surplusUnitCost = String(formData.get("surplusUnitCost") ?? "").trim();
   const note = String(formData.get("note") ?? "").trim();
 
   if (!productId || !warehouseId || !/^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,4})?$/.test(countedQuantity)) {
@@ -227,16 +228,18 @@ export async function reconcileStockAction(formData: FormData): Promise<void> {
 
   try {
     const tenant = await requireTenantContext();
-    const result = await reconcileStock(tenant, {
+    const result = await postValuedStockReconciliation(tenant, {
       productId,
       warehouseId,
       countedQuantity,
+      ...(surplusUnitCost ? { surplusUnitCost } : {}),
       ...(note ? { note } : {}),
     });
     revalidatePath("/workspace/inventory");
     redirect(`/workspace/inventory?reconciled=${result.difference.isZero() ? "unchanged" : "adjusted"}`);
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
+    if (error instanceof Error && error.message.includes("unit cost")) redirect("/workspace/inventory?error=reconciliation-cost");
     throw error;
   }
 }
