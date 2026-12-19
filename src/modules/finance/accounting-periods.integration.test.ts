@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createAccountingPeriod, closeAccountingPeriod, reopenAccountingPeriod, generateFiscalYearPeriods, getAccountingPeriodCloseReadiness, listFiscalYears } from "./accounting-periods";
+import { createAccountingPeriod, closeAccountingPeriod, reopenAccountingPeriod, generateFiscalYearPeriods, getAccountingPeriodCloseReadiness, getFiscalYearCloseReadiness, listFiscalYears } from "./accounting-periods";
 import { createJournalEntry, createLedgerAccount, postJournalEntry } from "./general-ledger";
 
 const organizationIds: string[] = [];
@@ -47,6 +47,10 @@ describe("accounting period controls", () => {
     const fiscalYearRegister = await listFiscalYears(tenant);
     expect(fiscalYearRegister).toHaveLength(1);
     expect(fiscalYearRegister[0]._count.periods).toBe(12);
+    const fiscalYearReadiness = await getFiscalYearCloseReadiness(tenant, generated.fiscalYear.id);
+    expect(fiscalYearReadiness.ready).toBe(false);
+    expect(fiscalYearReadiness.checks.find((check) => check.key === "periods_configured")?.passed).toBe(true);
+    expect(fiscalYearReadiness.checks.find((check) => check.key === "periods_closed")?.count).toBe(12);
     expect(generated.periods[0].startDate.toISOString().slice(0, 10)).toBe("2026-04-01");
     expect(generated.periods[11].endDate.toISOString().slice(0, 10)).toBe("2027-03-31");
     await expect(generateFiscalYearPeriods(tenant, { fiscalYearName: "Duplicate FY", startDate: "2026-04-01" })).rejects.toThrow("conflicts");
