@@ -39,7 +39,7 @@
 - [x] Paired, atomic inter-warehouse transfer service (one transaction, two ledger entries, one audit event)
 - [x] Stock-on-hand balance query and filtered movement history
 - [x] Recent movement ledger view
-- [ ] Stock receipt, issue, adjustment and transfer entry screens
+- [x] Stock receipt, issue, adjustment and transfer entry screens (permission-gated, tenant-scoped server actions)
 - [ ] Reconciliation, costing and adjustment approvals
 
 ## Phase 3 — Sales and procurement
