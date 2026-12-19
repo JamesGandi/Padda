@@ -1,0 +1,111 @@
+import { Prisma, SupplierBillStatus } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import type { TenantContext } from "@/lib/tenant";
+import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+import { postOperationalJournal } from "@/modules/finance/general-ledger";
+
+export type CreateSupplierBillInput = {
+  supplierId: string;
+  billNumber: string;
+  supplierReference: string;
+  currency?: string;
+  issueDate: string;
+  dueDate?: string;
+  taxTotal?: string;
+  lines: Array<{ receiptLineId: string; quantity: string }>;
+};
+
+function positiveAmount(value: string, label: string, allowZero = false) {
+  let amount: Prisma.Decimal;
+  try { amount = new Prisma.Decimal(value); } catch { throw new Error(label + " must be a valid amount."); }
+  if (!amount.isFinite() || (allowZero ? amount.lt(0) : amount.lte(0)) || amount.decimalPlaces() > 4) {
+    throw new Error(label + (allowZero ? " must be non-negative" : " must be positive") + " with no more than four decimal places.");
+  }
+  return amount;
+}
+
+async function withRetry<T>(operation: () => Promise<T>, attempts = 3): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try { return await operation(); }
+    catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2034" || attempt >= attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 40));
+    }
+  }
+}
+
+/** Creates a supplier bill draft matched only to received goods from the same supplier. */
+export async function createSupplierBillDraft(tenant: TenantContext, input: CreateSupplierBillInput) {
+  assertPermission(tenant, PERMISSIONS.financeManage);
+  const billNumber = input.billNumber.trim().toUpperCase();
+  const supplierReference = input.supplierReference.trim();
+  if (!billNumber || billNumber.length > 64 || !supplierReference || supplierReference.length > 100) throw new Error("Bill number and supplier reference are required and must be within their length limits.");
+  if (!Array.isArray(input.lines) || input.lines.length < 1 || input.lines.length > 100) throw new Error("A supplier bill must contain between 1 and 100 received-goods lines.");
+  if (new Set(input.lines.map((line) => line.receiptLineId)).size !== input.lines.length) throw new Error("A receipt line may appear only once on a supplier bill.");
+  const issueDate = new Date(input.issueDate);
+  const dueDate = input.dueDate ? new Date(input.dueDate) : null;
+  if (!Number.isFinite(issueDate.getTime()) || (dueDate && !Number.isFinite(dueDate.getTime()))) throw new Error("Supplier bill dates are invalid.");
+  const taxTotal = positiveAmount(input.taxTotal ?? "0", "Input tax", true);
+  const requested = input.lines.map((line) => ({ receiptLineId: line.receiptLineId, quantity: positiveAmount(line.quantity, "Bill quantity") }));
+  return withRetry(() => prisma.$transaction(async (tx) => {
+    const [supplier, organization, receiptLines] = await Promise.all([
+      tx.supplier.findFirst({ where: { id: input.supplierId, organizationId: tenant.organizationId, isActive: true } }),
+      tx.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } }),
+      tx.purchaseOrderReceiptLine.findMany({ where: { organizationId: tenant.organizationId, id: { in: requested.map((line) => line.receiptLineId) } }, include: { receipt: { include: { purchaseOrder: { select: { supplierId: true, currency: true } } } } } }),
+    ]);
+    if (!supplier || !organization) throw new Error("Active supplier or organization not found.");
+    if (receiptLines.length !== requested.length) throw new Error("One or more goods receipt lines were not found in this organization.");
+    const currency = (input.currency ?? organization.currency).trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must be a three-letter ISO currency code.");
+    const receiptById = new Map(receiptLines.map((line) => [line.id, line]));
+    let subtotal = new Prisma.Decimal(0);
+    const billLines = [];
+    for (const item of requested) {
+      const receiptLine = receiptById.get(item.receiptLineId)!;
+      if (receiptLine.receipt.purchaseOrder.supplierId !== supplier.id) throw new Error("Every receipt line must belong to a purchase order for this supplier.");
+      if (receiptLine.receipt.purchaseOrder.currency !== currency) throw new Error("Supplier bill and purchase order currencies must match.");
+      const prior = await tx.supplierBillLine.aggregate({ where: { organizationId: tenant.organizationId, receiptLineId: receiptLine.id, bill: { status: { not: SupplierBillStatus.VOID } } }, _sum: { quantity: true } });
+      const remaining = receiptLine.quantity.minus(prior._sum.quantity ?? new Prisma.Decimal(0));
+      if (item.quantity.gt(remaining)) throw new Error("Supplier bill quantity exceeds the unbilled received quantity.");
+      const lineSubtotal = item.quantity.mul(receiptLine.unitCost);
+      subtotal = subtotal.plus(lineSubtotal);
+      billLines.push({ organizationId: tenant.organizationId, receiptLineId: receiptLine.id, description: "Received goods", quantity: item.quantity, unitPrice: receiptLine.unitCost, subtotal: lineSubtotal });
+    }
+    const bill = await tx.supplierBill.create({ data: { organizationId: tenant.organizationId, supplierId: supplier.id, billNumber, supplierReference, currency, issueDate, dueDate, subtotal, taxTotal, total: subtotal.plus(taxTotal), lines: { create: billLines } }, include: { lines: true } });
+    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.supplier_bill.draft_created", entityType: "SupplierBill", entityId: bill.id, metadata: { billNumber, supplierId: supplier.id, supplierReference, subtotal: subtotal.toString(), taxTotal: taxTotal.toString(), currency } } });
+    return bill;
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 }));
+}
+
+/** Issues a matched supplier bill and clears GRNI into accounts payable atomically. */
+export async function issueSupplierBill(tenant: TenantContext, billId: string) {
+  assertPermission(tenant, PERMISSIONS.financeManage);
+  return withRetry(() => prisma.$transaction(async (tx) => {
+    const bill = await tx.supplierBill.findFirst({ where: { id: billId, organizationId: tenant.organizationId }, include: { lines: { include: { receiptLine: true } }, supplier: { select: { id: true, name: true } } } });
+    if (!bill) throw new Error("Supplier bill not found.");
+    if (bill.status !== SupplierBillStatus.DRAFT) throw new Error("Only draft supplier bills can be issued.");
+    const matchedValue = bill.lines.reduce((sum, line) => sum.plus(line.subtotal), new Prisma.Decimal(0));
+    if (!matchedValue.equals(bill.subtotal)) throw new Error("Supplier bill lines do not reconcile to the bill subtotal.");
+    const issuedAt = new Date();
+    const updated = await tx.supplierBill.update({ where: { id: bill.id }, data: { status: SupplierBillStatus.ISSUED, issuedAt } });
+    const journalLines = [
+      { accountCode: "2200", mappingKey: "GOODS_RECEIVED_NOT_INVOICED", debit: bill.subtotal, description: "Clear goods received not invoiced" },
+      ...(bill.taxTotal.gt(0) ? [{ accountCode: "1300", mappingKey: "INPUT_TAX_RECOVERABLE", debit: bill.taxTotal, description: "Recoverable input tax" }] : []),
+      { accountCode: "2000", mappingKey: "ACCOUNTS_PAYABLE", credit: bill.total, description: "Supplier payable" },
+    ];
+    await postOperationalJournal(tx, tenant, { journalNumber: ("SB-" + bill.id).slice(0, 64), sourceType: "SUPPLIER_BILL", sourceId: bill.id, description: "Supplier bill " + bill.billNumber + " — " + bill.supplier.name, postingDate: bill.issueDate ?? issuedAt, currency: bill.currency, lines: journalLines });
+    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.supplier_bill.issued", entityType: "SupplierBill", entityId: bill.id, metadata: { billNumber: bill.billNumber, supplierId: bill.supplierId, total: bill.total.toString(), currency: bill.currency } } });
+    return updated;
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 }));
+}
+
+export async function listSupplierBills(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  return prisma.supplierBill.findMany({ where: { organizationId: tenant.organizationId }, include: { supplier: { select: { id: true, code: true, name: true } }, lines: true }, orderBy: [{ issueDate: "desc" }, { billNumber: "asc" }], take: 200 });
+}
+
+export async function listAccountsPayable(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  const bills = await prisma.supplierBill.findMany({ where: { organizationId: tenant.organizationId, status: SupplierBillStatus.ISSUED }, include: { supplier: { select: { id: true, code: true, name: true } } }, orderBy: [{ dueDate: "asc" }, { issueDate: "asc" }], take: 500 });
+  return bills.map((bill) => ({ ...bill, outstandingAmount: bill.total, isOverdue: Boolean(bill.dueDate && bill.dueDate.getTime() < Date.now()) }));
+}
