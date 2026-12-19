@@ -57,6 +57,37 @@ async function assertStepTargetsBelongToTenant(
   if (memberships.length !== membershipIds.length) throw new Error("An approval assignee must be an active member of this organization.");
 }
 
+async function notifyApprovalStep(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  step: { approverMembershipId: string | null; approverRoleId: string | null },
+  title: string,
+  body: string,
+) {
+  const memberships = await tx.membership.findMany({
+    where: {
+      organizationId,
+      status: "ACTIVE",
+      ...(step.approverMembershipId
+        ? { id: step.approverMembershipId }
+        : { roles: { some: { roleId: step.approverRoleId! } } }),
+    },
+    select: { userId: true },
+  });
+  const recipientUserIds = [...new Set(memberships.map((membership) => membership.userId))];
+  if (recipientUserIds.length) {
+    await tx.notification.createMany({
+      data: recipientUserIds.map((recipientUserId) => ({
+        organizationId,
+        recipientUserId,
+        type: "approvals.action_required",
+        title,
+        body,
+      })),
+    });
+  }
+}
+
 export async function createApprovalWorkflow(tenant: TenantContext, input: CreateApprovalWorkflowInput) {
   assertPermission(tenant, PERMISSIONS.approvalsManage);
   const name = normalizeText(input.name, "Workflow name", 120);
@@ -134,6 +165,13 @@ export async function submitApprovalRequest(
         metadata: { subjectType, subjectId, workflowId: workflow.id },
       },
     });
+    await notifyApprovalStep(
+      tx,
+      tenant.organizationId,
+      workflow.steps[0],
+      "Approval required",
+      `Your review is required for: ${title}`,
+    );
     return request;
   });
 }
@@ -227,6 +265,25 @@ export async function decideApprovalRequest(
           entityType: "PurchaseOrder",
           entityId: request.subjectId,
           metadata: { approvalRequestId: request.id },
+        },
+      });
+    }
+    if (nextStatus === "PENDING" && nextStep) {
+      await notifyApprovalStep(
+        tx,
+        tenant.organizationId,
+        nextStep,
+        "Approval required",
+        `Your review is required for: ${request.title}`,
+      );
+    } else {
+      await tx.notification.create({
+        data: {
+          organizationId: tenant.organizationId,
+          recipientUserId: request.requestedByUserId,
+          type: nextStatus === "APPROVED" ? "approvals.completed" : "approvals.rejected",
+          title: nextStatus === "APPROVED" ? "Approval completed" : "Approval rejected",
+          body: `${request.title} was ${nextStatus === "APPROVED" ? "approved" : "rejected"}.`,
         },
       });
     }
