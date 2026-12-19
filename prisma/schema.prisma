@@ -54,6 +54,8 @@ model Organization {
   costAllocations InventoryCostAllocation[]
   movingAverageBalances MovingAverageBalance[]
   invitations OrganizationInvitation[]
+  customers Customer[]
+  suppliers Supplier[]
 
   @@index([createdAt])
 }
@@ -194,6 +196,48 @@ model RolePermission {
 
   @@id([roleId, permissionId])
   @@index([permissionId])
+}
+
+model Customer {
+  id             String       @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  email          String?
+  phone          String?
+  taxId          String?
+  address        String?
+  notes          String?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, id])
+  @@index([organizationId, name])
+  @@index([organizationId, isActive])
+}
+
+model Supplier {
+  id             String       @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  email          String?
+  phone          String?
+  taxId          String?
+  address        String?
+  notes          String?
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, code])
+  @@unique([organizationId, id])
+  @@index([organizationId, name])
+  @@index([organizationId, isActive])
 }
 
 model Product {
