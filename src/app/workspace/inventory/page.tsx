@@ -57,7 +57,9 @@ export default async function InventoryPage({ searchParams }: Props) {
     ? "Product updated successfully."
     : params.updated === "warehouse"
       ? "Warehouse updated successfully."
-      : params.archived === "product"
+      : params.updated === "costing"
+        ? "Inventory costing policy updated. Historical valuation has not been rewritten."
+        : params.archived === "product"
         ? "Product archived successfully."
         : params.archived === "warehouse"
           ? "Warehouse archived successfully."
@@ -83,7 +85,7 @@ export default async function InventoryPage({ searchParams }: Props) {
   const canReceiveStock = hasPermission(tenant, PERMISSIONS.stockReceive);
   const canIssueStock = hasPermission(tenant, PERMISSIONS.stockIssue);
   const canAdjustStock = hasPermission(tenant, PERMISSIONS.stockAdjust);
-  const canManageCosting = hasPermission(tenant, PERMISSIONS.financeManage);
+  const canManageCosting = hasPermission(tenant, PERMISSIONS.financeManage) && hasPermission(tenant, PERMISSIONS.financeRead);
 
   const [products, warehouses, movements, balances] = await Promise.all([
     canReadProducts ? listProducts(tenant, { take: 100 }) : Promise.resolve([]),
