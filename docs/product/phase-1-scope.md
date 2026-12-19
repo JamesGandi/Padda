@@ -189,3 +189,10 @@ The Phase 1 foundation now includes separate organization-owned Customer and Sup
 - Unallocated receipt value remains explicitly visible as unapplied cash; it is not silently assigned to invoices or recognized as revenue.
 - Receivables balances are calculated from invoice totals less payment allocations. Overdue status is derived from due date and outstanding balance.
 - Receipt creation, allocations and invoice status updates are atomic and audited. Payment recording does not yet create bank reconciliation entries, cashbook postings, revenue recognition or general-ledger journals.
+
+## Business dashboard foundation
+
+- The organization workspace now presents an operational snapshot using tenant-scoped counts from the product catalogue, customer and supplier directories, sales orders, purchase orders, invoices, supplier bills and posted journals.
+- Each metric is queried only when the active member has the corresponding read permission. Unauthorized module counts are omitted rather than exposed as zero, so the dashboard does not leak the existence or volume of records outside a member's role.
+- The dashboard is a first operational overview, not yet a financial analytics report. Monetary totals, trends, cash-flow measures and configurable widgets remain future work and must use reconciled, permission-checked data.
+- Integration coverage verifies that permitted metrics are returned and unauthorized metrics are withheld.
