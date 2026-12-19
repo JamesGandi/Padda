@@ -41,6 +41,12 @@ export default async function AccountProfilePage({ searchParams }: Props) {
           <button type="submit" className="rounded-lg bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-emerald-900">Save profile</button>
         </form>
       </section>
+
+      <section className="mt-5 rounded-xl border border-slate-200 bg-white p-6">
+        <h2 className="font-semibold text-slate-900">Account security</h2>
+        <p className="mt-1 text-sm text-slate-500">Review signed-in devices and end sessions you no longer use.</p>
+        <Link href="/account/security" className="mt-4 inline-flex rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">Manage sessions</Link>
+      </section>
     </main>
   );
 }
