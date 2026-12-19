@@ -34,3 +34,13 @@ The workspace now exposes the starter chart-of-accounts setup and a trial-balanc
 2. Add account balances and trial-balance/general-ledger queries from posted journal lines.
 3. Define source-event mappings and transactional posting for invoices, customer receipts, and inventory valuation.
 4. Add period controls, closing workflows, and reconciliation reports after the posting paths are proven.
+
+## Operational source postings
+
+Invoice issuance and customer receipts now create their posted general-ledger journals inside the same database transaction as the originating business event. Draft invoices and draft journals do not affect balances.
+
+- Issued sales invoice: debit Accounts receivable (1100), credit Sales revenue (4000), and credit Output tax payable (2100) only for the tax amount snapshotted on the invoice.
+- Customer receipt: debit Cash and cash equivalents (1000); credit Accounts receivable (1100) for allocated funds; credit Customer advances and unapplied receipts (2300) for any unallocated balance.
+- Each generated journal carries a source type and source ID protected by the organization-scoped unique key. The journal, business state change, and audit events commit or roll back together.
+
+These are initial default account-code mappings from the starter chart. Organizations with a customized chart still need an explicit account-mapping settings interface before this flow should be treated as fully configurable. Payment-method-specific bank accounts, tax jurisdiction configuration, supplier bills, GRNI, inventory/COGS journals, and period controls remain subsequent work.
