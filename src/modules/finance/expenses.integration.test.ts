@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createExpenseDraft, listExpenses, submitExpenseForApproval } from "./expenses";
+import { createExpenseDraft, listExpenses, submitExpenseForApproval, recordExpenseReimbursement, listExpensePayments } from "./expenses";
 import { decideApprovalRequest } from "@/modules/approvals/approval-service";
 
 const organizationIds: string[] = [];
@@ -69,6 +69,8 @@ describe("expense management", () => {
     const expenseAccount = await prisma.chartOfAccount.create({ data: { organizationId: organization.id, code: "6000", name: "Operating expenses", type: "EXPENSE" } });
     await prisma.chartOfAccount.create({ data: { organizationId: organization.id, code: "2400", name: "Employee reimbursements payable", type: "LIABILITY" } });
     await prisma.ledgerAccountMapping.create({ data: { organizationId: organization.id, key: "OPERATING_EXPENSE", accountId: expenseAccount.id } });
+    const cashAccount = await prisma.chartOfAccount.create({ data: { organizationId: organization.id, code: "1000", name: "Cash", type: "ASSET" } });
+    await prisma.ledgerAccountMapping.create({ data: { organizationId: organization.id, key: "CASH", accountId: cashAccount.id } });
     await prisma.approvalWorkflow.create({
       data: {
         organizationId: organization.id,
@@ -84,7 +86,7 @@ describe("expense management", () => {
       ...tenant,
       userId: approver.id,
       membershipId: membership.id,
-      permissions: new Set([PERMISSIONS.approvalsDecide]),
+      permissions: new Set([PERMISSIONS.approvalsDecide, PERMISSIONS.expensesManage, PERMISSIONS.expensesRead]),
     };
     const decision = await decideApprovalRequest(approverTenant, request.id, { decision: "APPROVE", comment: "Valid business expense." });
     expect(decision.status).toBe("APPROVED");
@@ -94,5 +96,14 @@ describe("expense management", () => {
     expect(expenseJournal.lines.reduce((sum, line) => sum + Number(line.debit), 0)).toBe(12500.5);
     expect(expenseJournal.lines.reduce((sum, line) => sum + Number(line.credit), 0)).toBe(12500.5);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "Expense", entityId: expense.id } })).toBe(3);
+    const payment = await recordExpenseReimbursement(approverTenant, expense.id, { paymentNumber: "PAY-001", paymentMethod: "Bank transfer", reference: "TRX-123", paidAt: "2026-12-20" });
+    expect(payment.amount.toString()).toBe("12500.5");
+    expect((await prisma.expense.findUniqueOrThrow({ where: { id: expense.id } })).status).toBe("REIMBURSED");
+    expect(await listExpensePayments(approverTenant)).toHaveLength(1);
+    const reimbursementJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "EXPENSE_REIMBURSEMENT", sourceId: payment.id }, include: { lines: true } });
+    expect(reimbursementJournal.status).toBe("POSTED");
+    expect(reimbursementJournal.lines.reduce((sum, line) => sum + Number(line.debit), 0)).toBe(12500.5);
+    expect(reimbursementJournal.lines.reduce((sum, line) => sum + Number(line.credit), 0)).toBe(12500.5);
+    await expect(recordExpenseReimbursement(approverTenant, expense.id, { paymentNumber: "PAY-002", paymentMethod: "Cash" })).rejects.toThrow("Only approved, unpaid expenses");
   });
 });
