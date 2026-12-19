@@ -40,7 +40,15 @@ enum SalesOrderStatus {
   COMPLETED
 }
 
-enum SalesInvoiceStatus {\n  DRAFT\n  ISSUED\n  PARTIALLY_PAID\n  PAID\n  VOID\n}\n\nenum StockReservationStatus {
+enum SalesInvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  VOID
+}
+
+enum StockReservationStatus {
   ACTIVE
   RELEASED
   FULFILLED
@@ -421,7 +429,8 @@ model SalesInvoiceLine {
   @@index([organizationId, dispatchLineId])
   @@index([organizationId, invoiceId])
 }
-\nmodel PurchaseOrder {
+
+model PurchaseOrder {
   id             String              @id @default(cuid())
   organizationId String
   supplierId     String
