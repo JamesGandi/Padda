@@ -27,6 +27,8 @@ describe("customer and supplier master data", () => {
     const supplier = await createSupplier(tenant, { code: "sup-001", name: "Grain Partners" });
     await prisma.customer.create({ data: { organizationId: other.id, code: "CUS-001", name: "Other tenant customer" } });
     expect((await listCustomers(tenant)).map((row) => row.id)).toEqual([customer.id]);
+    expect((await listCustomers(tenant, "northern")).map((row) => row.id)).toEqual([customer.id]);
+    expect((await listSuppliers(tenant, "grain")).map((row) => row.id)).toEqual([supplier.id]);
     expect((await listSuppliers(tenant)).map((row) => row.id)).toEqual([supplier.id]);
     expect(customer.email).toBe("buyer@example.com");
     await expect(createCustomer(tenant, { code: "CUS-001", name: "Duplicate" })).rejects.toBeInstanceOf(BusinessContactCodeUnavailableError);
