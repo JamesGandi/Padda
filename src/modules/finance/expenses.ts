@@ -221,3 +221,28 @@ export async function listExpensePayments(tenant: TenantContext) {
     take: 500,
   });
 }
+
+
+/** Cancels an unsubmitted draft without deleting its audit trail. */
+export async function cancelExpenseDraft(tenant: TenantContext, expenseId: string) {
+  assertPermission(tenant, PERMISSIONS.expensesManage);
+  const id = expenseId.trim();
+  if (!id) throw new Error("An expense ID is required.");
+  return prisma.$transaction(async (tx) => {
+    const changed = await tx.expense.updateMany({
+      where: { id, organizationId: tenant.organizationId, status: "DRAFT" },
+      data: { status: "CANCELLED" },
+    });
+    if (changed.count !== 1) throw new Error("Only an existing draft expense can be cancelled.");
+    await tx.auditEvent.create({
+      data: {
+        organizationId: tenant.organizationId,
+        actorUserId: tenant.userId,
+        action: "finance.expense.draft_cancelled",
+        entityType: "Expense",
+        entityId: id,
+      },
+    });
+    return tx.expense.findFirstOrThrow({ where: { id, organizationId: tenant.organizationId } });
+  });
+}
