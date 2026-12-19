@@ -3,9 +3,9 @@ import "server-only";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession } from "@/lib/session";
-import { PERMISSIONS } from "@/lib/permissions";
+import { PERMISSION_DEFINITIONS } from "@/lib/permissions";
 
-export const ACTIVE_ORGANIZATION_COOKIE = "nexuserp_active_org";
+function membershipsOwnerRoleIds(roles: Array<{ role: { id: string; name: string; isSystem: boolean }; roleId: string }>): string[] {\n  return roles.filter((item) => item.role.isSystem && item.role.name === "Owner").map((item) => item.roleId);\n}\n\nexport const ACTIVE_ORGANIZATION_COOKIE = "nexuserp_active_org";
 
 export type TenantContext = {
   organizationId: string;
@@ -71,14 +71,23 @@ export async function requireTenantContext(): Promise<TenantContext> {
     ),
   );
 
-  // Backfill the newly introduced invoice permissions for existing built-in Owner roles.
-  const ownerRoleIds = membership.roles.filter((item) => item.role.isSystem && item.role.name === "Owner").map((item) => item.roleId);
-  const missingInvoicePermissions = [PERMISSIONS.invoicesRead, PERMISSIONS.invoicesManage].filter((key) => !permissions.has(key));
-  if (ownerRoleIds.length > 0 && missingInvoicePermissions.length > 0) {
-    const definitions = missingInvoicePermissions.map((key) => ({ key, description: key === PERMISSIONS.invoicesRead ? "View customer invoices." : "Create and issue customer invoices." }));
-    await prisma.permission.createMany({ data: definitions, skipDuplicates: true });
-    const permissionRows = await prisma.permission.findMany({ where: { key: { in: missingInvoicePermissions } }, select: { id: true, key: true } });
-    await prisma.rolePermission.createMany({ data: ownerRoleIds.flatMap((roleId) => permissionRows.map((permission) => ({ roleId, permissionId: permission.id }))), skipDuplicates: true });
+  // Keep built-in Owner roles current as the permission catalogue evolves.
+  const ownerRoleIds = membershipsOwnerRoleIds(membership.roles);
+  const knownPermissionKeys = PERMISSION_DEFINITIONS.map((permission) => permission.key);
+  const missingPermissions = PERMISSION_DEFINITIONS.filter((permission) => !permissions.has(permission.key));
+  if (ownerRoleIds.length > 0 && missingPermissions.length > 0) {
+    await prisma.permission.createMany({
+      data: missingPermissions.map((permission) => ({ key: permission.key, description: permission.description })),
+      skipDuplicates: true,
+    });
+    const permissionRows = await prisma.permission.findMany({
+      where: { key: { in: knownPermissionKeys } },
+      select: { id: true, key: true },
+    });
+    await prisma.rolePermission.createMany({
+      data: ownerRoleIds.flatMap((roleId) => permissionRows.map((permission) => ({ roleId, permissionId: permission.id }))),
+      skipDuplicates: true,
+    });
     for (const permission of permissionRows) permissions.add(permission.key);
   }
   return {
