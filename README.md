@@ -42,7 +42,7 @@ Start as a **modular monolith** with clear domain boundaries. Avoid premature mi
 
 ## Development status
 
-The repository contains a web shell, tenant-aware organization and permission scaffolding, inventory ledger services, costing policy controls, and pure FIFO / moving weighted-average calculation engines. The unit-test suite and CI validation are in place. Verified authentication, deployable database migrations, persistent inventory valuation posting, integration tests and deployment are still outstanding. Treat the current application as an early development build, not production software.
+The repository contains a web shell, tenant-aware organization and permission scaffolding, inventory ledger services, costing policy controls, and FIFO / moving weighted-average valuation workflows. Receipt, issue, manual adjustment, inter-warehouse transfer and physical-count reconciliation paths are designed to post stock and valuation atomically. Automated unit tests and CI checks cover the calculation and application build paths; database-backed integration coverage is not yet established. Verified authentication, a deployable migration history, production deployment and operational hardening remain outstanding. Treat the current application as an early development build, not production software.
 
 ## Local development
 
