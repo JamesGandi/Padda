@@ -60,3 +60,12 @@ The finance reporting workspace provides tenant-scoped management views derived 
 The financial reports page provides a CSV export for the selected date range and currency. The export uses the same tenant-scoped, permission-checked posted-ledger calculation as the on-screen report. It includes revenue, expenses, asset, liability and equity account rows, plus period profit, cumulative unclosed earnings and the balance-sheet difference.
 
 The CSV response is marked private and non-cacheable, includes a UTF-8 BOM for spreadsheet compatibility, and neutralizes formula-leading account text. It remains a management report export; it does not imply tax, statutory, consolidation or fiscal-close readiness.
+
+
+## Accounting periods and posting controls
+
+Organizations can define non-overlapping accounting periods with explicit start and end dates. A period can be closed only after all draft journals dated within it have been resolved. Closing and reopening are permission-gated and recorded in the organization audit log.
+
+Once an organization has configured its first accounting period, every journal posting (including reversal journals) must have a posting date inside a configured OPEN period. Dates outside configured periods and dates inside CLOSED periods are rejected. Organizations with no configured periods retain the legacy posting behaviour during rollout; administrators should configure periods before relying on period-based posting controls.
+
+This milestone provides posting-window controls, not a complete financial close. It does not yet generate closing journals, transfer retained earnings, finalize tax, or lock every non-ledger operational transaction. The schema change requires a reviewed migration baseline before production deployment; no production migration is implied by the schema update alone.
