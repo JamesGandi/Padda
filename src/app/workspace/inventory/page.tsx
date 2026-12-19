@@ -9,7 +9,7 @@ import { listWarehouses } from "@/modules/inventory/warehouses";
 import { listStockMovements } from "@/modules/inventory/stock-movements";
 import { listStockBalances } from "@/modules/inventory/stock-balance";
 import { getOrganizationCostingMethod } from "@/modules/inventory/costing-policy";
-import { createProductAction, createWarehouseAction, createStockMovementAction, transferStockAction, updateProductAction, archiveProductAction, updateWarehouseAction, archiveWarehouseAction, reconcileStockAction, setCostingMethodAction } from "./actions";
+import { createProductAction, createWarehouseAction, createStockMovementAction, postOpeningStockAction, transferStockAction, updateProductAction, archiveProductAction, updateWarehouseAction, archiveWarehouseAction, reconcileStockAction, setCostingMethodAction } from "./actions";
 
 function SectionHeading({ title, description }: { title: string; description: string }) {
   return (
@@ -398,6 +398,38 @@ export default async function InventoryPage({ searchParams }: Props) {
               </label>
               <button type="submit" className="mt-4 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Post movement</button>
             </form>
+
+            {canReceiveStock && (
+              <form action={postOpeningStockAction} className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+                <h3 className="mb-1 font-semibold">Opening stock balance</h3>
+                <p className="mb-3 text-xs text-slate-600">Enter existing stock when first setting up this product in Padda. This is posted as a valued receipt using the active FIFO or weighted-average policy.</p>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="text-xs font-semibold text-slate-600">Product
+                    <select name="productId" required className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
+                      {products.map((product) => <option key={product.id} value={product.id}>{product.sku} — {product.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-slate-600">Warehouse
+                    <select name="warehouseId" required className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
+                      {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {warehouse.name}</option>)}
+                    </select>
+                  </label>
+                  <label className="text-xs font-semibold text-slate-600">Opening quantity
+                    <input name="quantity" required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,4})?" placeholder="0.0000" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal" />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-600">Opening unit cost
+                    <input name="unitCost" required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,4})?" placeholder="0.00" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal" />
+                  </label>
+                  <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Opening reference
+                    <input name="reference" required maxLength={100} placeholder="e.g. OPEN-2026-001" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal" />
+                  </label>
+                </div>
+                <label className="mt-3 block text-xs font-semibold text-slate-600">Note (optional)
+                  <input name="note" maxLength={450} className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal" />
+                </label>
+                <button type="submit" className="mt-4 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Post opening balance</button>
+              </form>
+            )}
 
             {canAdjustStock && (
               <form action={transferStockAction} className="rounded-xl border border-slate-200 bg-white p-4">
