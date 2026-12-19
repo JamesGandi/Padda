@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { StockMovementType } from "@prisma/client";
+import { InventoryCostingMethod, StockMovementType } from "@prisma/client";
 import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -8,7 +8,8 @@ import { listProducts } from "@/modules/inventory/products";
 import { listWarehouses } from "@/modules/inventory/warehouses";
 import { listStockMovements } from "@/modules/inventory/stock-movements";
 import { listStockBalances } from "@/modules/inventory/stock-balance";
-import { createProductAction, createWarehouseAction, createStockMovementAction, transferStockAction, updateProductAction, archiveProductAction, updateWarehouseAction, archiveWarehouseAction, reconcileStockAction } from "./actions";
+import { getOrganizationCostingMethod } from "@/modules/inventory/costing-policy";
+import { createProductAction, createWarehouseAction, createStockMovementAction, transferStockAction, updateProductAction, archiveProductAction, updateWarehouseAction, archiveWarehouseAction, reconcileStockAction, setCostingMethodAction } from "./actions";
 
 function SectionHeading({ title, description }: { title: string; description: string }) {
   return (
@@ -31,6 +32,7 @@ const messages: Record<string, string> = {
   "transfer-fields": "Choose a product, source, destination and a valid quantity.",
   "transfer-same-warehouse": "Choose two different warehouses for a transfer.",
   "reconciliation-fields": "Choose a product and warehouse, then enter a valid non-negative physical count.",
+  "costing-fields": "Choose a costing method and provide a reason of at least five characters.",
 };
 
 export default async function InventoryPage({ searchParams }: Props) {
@@ -81,6 +83,7 @@ export default async function InventoryPage({ searchParams }: Props) {
   const canReceiveStock = hasPermission(tenant, PERMISSIONS.stockReceive);
   const canIssueStock = hasPermission(tenant, PERMISSIONS.stockIssue);
   const canAdjustStock = hasPermission(tenant, PERMISSIONS.stockAdjust);
+  const canManageCosting = hasPermission(tenant, PERMISSIONS.financeManage);
 
   const [products, warehouses, movements, balances] = await Promise.all([
     canReadProducts ? listProducts(tenant, { take: 100 }) : Promise.resolve([]),
@@ -88,6 +91,9 @@ export default async function InventoryPage({ searchParams }: Props) {
     canReadStock ? listStockMovements(tenant, { take: 100, productId: params.productId, warehouseId: params.warehouseId, type: movementType }) : Promise.resolve([]),
     canReadStock ? listStockBalances(tenant) : Promise.resolve([]),
   ]);
+  const organizationCostingMethod = canManageCosting
+    ? await getOrganizationCostingMethod(tenant)
+    : null;
 
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-5 py-10">
@@ -117,6 +123,52 @@ export default async function InventoryPage({ searchParams }: Props) {
           <p className="mt-2 text-3xl font-semibold tabular-nums">{canReadStock ? movements.length : "—"}</p>
         </article>
       </section>
+
+      {canManageCosting && (
+        <section className="mb-8">
+          <SectionHeading title="Inventory costing policy" description="Choose the default valuation method. Product overrides can use a different method or inherit this default." />
+          <div className="grid gap-4 lg:grid-cols-2">
+            <form action={setCostingMethodAction} className="rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="font-semibold">Organization default</h3>
+              <p className="mt-1 text-sm text-slate-500">Currently: {organizationCostingMethod === InventoryCostingMethod.FIFO ? "FIFO" : "Moving weighted average"}</p>
+              <label className="mt-3 block text-xs font-semibold text-slate-600">Default costing method
+                <select name="method" defaultValue={organizationCostingMethod ?? InventoryCostingMethod.WEIGHTED_AVERAGE} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                  <option value={InventoryCostingMethod.WEIGHTED_AVERAGE}>Moving weighted average</option>
+                  <option value={InventoryCostingMethod.FIFO}>FIFO</option>
+                </select>
+              </label>
+              <label className="mt-3 block text-xs font-semibold text-slate-600">Reason for change
+                <input name="reason" required minLength={5} maxLength={500} placeholder="Document why this policy is being set" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+              </label>
+              <button type="submit" className="mt-3 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Save organization default</button>
+            </form>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <h3 className="font-semibold">Product-level overrides</h3>
+              <p className="mt-1 text-sm text-slate-500">Products without an override inherit the organization default.</p>
+              {!canReadProducts || products.length === 0 ? (
+                <p className="mt-3 text-sm text-slate-500">No visible products available for overrides.</p>
+              ) : (
+                <div className="mt-3 max-h-80 space-y-3 overflow-y-auto">
+                  {products.map((product) => (
+                    <form key={product.id} action={setCostingMethodAction} className="grid gap-2 border-t border-slate-100 pt-3">
+                      <input type="hidden" name="productId" value={product.id} />
+                      <p className="text-sm font-medium">{product.sku} — {product.name}</p>
+                      <select name="method" defaultValue={product.costingMethod ?? "INHERIT"} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                        <option value="INHERIT">Inherit organization default</option>
+                        <option value={InventoryCostingMethod.WEIGHTED_AVERAGE}>Moving weighted average</option>
+                        <option value={InventoryCostingMethod.FIFO}>FIFO</option>
+                      </select>
+                      <input name="reason" required minLength={5} maxLength={500} placeholder="Reason for this policy" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                      <button type="submit" className="justify-self-start rounded-lg border border-emerald-800 px-3 py-2 text-xs font-semibold text-emerald-800">Save product policy</button>
+                    </form>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <p className="mt-3 text-xs text-slate-500">These settings establish policy only. Financial valuation posting is not yet active; existing stock movements are not retrospectively costed or changed.</p>
+        </section>
+      )}
 
       <section className="mb-8">
         <SectionHeading title="Product catalogue" description="The active product records available in this organization." />
