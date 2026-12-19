@@ -6,7 +6,7 @@ import type { TenantContext } from "@/lib/tenant";
 import { createPurchaseOrder, decidePurchaseOrder } from "@/modules/procurement/purchase-orders";
 import { receivePurchaseOrder } from "@/modules/procurement/goods-receipts";
 import { seedStarterChartOfAccounts } from "./general-ledger";
-import { createSupplierBillDraft, issueSupplierBill, listAccountsPayable } from "./accounts-payable";
+import { createSupplierBillDraft, issueSupplierBill, listAccountsPayable, recordSupplierPayment } from "./accounts-payable";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -45,6 +45,18 @@ describe("accounts payable and GRNI clearing", () => {
     expect(journal.lines.find((line) => line.account.code === "1300")?.debit.toString()).toBe("900");
     expect(journal.lines.find((line) => line.account.code === "2000")?.credit.toString()).toBe("6900");
     expect(await listAccountsPayable(tenant)).toHaveLength(1);
+    const payment = await recordSupplierPayment(tenant, { supplierId: supplier.id, paymentNumber: "PAY-AP-1", amount: "2000", currency: "NGN", paymentMethod: "BANK_TRANSFER", paidAt: "2026-12-19", allocations: [{ billId: bill.id, amount: "2000" }] });
+    expect(payment.allocations).toHaveLength(1);
+    const paymentJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "SUPPLIER_PAYMENT", sourceId: payment.id }, include: { lines: { include: { account: true } } } });
+    expect(paymentJournal.lines.find((line) => line.account.code === "2000")?.debit.toString()).toBe("2000");
+    expect(paymentJournal.lines.find((line) => line.account.code === "1000")?.credit.toString()).toBe("2000");
+    const outstanding = await listAccountsPayable(tenant);
+    expect(outstanding).toHaveLength(1);
+    expect(outstanding[0].outstandingAmount.toString()).toBe("4900");
+    const advance = await recordSupplierPayment(tenant, { supplierId: supplier.id, paymentNumber: "PAY-AP-2", amount: "500", currency: "NGN", paymentMethod: "BANK_TRANSFER", paidAt: "2026-12-19" });
+    const advanceJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "SUPPLIER_PAYMENT", sourceId: advance.id }, include: { lines: { include: { account: true } } } });
+    expect(advanceJournal.lines.find((line) => line.account.code === "1400")?.debit.toString()).toBe("500");
+    expect(advanceJournal.lines.find((line) => line.account.code === "1000")?.credit.toString()).toBe("500");
     await expect(issueSupplierBill(tenant, bill.id)).rejects.toThrow("Only draft supplier bills");
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.supplier_bill.issued", entityId: bill.id } })).toBe(1);
   });
