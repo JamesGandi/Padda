@@ -1,45 +1,35 @@
 # NexusERP
 
-NexusERP is the enterprise resource planning application being developed for the **Padda Universal Digital Operating System** vision. It is not intended to become a competing universal operating system or duplicate Padda's platform foundation.
+NexusERP is an ambitious, standalone enterprise resource planning system. It brings the core operations of a business into one coherent, extensible workspace: finance, sales, inventory, procurement, customer relationships, people and operational workflows.
 
-Padda is the broader platform: universal identity, personal and organizational workspaces, memberships, permissions, shared services, adaptive experiences, AI, APIs and an extensible application ecosystem. ERP is the first major enterprise application/workflow family in that ecosystem.
+The immediate goal is to build an excellent ERP product. Its architecture should also be modular and adaptable enough to support a broader platform evolution later, without making that future platform a dependency today.
 
-This repository is the focused ERP codebase. Its business domains should be capable of running during standalone development while remaining integration-ready for Padda's shared platform services.
+## Product direction
 
-## Product principles
+NexusERP should go beyond a collection of disconnected CRUD screens:
 
-- **Padda is the platform; NexusERP is the ERP application.** Avoid building parallel platform primitives that would compete with Padda.
-- **One connected business system:** finance, inventory, sales, purchasing, CRM, people and operations share coherent business records and workflows.
-- **Platform-owned identity:** in an integrated deployment, authentication and universal user identity come from Padda.
-- **Organization-aware:** ERP records are scoped to the organization/workspace context resolved by the host platform.
-- **Auditability:** important business actions are traceable.
-- **Mobile-first and adaptive:** workflows work across phone and desktop form factors.
-- **Offline-aware:** selected workflows can later support safe offline operation.
-- **Original implementation:** other ERP projects are architectural inspiration, not source-code to copy.
+- **Unified business model:** shared customers, products, suppliers, orders, stock and financial records across modules.
+- **Workflow-first operations:** connected processes, approvals, traceability and clear hand-offs between teams.
+- **Configurable by design:** support different business types and operating models without forking the codebase.
+- **Intelligent assistance:** build clean, permission-aware data and service boundaries that can support AI assistance, automation and natural-language analytics later.
+- **Adaptive experience:** usable on phones, tablets and desktop, with interfaces shaped around the task.
+- **Reliable by default:** auditable records, tenant isolation, transactional operations and explicit business invariants.
+- **Progressive offline capability:** identify workflows that can safely tolerate offline capture and later synchronization.
 
 ## Architecture direction
 
-Start as a **modular monolith** with clear ERP domain boundaries. Do not split into microservices prematurely.
+Start as a **modular monolith** with clear domain boundaries. Avoid premature microservices. Keep platform-level concerns such as identity, organizations, workspaces and permissions behind replaceable application services so the product can evolve without rewriting ERP domains.
 
-### Platform boundary
+## Core ERP domains
 
-Padda should own the universal capabilities:
-- User identity, authentication and sessions
-- Personal and organizational workspaces
-- Organization lifecycle and membership
-- Cross-application roles, permissions and policy
-- Global navigation, adaptive experience and application discovery
-- Shared notifications, files, AI, integrations and platform APIs
-
-NexusERP should own ERP capabilities:
-- Product and service catalogue
-- Inventory, warehouses and stock ledger
-- Sales, quotations, orders and POS
-- Procurement, suppliers and purchase orders
-- Accounting, journals, receivables, payables and financial reports
-- ERP-specific workflows, operational analytics and business rules
-
-NexusERP may define local development adapters and ERP-specific permission names, but production integration must resolve identity, organization/workspace context and platform permissions through Padda contracts. Do not introduce a second production login, user directory, organization registry or universal workspace system here.
+1. Inventory: products, warehouses, stock movements and valuation
+2. Sales: customers, quotations, orders, invoicing and POS
+3. Procurement: suppliers, purchase orders and receiving
+4. Finance: chart of accounts, journals, invoices, payments and reports
+5. CRM: leads, opportunities and customer activity
+6. People: employees, leave and payroll foundations
+7. Workflow: approvals, automation and business process orchestration
+8. Analytics: operational dashboards and cross-module reporting
 
 ## Planned stack
 
@@ -47,26 +37,13 @@ NexusERP may define local development adapters and ERP-specific permission names
 - Domain layer: TypeScript modules
 - Database: PostgreSQL
 - Data access: Prisma
-- Authentication and platform context: Padda platform integration (provider/contract to be confirmed)
 - Background work: durable workflow runner when required
 - Deployment: cloud-portable
 
-## ERP modules
-
-1. Inventory: products, warehouses, stock movements and valuation
-2. Sales: customers, quotations, orders, invoicing and POS
-3. Procurement: suppliers, purchase orders and receiving
-4. Finance: chart of accounts, journals, invoices, payments and reports
-5. CRM: leads, opportunities and customer activity
-6. People: employee operations and payroll foundations
-7. ERP workflow: approvals and business process orchestration
-
 ## Development status
 
-The repository contains a web shell, initial ERP data models, inventory ledger services, and early organization/permission scaffolding. The latter is currently a development bootstrap and must be adapted to Padda-owned identity and organization services before production integration.
-
-No production-ready authentication, database migration, automated test suite or deployment has yet been verified.
+The repository contains a web shell, initial tenant-aware data models, inventory ledger services, and early organization/permission scaffolding. Authentication, migrations, automated tests and deployment have not yet been verified. Treat the current application as an early development build, not production software.
 
 ## Local development
 
-See the architecture, database and security documents for current setup and implementation boundaries.
+See the architecture, database, security and roadmap documents for implementation details and current constraints.
