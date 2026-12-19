@@ -12,7 +12,8 @@
     "db:migrate": "prisma migrate dev",
     "db:studio": "prisma studio",
     "test": "vitest run",
-    "db:migration-draft": "prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script"
+    "db:migration-draft": "prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
     "lucide-react": "^0.468.0",
