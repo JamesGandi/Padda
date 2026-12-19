@@ -8,6 +8,8 @@ import { createWarehouse, updateWarehouse, archiveWarehouse, WarehouseCodeUnavai
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { StockMovementType } from "@prisma/client";
 import { createStockMovement, transferStock, reconcileStock } from "@/modules/inventory/stock-movements";
+import { setCostingMethod } from "@/modules/inventory/costing-policy";
+import { InventoryCostingMethod } from "@prisma/client";
 
 export async function createProductAction(formData: FormData): Promise<void> {
   const sku = String(formData.get("sku") ?? "").trim();
@@ -228,4 +230,36 @@ export async function reconcileStockAction(formData: FormData): Promise<void> {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
     throw error;
   }
+}
+
+
+export async function setCostingMethodAction(formData: FormData): Promise<void> {
+  const productId = String(formData.get("productId") ?? "").trim();
+  const rawMethod = String(formData.get("method") ?? "").trim();
+  const reason = String(formData.get("reason") ?? "").trim();
+  const method = rawMethod === "INHERIT"
+    ? null
+    : rawMethod as InventoryCostingMethod;
+
+  if (!reason || (rawMethod !== "INHERIT" && !Object.values(InventoryCostingMethod).includes(method as InventoryCostingMethod))) {
+    redirect("/workspace/inventory?error=costing-fields");
+  }
+
+  try {
+    const tenant = await requireTenantContext();
+    await setCostingMethod(tenant, {
+      ...(productId ? { productId } : {}),
+      method,
+      reason,
+    });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
+    if (error instanceof Error && error.message.includes("costing")) {
+      redirect("/workspace/inventory?error=costing-fields");
+    }
+    throw error;
+  }
+
+  revalidatePath("/workspace/inventory");
+  redirect("/workspace/inventory?updated=costing");
 }
