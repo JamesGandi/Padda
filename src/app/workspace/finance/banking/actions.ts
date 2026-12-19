@@ -25,12 +25,29 @@ export async function createBankAccountAction(formData: FormData): Promise<void>
   redirect("/workspace/finance/banking?created=1");
 }
 
+function parseCsvLine(line: string): string[] {
+  const fields: string[] = [];
+  let value = "";
+  let quoted = false;
+  for (let index = 0; index < line.length; index += 1) {
+    const character = line[index];
+    if (character === "\\\"") {
+      if (quoted && line[index + 1] === "\\\"") { value += "\\\""; index += 1; }
+      else quoted = !quoted;
+    } else if (character === "," && !quoted) { fields.push(value.trim()); value = ""; }
+    else value += character;
+  }
+  if (quoted) throw new Error("Statement CSV contains an unclosed quoted field.");
+  fields.push(value.trim());
+  return fields;
+}
+
 export async function importBankStatementAction(formData: FormData): Promise<void> {
   const bankAccountId = String(formData.get("bankAccountId") ?? "");
   const raw = String(formData.get("statementCsv") ?? "");
   try {
     const rows = raw.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => {
-      const fields = line.split(",").map((field) => field.trim());
+      const fields = parseCsvLine(line);
       if (fields.length !== 6) throw new Error("Each CSV row must contain date,description,reference,amount,currency,direction.");
       const [transactionDate, description, reference, amount, currency, direction] = fields;
       if (direction !== "DEBIT" && direction !== "CREDIT") throw new Error("Direction must be DEBIT or CREDIT.");
