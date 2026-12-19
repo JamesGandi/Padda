@@ -99,6 +99,12 @@ enum DocumentStatus {
   DELETED
 }
 
+enum EmployeeStatus {
+  ACTIVE
+  ON_LEAVE
+  TERMINATED
+}
+
 model Organization {
   id          String       @id @default(cuid())
   name        String
@@ -144,6 +150,7 @@ model Organization {
   expenses Expense[]
   expensePayments ExpensePayment[]
   expenseDocuments ExpenseDocument[]
+  employees Employee[]
 
   @@index([createdAt])
 }
@@ -169,6 +176,7 @@ model User {
   expensesCreated Expense[] @relation("ExpenseCreator")
   expensePaymentsMade ExpensePayment[] @relation("ExpensePaymentActor")
   expenseDocumentsAttached ExpenseDocument[]
+  employeeProfiles Employee[]
 }
 
 /// Personal Padda experience settings, independent of organization membership.
@@ -194,6 +202,35 @@ model PersonalWorkspace {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Organization-owned workforce profile, optionally linked to a Padda identity.
+/// Employment records are distinct from memberships: a worker need not have a login.
+model Employee {
+  id             String         @id @default(cuid())
+  organizationId String
+  employeeNumber String
+  userId         String?
+  firstName      String
+  lastName       String
+  workEmail      String?
+  phone          String?
+  jobTitle       String
+  department     String?
+  employmentType String         @default("FULL_TIME")
+  status         EmployeeStatus @default(ACTIVE)
+  startDate      DateTime
+  endDate        DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user           User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, employeeNumber])
+  @@unique([organizationId, userId])
+  @@index([organizationId, status, lastName, firstName])
+  @@index([organizationId, department, status])
 }
 
 /// Tenant-owned document metadata. The storage key is opaque and must never be
