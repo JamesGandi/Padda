@@ -7,6 +7,7 @@ import { createSalesOrder, listSalesOrders, SalesOrderNumberUnavailableError } f
 import { cancelSalesOrder, confirmSalesOrder } from "./stock-reservations";
 import { dispatchSalesOrder } from "./sales-dispatch";
 import { createSalesInvoiceDraft, issueSalesInvoice } from "./sales-invoices";
+import { recordCustomerPayment, listAccountsReceivable } from "@/modules/finance/accounts-receivable";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -14,6 +15,7 @@ const userIds: string[] = [];
 describe("sales order foundation", () => {
   afterAll(async () => {
     for (const id of organizationIds) {
+      await prisma.customerPayment.deleteMany({ where: { organizationId: id } }).catch(() => undefined);
       await prisma.salesInvoice.deleteMany({ where: { organizationId: id } }).catch(() => undefined);
       await prisma.salesOrderDispatch.deleteMany({ where: { organizationId: id } }).catch(() => undefined);
       await prisma.organization.delete({ where: { id } }).catch(() => undefined);
@@ -32,7 +34,7 @@ describe("sales order foundation", () => {
     const customer = await prisma.customer.create({ data: { organizationId: organization.id, code: "CUS-1", name: "Northern Stores" } });
     const foreignCustomer = await prisma.customer.create({ data: { organizationId: other.id, code: "CUS-1", name: "Foreign Customer" } });
     const product = await prisma.product.create({ data: { organizationId: organization.id, sku: "SKU-1", name: "Rice 50kg" } });
-    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.salesRead, PERMISSIONS.salesManage, PERMISSIONS.stockRead, PERMISSIONS.stockIssue, PERMISSIONS.invoicesRead, PERMISSIONS.invoicesManage]) };
+    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.salesRead, PERMISSIONS.salesManage, PERMISSIONS.stockRead, PERMISSIONS.stockIssue, PERMISSIONS.invoicesRead, PERMISSIONS.invoicesManage, PERMISSIONS.financeRead, PERMISSIONS.financeManage]) };
     const order = await createSalesOrder(tenant, { customerId: customer.id, orderNumber: "so-001", lines: [{ productId: product.id, quantity: "2", unitPrice: "12500.50" }, { description: "Delivery", quantity: "1", unitPrice: "500" }] });
     expect(order.orderNumber).toBe("SO-001");
     expect(order.status).toBe("DRAFT");
@@ -87,6 +89,17 @@ describe("sales order foundation", () => {
     await expect(createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-003", lines: [{ dispatchLineId: dispatchLine.id, quantity: "0.1" }] })).rejects.toThrow("Invoice quantity exceeds dispatched quantity not yet invoiced.");
     await expect(issueSalesInvoice(tenant, firstInvoice.id)).rejects.toThrow("Only draft invoices can be issued.");
     await expect(createSalesInvoiceDraft({ ...tenant, permissions: new Set([PERMISSIONS.salesManage]) }, { salesOrderId: second.id, invoiceNumber: "INV-004", lines: [{ dispatchLineId: dispatchLine.id, quantity: "1" }] })).rejects.toBeInstanceOf(ForbiddenPermissionError);
+    const firstPayment = await recordCustomerPayment(tenant, { customerId: customer.id, paymentNumber: "RCPT-001", amount: "5", paymentMethod: "BANK_TRANSFER", allocations: [{ invoiceId: firstInvoice.id, amount: "5" }] });
+    expect(firstPayment.allocations).toHaveLength(1);
+    expect((await prisma.salesInvoice.findUniqueOrThrow({ where: { id: firstInvoice.id } })).status).toBe("PARTIALLY_PAID");
+    const secondPayment = await recordCustomerPayment(tenant, { customerId: customer.id, paymentNumber: "RCPT-002", amount: "5.75", paymentMethod: "BANK_TRANSFER", allocations: [{ invoiceId: firstInvoice.id, amount: "5.75" }] });
+    expect(secondPayment.allocations[0].invoice.status).toBe("PAID");
+    await expect(recordCustomerPayment(tenant, { customerId: customer.id, paymentNumber: "RCPT-003", amount: "1", paymentMethod: "CASH", allocations: [{ invoiceId: firstInvoice.id, amount: "0.01" }] })).rejects.toThrow("Only issued or partially paid invoices can receive payments.");
+    const receivables = await listAccountsReceivable(tenant);
+    expect(receivables.find((invoice) => invoice.id === firstInvoice.id)?.outstandingAmount.toString()).toBe("0");
+    expect(receivables.find((invoice) => invoice.id === balanceInvoice.id)?.outstandingAmount.toString()).toBe("10");
+    await expect(recordCustomerPayment({ ...tenant, permissions: new Set([PERMISSIONS.financeRead]) }, { customerId: customer.id, paymentNumber: "RCPT-004", amount: "1", paymentMethod: "CASH", allocations: [] })).rejects.toBeInstanceOf(ForbiddenPermissionError);
+
 
     expect(await prisma.stockMovement.count({ where: { organizationId: organization.id } })).toBe(3);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "sales.dispatch.posted" } })).toBe(2);
