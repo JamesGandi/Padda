@@ -178,3 +178,43 @@ export async function listBankReconciliations(tenant: TenantContext, bankAccount
     take: 50,
   });
 }
+
+
+/**
+ * Ledger-side review for a reconciliation period. These posted bank-account
+ * lines have no linked statement row and may indicate missing imports,
+ * timing differences, or an incorrectly posted bank entry.
+ */
+export async function findUnmatchedBankLedgerLines(tenant: TenantContext, reconciliationId: string) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  const session = await prisma.bankReconciliation.findFirst({
+    where: { id: reconciliationId, organizationId: tenant.organizationId },
+    include: { bankAccount: { select: { accountId: true, currency: true } } },
+  });
+  if (!session) throw new Error("Reconciliation session not found.");
+  const lines = await prisma.journalEntryLine.findMany({
+    where: {
+      organizationId: tenant.organizationId,
+      accountId: session.bankAccount.accountId,
+      bankTransaction: null,
+      journalEntry: {
+        status: "POSTED",
+        currency: session.bankAccount.currency,
+        postingDate: { gte: session.periodStart, lte: session.periodEnd },
+      },
+    },
+    include: {
+      journalEntry: { select: { journalNumber: true, description: true, postingDate: true } },
+    },
+    orderBy: [{ journalEntry: { postingDate: "asc" } }, { lineNumber: "asc" }],
+    take: 200,
+  });
+  return lines.map((line) => ({
+    id: line.id,
+    journalNumber: line.journalEntry.journalNumber,
+    description: line.journalEntry.description,
+    postingDate: line.journalEntry.postingDate,
+    debit: line.debit.toString(),
+    credit: line.credit.toString(),
+  }));
+}
