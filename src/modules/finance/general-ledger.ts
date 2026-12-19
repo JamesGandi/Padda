@@ -152,11 +152,11 @@ export async function seedStarterChartOfAccounts(tenant: TenantContext) {
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
-export async function getTrialBalance(tenant: TenantContext, asOf?: Date) {
+export async function getTrialBalance(tenant: TenantContext, asOf?: Date, currency = "NGN") {
   assertPermission(tenant, PERMISSIONS.ledgerRead);
-  if (asOf && !Number.isFinite(asOf.getTime())) throw new Error("Trial balance date is invalid.");
+  if (asOf && !Number.isFinite(asOf.getTime())) throw new Error("Trial balance date is invalid.");\n  const normalizedCurrency = currency.trim().toUpperCase();\n  if (!/^[A-Z]{3}$/.test(normalizedCurrency)) throw new Error("Trial balance currency must be a three-letter ISO currency code.");
   const accounts = await prisma.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, isActive: true }, orderBy: [{ code: "asc" }] });
-  const lines = await prisma.journalEntryLine.findMany({ where: { organizationId: tenant.organizationId, journalEntry: { organizationId: tenant.organizationId, status: JournalEntryStatus.POSTED, ...(asOf ? { postingDate: { lte: asOf } } : {}) } }, select: { accountId: true, debit: true, credit: true } });
+  const lines = await prisma.journalEntryLine.findMany({ where: { organizationId: tenant.organizationId, journalEntry: { organizationId: tenant.organizationId, status: JournalEntryStatus.POSTED, currency: normalizedCurrency, ...(asOf ? { postingDate: { lte: asOf } } : {}) } }, select: { accountId: true, debit: true, credit: true } });
   const balances = new Map<string, { debit: Prisma.Decimal; credit: Prisma.Decimal }>();
   for (const line of lines) {
     const balance = balances.get(line.accountId) ?? { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) };
@@ -170,5 +170,5 @@ export async function getTrialBalance(tenant: TenantContext, asOf?: Date) {
     return { accountId: account.id, code: account.code, name: account.name, type: account.type, debit: net.gt(0) ? net : new Prisma.Decimal(0), credit: net.lt(0) ? net.abs() : new Prisma.Decimal(0) };
   });
   const totals = rows.reduce((sum, row) => ({ debit: sum.debit.plus(row.debit), credit: sum.credit.plus(row.credit) }), { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) });
-  return { asOf: asOf ?? new Date(), rows, totals, isBalanced: totals.debit.equals(totals.credit) };
+  return { asOf: asOf ?? new Date(), currency: normalizedCurrency, rows, totals, isBalanced: totals.debit.equals(totals.credit) };
 }
