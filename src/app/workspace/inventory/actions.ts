@@ -7,7 +7,7 @@ import { createProduct, updateProduct, archiveProduct, ProductSkuUnavailableErro
 import { createWarehouse, updateWarehouse, archiveWarehouse, WarehouseCodeUnavailableError } from "@/modules/inventory/warehouses";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { StockMovementType } from "@prisma/client";
-import { createStockMovement, transferStock, reconcileStock } from "@/modules/inventory/stock-movements";
+import { createStockMovement, reconcileStock } from "@/modules/inventory/stock-movements";
 import { postValuedStockMovement, postValuedStockTransfer } from "@/modules/inventory/valuation-posting";
 import { setCostingMethod } from "@/modules/inventory/costing-policy";
 import { InventoryCostingMethod } from "@prisma/client";
