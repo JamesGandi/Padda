@@ -96,15 +96,18 @@ describe("expense management", () => {
     expect(expenseJournal.lines.reduce((sum, line) => sum + Number(line.debit), 0)).toBe(12500.5);
     expect(expenseJournal.lines.reduce((sum, line) => sum + Number(line.credit), 0)).toBe(12500.5);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "Expense", entityId: expense.id } })).toBe(3);
-    const payment = await recordExpenseReimbursement(approverTenant, expense.id, { paymentNumber: "PAY-001", paymentMethod: "Bank transfer", reference: "TRX-123", paidAt: "2026-12-20" });
-    expect(payment.amount.toString()).toBe("12500.5");
+    const payment = await recordExpenseReimbursement(approverTenant, expense.id, { paymentNumber: "PAY-001", paymentMethod: "Bank transfer", amount: "5000", reference: "TRX-123", paidAt: "2026-12-20" });
+    expect(payment.amount.toString()).toBe("5000");
+    expect((await prisma.expense.findUniqueOrThrow({ where: { id: expense.id } })).status).toBe("APPROVED");
+    const secondPayment = await recordExpenseReimbursement(approverTenant, expense.id, { paymentNumber: "PAY-002", paymentMethod: "Bank transfer", amount: "7500.5", paidAt: "2026-12-21" });
+    expect(secondPayment.amount.toString()).toBe("7500.5");
     expect((await prisma.expense.findUniqueOrThrow({ where: { id: expense.id } })).status).toBe("REIMBURSED");
-    expect(await listExpensePayments(approverTenant)).toHaveLength(1);
-    const reimbursementJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "EXPENSE_REIMBURSEMENT", sourceId: payment.id }, include: { lines: true } });
+    expect(await listExpensePayments(approverTenant)).toHaveLength(2);
+    const reimbursementJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "EXPENSE_REIMBURSEMENT", sourceId: secondPayment.id }, include: { lines: true } });
     expect(reimbursementJournal.status).toBe("POSTED");
     expect(reimbursementJournal.lines.reduce((sum, line) => sum + Number(line.debit), 0)).toBe(12500.5);
     expect(reimbursementJournal.lines.reduce((sum, line) => sum + Number(line.credit), 0)).toBe(12500.5);
-    await expect(recordExpenseReimbursement(approverTenant, expense.id, { paymentNumber: "PAY-002", paymentMethod: "Cash" })).rejects.toThrow("Only approved, unpaid expenses");
+    await expect(recordExpenseReimbursement(approverTenant, expense.id, { paymentNumber: "PAY-003", paymentMethod: "Cash", amount: "1" })).rejects.toThrow("Only approved, unpaid expenses");
   });
 
   it("cancels only draft expenses and retains an audit event", async () => {
