@@ -30,7 +30,7 @@ export function InvitationForm({ roles }: { roles: RoleOption[] }) {
     <div className="space-y-3">
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
         <label className="block text-sm font-medium text-slate-700">Email address<input type="email" required maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="colleague@company.com" className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm" /></label>
-        <label className="block text-sm font-medium text-slate-700">Organization role<select required value={roleId} onChange={(event) => setRoleId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">{roles.map((role) => <option key={role.id} value={role.id}>{role.name}{role.isSystem ? " (system)" : ""}</option>)}</select></label>
+        <label className="block text-sm font-medium text-slate-700">Organization role<select required value={roleId} onChange={(event) => setRoleId(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">{roles.filter((role) => !role.isSystem).map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select></label>
         <button type="submit" disabled={pending || !roleId} className="self-end rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{pending ? "Creating…" : "Create invitation"}</button>
       </form>
       {result?.error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">{result.error}</p>}
