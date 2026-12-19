@@ -34,7 +34,7 @@ export async function importBankStatementAction(formData: FormData): Promise<voi
       if (fields.length !== 6) throw new Error("Each CSV row must contain date,description,reference,amount,currency,direction.");
       const [transactionDate, description, reference, amount, currency, direction] = fields;
       if (direction !== "DEBIT" && direction !== "CREDIT") throw new Error("Direction must be DEBIT or CREDIT.");
-      return { transactionDate, description, reference, amount, currency, direction };
+      return { transactionDate, description, reference, amount, currency, direction: direction as "DEBIT" | "CREDIT" };
     });
     await importBankTransactions(await requireTenantContext(), bankAccountId, rows);
   } catch (error) {
