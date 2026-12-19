@@ -5,7 +5,7 @@ import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { createSalesOrder, listSalesOrders, SalesOrderNumberUnavailableError } from "./sales-orders";
 import { cancelSalesOrder, confirmSalesOrder } from "./stock-reservations";
-import { dispatchSalesOrder } from "./sales-dispatch";
+import { dispatchSalesOrder } from "./sales-dispatch";\nimport { createSalesInvoiceDraft, issueSalesInvoice } from "./sales-invoices";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -13,7 +13,7 @@ const userIds: string[] = [];
 describe("sales order foundation", () => {
   afterAll(async () => {
     for (const id of organizationIds) {
-      await prisma.salesOrderDispatch.deleteMany({ where: { organizationId: id } }).catch(() => undefined);
+      await prisma.salesInvoice.deleteMany({ where: { organizationId: id } }).catch(() => undefined);\n      await prisma.salesOrderDispatch.deleteMany({ where: { organizationId: id } }).catch(() => undefined);
       await prisma.organization.delete({ where: { id } }).catch(() => undefined);
     }
     for (const id of userIds) await prisma.user.delete({ where: { id } }).catch(() => undefined);
@@ -30,7 +30,7 @@ describe("sales order foundation", () => {
     const customer = await prisma.customer.create({ data: { organizationId: organization.id, code: "CUS-1", name: "Northern Stores" } });
     const foreignCustomer = await prisma.customer.create({ data: { organizationId: other.id, code: "CUS-1", name: "Foreign Customer" } });
     const product = await prisma.product.create({ data: { organizationId: organization.id, sku: "SKU-1", name: "Rice 50kg" } });
-    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.salesRead, PERMISSIONS.salesManage, PERMISSIONS.stockRead, PERMISSIONS.stockIssue]) };
+    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.salesRead, PERMISSIONS.salesManage, PERMISSIONS.stockRead, PERMISSIONS.stockIssue, PERMISSIONS.invoicesRead, PERMISSIONS.invoicesManage]) };
     const order = await createSalesOrder(tenant, { customerId: customer.id, orderNumber: "so-001", lines: [{ productId: product.id, quantity: "2", unitPrice: "12500.50" }, { description: "Delivery", quantity: "1", unitPrice: "500" }] });
     expect(order.orderNumber).toBe("SO-001");
     expect(order.status).toBe("DRAFT");
@@ -70,6 +70,22 @@ describe("sales order foundation", () => {
     expect(endingBalance.quantityOnHand.toString()).toBe("1");
     expect(endingBalance.inventoryValue.toString()).toBe("100");
     await expect(dispatchSalesOrder(tenant, { salesOrderId: second.id, dispatchNumber: "DN-003", lines: [{ salesOrderLineId: confirmedSecond.lines[0].id, quantity: "1" }] })).rejects.toThrow("Only confirmed sales orders can be dispatched.");
+    const dispatchLine = finalDispatch.lines[0];
+    const firstInvoice = await createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-001", dueDate: "2027-01-15", lines: [{ dispatchLineId: dispatchLine.id, quantity: "1", taxRate: "7.5" }] });
+    expect(firstInvoice.status).toBe("DRAFT");
+    expect(firstInvoice.subtotal.toString()).toBe("10");
+    expect(firstInvoice.taxTotal.toString()).toBe("0.75");
+    expect(firstInvoice.total.toString()).toBe("10.75");
+    const issuedInvoice = await issueSalesInvoice(tenant, firstInvoice.id);
+    expect(issuedInvoice.status).toBe("ISSUED");
+    expect(issuedInvoice.issuedAt).toBeTruthy();
+    await expect(createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-002", lines: [{ dispatchLineId: dispatchLine.id, quantity: "4" }] })).rejects.toThrow("Invoice quantity exceeds dispatched quantity not yet invoiced.");
+    const balanceInvoice = await createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-002", lines: [{ dispatchLineId: dispatchLine.id, quantity: "3" }] });
+    await issueSalesInvoice(tenant, balanceInvoice.id);
+    await expect(createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-003", lines: [{ dispatchLineId: dispatchLine.id, quantity: "0.1" }] })).rejects.toThrow("Invoice quantity exceeds dispatched quantity not yet invoiced.");
+    await expect(issueSalesInvoice(tenant, firstInvoice.id)).rejects.toThrow("Only draft invoices can be issued.");
+    await expect(createSalesInvoiceDraft({ ...tenant, permissions: new Set([PERMISSIONS.salesManage]) }, { salesOrderId: second.id, invoiceNumber: "INV-004", lines: [{ dispatchLineId: dispatchLine.id, quantity: "1" }] })).rejects.toBeInstanceOf(ForbiddenPermissionError);
+
     expect(await prisma.stockMovement.count({ where: { organizationId: organization.id } })).toBe(3);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "sales.dispatch.posted" } })).toBe(2);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "sales.order.confirmed" } })).toBe(2);
