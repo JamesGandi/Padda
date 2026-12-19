@@ -128,7 +128,7 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Notification delivery
 - Versioned API and scoped credentials
 - Basic permission-aware AI integration boundary
-- Customers, suppliers, procurement, sales, invoicing, expenses and accounting
+- Expenses, accounting, financial reports, dashboard, employee records and approval workflows
 - Financial reports, dashboard, employee records and approval workflows
 - Broader tenant-isolation, concurrency, security and end-to-end tests
 
@@ -172,3 +172,11 @@ The Phase 1 foundation now includes separate organization-owned Customer and Sup
 - Dispatch records retain warehouse, order-line, reservation, and stock-movement traceability. A sales order becomes COMPLETED only after every reserved product line is fully fulfilled.
 - Cancelling a partially fulfilled confirmed order releases only the remaining active reservation; already dispatched goods and valuation records remain intact.
 - Customer invoicing, receivables, revenue recognition, tax treatment, and general-ledger posting remain separate controls and are not implied by dispatch.
+## Customer invoicing foundation
+
+- Draft invoices can be created only from quantities already dispatched against the same tenant's sales order; service lines and undispatched quantities cannot be billed through this workflow.
+- Invoice numbers are unique within an organization. Invoice lines snapshot description, unit price, quantity and the explicitly supplied tax rate so later order edits do not rewrite issued documents.
+- Issuance rechecks unbilled dispatch quantities inside a serializable transaction. Only issued, partially paid or paid invoices consume billable quantities; draft invoices are revalidated at issue time to prevent concurrent overbilling.
+- Partial invoicing is supported across multiple invoices for a dispatch line. Subtotal, tax and total use decimal arithmetic with four-place monetary rounding.
+- Tax rate is explicitly supplied per invoice line and defaults to zero; no jurisdiction-specific rate is assumed. Tax configuration, exemptions and compliance workflows remain future work.
+- Invoice issuance is audited and does not yet post accounts receivable, revenue, tax liabilities, customer payments or general-ledger entries. Those require a separate accounting subledger and posting workflow.
