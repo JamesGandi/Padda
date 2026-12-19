@@ -88,14 +88,14 @@ export default async function WorkspacePage({ searchParams }: Props) {
           ["Documents", "Organization files and document register", "Foundation", "/workspace/documents"],
           ["Notifications", "Private updates and approval alerts", "Foundation", "/workspace/notifications"],
           ["Approvals", "Review requests assigned to you", "ERP", "/workspace/approvals"],
-          ["People", "Team and workforce operations", "Planned", ""],
+          ["People", "Employee records, departments and employment status", "ERP", "/workspace/people"],
           ["Administration", "Members, roles and access control", "Member directory", "/workspace/settings/members"],
         ].map(([name, detail, status, href]) => (
           <article key={name} className="rounded-xl border border-slate-200 bg-white p-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{status}</p>
             <h3 className="mt-3 font-semibold">{name}</h3>
             <p className="mt-1 text-sm leading-5 text-slate-500">{detail}</p>
-            {href && <Link href={href} className="mt-4 inline-flex text-sm font-semibold text-emerald-800">{name === "Inventory" ? "Open inventory" : name === "Customers & suppliers" ? "Manage contacts" : name === "Sales" ? "Open sales" : name === "Procurement" ? "Open procurement" : name === "Finance" ? "Open finance" : name === "Expenses" ? "Manage expenses" : "Manage members"} →</Link>}
+            {href && <Link href={href} className="mt-4 inline-flex text-sm font-semibold text-emerald-800">{name === "Inventory" ? "Open inventory" : name === "Customers & suppliers" ? "Manage contacts" : name === "Sales" ? "Open sales" : name === "Procurement" ? "Open procurement" : name === "Finance" ? "Open finance" : name === "Expenses" ? "Manage expenses" : name === "People" ? "Manage people" : "Manage members"} →</Link>}
           </article>
         ))}
       </section>
