@@ -6,6 +6,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { listProducts } from "@/modules/inventory/products";
 import { listWarehouses } from "@/modules/inventory/warehouses";
 import { listStockMovements } from "@/modules/inventory/stock-movements";
+import { createProductAction, createWarehouseAction } from "./actions";
 
 function SectionHeading({ title, description }: { title: string; description: string }) {
   return (
@@ -16,7 +17,17 @@ function SectionHeading({ title, description }: { title: string; description: st
   );
 }
 
-export default async function InventoryPage() {
+type Props = { searchParams: Promise<{ error?: string; created?: string }> };
+
+const messages: Record<string, string> = {
+  "product-fields": "Enter a product SKU, name and unit.",
+  "product-sku": "That SKU is already used by another product in this organization.",
+  "warehouse-fields": "Enter a warehouse code and name.",
+  "warehouse-code": "That warehouse code is already used in this organization.",
+  forbidden: "Your role does not allow that operation.",
+};
+
+export default async function InventoryPage({ searchParams }: Props) {
   const session = await getCurrentSession();
   if (!session) redirect("/onboarding");
 
@@ -28,6 +39,16 @@ export default async function InventoryPage() {
     throw error;
   }
 
+  const params = await searchParams;
+  const errorMessage = params.error ? messages[params.error] : undefined;
+  const successMessage = params.created === "product"
+    ? "Product created successfully."
+    : params.created === "warehouse"
+      ? "Warehouse created successfully."
+      : undefined;
+
+  const canManageProducts = hasPermission(tenant, PERMISSIONS.productsManage);
+  const canManageWarehouses = hasPermission(tenant, PERMISSIONS.warehousesManage);
   const canReadProducts = hasPermission(tenant, PERMISSIONS.productsRead);
   const canReadWarehouses = hasPermission(tenant, PERMISSIONS.warehousesRead);
   const canReadStock = hasPermission(tenant, PERMISSIONS.stockRead);
@@ -49,6 +70,9 @@ export default async function InventoryPage() {
         <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">Tenant-secured view</span>
       </header>
 
+      {errorMessage && <p role="alert" className="mb-5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{errorMessage}</p>}
+      {successMessage && <p role="status" className="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{successMessage}</p>}
+
       <section className="mb-8 grid gap-4 sm:grid-cols-3">
         <article className="rounded-xl border border-slate-200 bg-white p-5">
           <p className="text-sm text-slate-500">Active products visible</p>
@@ -66,6 +90,20 @@ export default async function InventoryPage() {
 
       <section className="mb-8">
         <SectionHeading title="Product catalogue" description="The active product records available in this organization." />
+        {canManageProducts && (
+          <form action={createProductAction} className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-[1fr_2fr_100px_auto] sm:items-end">
+            <label className="text-xs font-semibold text-slate-600">SKU
+              <input name="sku" required maxLength={64} placeholder="SKU-001" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Product name
+              <input name="name" required maxLength={160} placeholder="Product name" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Unit
+              <input name="unit" required maxLength={24} defaultValue="pcs" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <button type="submit" className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Add product</button>
+          </form>
+        )}
         {!canReadProducts ? (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">You do not have permission to view products.</div>
         ) : products.length === 0 ? (
@@ -93,6 +131,20 @@ export default async function InventoryPage() {
 
       <section className="mb-8">
         <SectionHeading title="Warehouses" description="Storage locations registered for this organization." />
+        {canManageWarehouses && (
+          <form action={createWarehouseAction} className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-[120px_1fr_1fr_auto] md:items-end">
+            <label className="text-xs font-semibold text-slate-600">Code
+              <input name="code" required maxLength={32} placeholder="WH-01" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Warehouse name
+              <input name="name" required maxLength={120} placeholder="Main warehouse" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Address (optional)
+              <input name="address" maxLength={240} placeholder="Location" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
+            </label>
+            <button type="submit" className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Add warehouse</button>
+          </form>
+        )}
         {!canReadWarehouses ? (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">You do not have permission to view warehouses.</div>
         ) : warehouses.length === 0 ? (
