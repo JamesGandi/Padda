@@ -33,3 +33,22 @@ export async function setMembershipStatusAction(formData: FormData): Promise<voi
   revalidatePath("/workspace/settings/members");
   redirect("/workspace/settings/members?updated=membership");
 }
+
+export async function revokeInvitationAction(formData: FormData): Promise<void> {
+  const invitationId = String(formData.get("invitationId") ?? "").trim();
+  if (!invitationId) redirect("/workspace/settings/members?error=invitation-fields");
+
+  try {
+    const tenant = await requireTenantContext();
+    const { revokeOrganizationInvitation } = await import("@/modules/organizations/invitations");
+    await revokeOrganizationInvitation(tenant, invitationId);
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) {
+      redirect("/workspace/settings/members?error=forbidden");
+    }
+    redirect("/workspace/settings/members?error=invitation-policy");
+  }
+
+  revalidatePath("/workspace/settings/members");
+  redirect("/workspace/settings/members?updated=invitation");
+}
