@@ -1,16 +1,19 @@
-# Security and organization onboarding
+# Padda ID security and organization onboarding
 
 ## Identity and sessions
 
-NexusERP now has a database-backed session foundation in `src/lib/session.ts`:
+Padda uses a database-backed session foundation in `src/lib/session.ts`:
 
 - Session secrets are generated with a cryptographically secure random generator.
 - Only a SHA-256 hash of the opaque token is stored in PostgreSQL.
 - The browser cookie is HTTP-only, same-site and secure in production.
 - Sessions expire after 30 days and can be revoked server-side.
 - Session issuance accepts only a user ID supplied by a trusted authentication layer.
+- The Padda cookie name is `padda_session`; the previous `nexuserp_session` cookie is accepted temporarily for existing sessions and cleared when a new Padda session is issued or the current session is revoked.
 
-**Important:** This is the session infrastructure, not a complete sign-in system. Password verification, account registration, email verification, password reset, rate limiting and abuse controls still need a supported authentication provider or a separately reviewed identity implementation. Do not expose `issueSession` to a public request that accepts a user ID.
+The account security page at `/account/security` lists active sessions for the signed-in identity, identifies the current device, and allows an identity to revoke an individual other session or all other sessions. Server-side revocation is scoped by both user ID and session ID. The current session cannot be revoked through the remote-session action; use sign out for that.
+
+**Important:** This is session infrastructure, not a complete sign-in system. Password verification, account registration, email verification, password reset, rate limiting and abuse controls still need a supported authentication provider or a separately reviewed identity implementation. Do not expose `issueSession` to a public request that accepts a user ID.
 
 ## Tenant resolution
 
@@ -47,3 +50,4 @@ Organization creation atomically creates the organization, active owner membersh
 4. Add rate limiting, security headers, origin/CSRF protections where applicable, and security tests.
 5. Review session rotation, cleanup and suspicious-session controls.
 6. Validate migrations and end-to-end flows against a real PostgreSQL instance before deployment.
+7. Add MFA/passkeys and security notifications after the primary authentication provider is selected and configured.
