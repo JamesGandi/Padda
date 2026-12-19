@@ -156,3 +156,10 @@ The Phase 1 foundation now includes separate organization-owned Customer and Sup
 - Goods receipts support partial and final quantities, require an approved/partially received order, an active warehouse and outstanding product lines, and reject over-receipt.
 - Each receipt number is organization-unique; receipt creation, stock movement, FIFO layer or moving-average balance update, valuation entry, PO status update and audit event commit in one serializable transaction with bounded retry.
 - Received inventory is valued using the product costing override or organization default (FIFO or moving weighted average). Goods receipt does not post supplier liabilities; supplier bills and general-ledger posting remain separate workflows.
+## Sales confirmation and stock reservations
+
+- Draft sales orders can be confirmed against an active organization warehouse. Confirmation verifies the order is still a draft and checks available physical stock after subtracting active reservations.
+- Product quantities are reserved per sales-order line in a tenant-scoped reservation ledger. Service-only lines do not reserve inventory.
+- Reservation and order confirmation are committed together in a serializable transaction with bounded retry. Insufficient stock prevents confirmation; physical stock movements and inventory valuation remain unchanged.
+- Cancelling a draft or confirmed order atomically releases its active reservations and records an audit event. Released reservations remain in the ledger for traceability.
+- Dispatch is deliberately not implemented by confirmation: a later fulfilment workflow must consume reservations and post valued stock issues atomically.
