@@ -41,6 +41,7 @@ Invoice issuance and customer receipts now create their posted general-ledger jo
 
 - Issued sales invoice: debit Accounts receivable (1100), credit Sales revenue (4000), and credit Output tax payable (2100) only for the tax amount snapshotted on the invoice.
 - Customer receipt: debit Cash and cash equivalents (1000); credit Accounts receivable (1100) for allocated funds; credit Customer advances and unapplied receipts (2300) for any unallocated balance.
+- Inventory dispatch: debit Cost of goods sold (5000) and credit Inventory (1200) for the actual FIFO or weighted-average issue value. Zero-value dispatches do not create a zero-value journal.
 - Each generated journal carries a source type and source ID protected by the organization-scoped unique key. The journal, business state change, and audit events commit or roll back together.
 
 These are initial default account-code mappings from the starter chart. Organizations with a customized chart still need an explicit account-mapping settings interface before this flow should be treated as fully configurable. Payment-method-specific bank accounts, tax jurisdiction configuration, supplier bills, GRNI, inventory/COGS journals, and period controls remain subsequent work.
