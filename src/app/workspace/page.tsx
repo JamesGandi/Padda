@@ -23,7 +23,10 @@ export default async function WorkspacePage() {
           <h1 className="mt-2 text-2xl font-bold tracking-tight">{tenant.organizationName}</h1>
           <p className="mt-1 text-sm text-slate-500">/{tenant.organizationSlug} · Business workspace</p>
         </div>
-        <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">Workspace active</span>
+        <div className="flex items-center gap-3">
+          <Link href="/account/preferences" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Personal preferences</Link>
+          <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">Workspace active</span>
+        </div>
       </header>
       <section className="mt-8 rounded-2xl bg-emerald-950 p-7 text-white">
         <p className="text-xs font-semibold uppercase tracking-widest text-emerald-300">Your workspace is ready</p>
