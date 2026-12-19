@@ -57,6 +57,8 @@ describe("sales order foundation", () => {
     const partialReservation = await prisma.stockReservation.findUniqueOrThrow({ where: { salesOrderLineId: confirmedSecond.lines[0].id } });
     expect(partialReservation.fulfilledQuantity.toString()).toBe("2");
     expect(partialReservation.status).toBe("ACTIVE");
+    const competingOrder = await createSalesOrder(tenant, { customerId: customer.id, orderNumber: "SO-003", lines: [{ productId: product.id, quantity: "2", unitPrice: "10" }] });
+    await expect(confirmSalesOrder(tenant, competingOrder.id, warehouse.id)).rejects.toThrow("Insufficient available stock");
     const finalDispatch = await dispatchSalesOrder(tenant, { salesOrderId: second.id, dispatchNumber: "DN-002", lines: [{ salesOrderLineId: confirmedSecond.lines[0].id, quantity: "2" }] });
     expect(finalDispatch.lines).toHaveLength(1);
     expect((await prisma.salesOrder.findUniqueOrThrow({ where: { id: second.id } })).status).toBe("COMPLETED");
