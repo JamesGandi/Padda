@@ -19,11 +19,13 @@
 - [ ] Dashboard with meaningful, permission-aware business metrics
 
 ## Phase 2 — Inventory
-- [ ] Product and service catalogue CRUD
+- [x] Product catalogue create, update, search, list and archive services
 - [ ] Categories, units of measure and SKU/barcode support
-- [ ] Warehouse and location management
-- [ ] Receipts, issues, transfers and adjustments
-- [ ] Stock-on-hand and movement history
+- [x] Warehouse create, update, search, list and archive services
+- [ ] Warehouse locations and bin-level storage
+- [x] Permission-checked stock receipt, issue and adjustment ledger posting
+- [ ] Paired, atomic inter-warehouse transfer workflow
+- [x] Stock-on-hand balance query and filtered movement history
 - [ ] Reconciliation, costing and adjustment approvals
 
 ## Phase 3 — Sales and procurement
