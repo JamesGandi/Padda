@@ -93,4 +93,21 @@ describe("organization invitation integration", () => {
     const created = await createOrganizationInvitation(tenant, { email: invitee.email, roleId: role.id });
     await expect(acceptOrganizationInvitation(invitee.id, created.token)).rejects.toBeInstanceOf(InvitationError);
   });
+  it("does not allow invitation acceptance to reactivate a suspended membership", async () => {
+    const suffix = randomUUID();
+    const [inviter, invitee] = await Promise.all([
+      prisma.user.create({ data: { email: `suspender-${suffix}@example.invalid` } }),
+      prisma.user.create({ data: { email: `suspended-${suffix}@example.invalid`, emailVerifiedAt: new Date() } }),
+    ]);
+    userIds.push(inviter.id, invitee.id);
+    const organization = await prisma.organization.create({ data: { name: "Suspended invitation test", slug: `suspended-${suffix}` } });
+    organizationIds.push(organization.id);
+    const role = await prisma.role.create({ data: { organizationId: organization.id, name: "Staff" } });
+    const membership = await prisma.membership.create({ data: { organizationId: organization.id, userId: invitee.id, status: "SUSPENDED" } });
+    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: inviter.id, membershipId: "inviter-membership", permissions: new Set([PERMISSIONS.membersManage]) };
+    const invitation = await createOrganizationInvitation(tenant, { email: invitee.email, roleId: role.id });
+    await expect(acceptOrganizationInvitation(invitee.id, invitation.token)).rejects.toThrow("membership is suspended");
+    await expect(prisma.membership.findUnique({ where: { id: membership.id } })).resolves.toMatchObject({ status: "SUSPENDED" });
+  });
+
 });
