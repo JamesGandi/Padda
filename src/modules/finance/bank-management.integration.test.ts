@@ -85,6 +85,22 @@ describe("bank account and statement management", () => {
     expect(completed.closingBalance).toBe("3000");
     await expect(completeBankReconciliation(tenant, session.id)).rejects.toThrow("already completed");
 
+    // A batch spanning a reconciliation period must remain importable when
+    // none of its individual rows falls inside that period.
+    const gapSession = await createBankReconciliation(tenant, {
+      bankAccountId: account.id,
+      periodStart: "2026-12-10",
+      periodEnd: "2026-12-11",
+      openingBalance: "3000",
+      closingBalance: "3000",
+    });
+    expect(gapSession.transactionCount).toBe(0);
+    const aroundPeriod = await importBankTransactions(tenant, account.id, [
+      { transactionDate: "2026-12-09", description: "Before session", reference: "BANK-BEFORE", amount: "10", currency: "NGN", direction: "DEBIT" },
+      { transactionDate: "2026-12-12", description: "After session", reference: "BANK-AFTER", amount: "10", currency: "NGN", direction: "CREDIT" },
+    ]);
+    expect(aroundPeriod).toEqual({ imported: 2, skipped: 0 });
+
     expect(await listBankAccounts(tenant)).toHaveLength(1);
     await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], transactionDate: "2026-12-03", currency: "USD", reference: "WRONG-CURRENCY" }])).rejects.toThrow("currency");
     await expect(listBankTransactions({ ...tenant, organizationId: randomUUID() }, account.id)).rejects.toThrow("not found");
