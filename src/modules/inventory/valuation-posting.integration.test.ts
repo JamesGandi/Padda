@@ -6,7 +6,6 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { postValuedStockMovement, postValuedStockTransfer } from "./valuation-posting";
 import type { TenantContext } from "@/lib/tenant";
 
-const suffix = randomUUID();
 const organizationIds: string[] = [];
 const userIds: string[] = [];
 let organizationId = "";
@@ -17,7 +16,8 @@ let sourceWarehouseId = "";
 let destinationWarehouseId = "";
 
 async function seed(method: InventoryCostingMethod) {
-  const user = await prisma.user.create({ data: { email: `inventory-test-${suffix}@example.invalid` } });
+  const fixtureId = randomUUID();
+  const user = await prisma.user.create({ data: { email: `inventory-test-${fixtureId}@example.invalid` } });
   const organization = await prisma.organization.create({
     data: { name: "Inventory integration test", slug: `inventory-test-${suffix}`, defaultCostingMethod: method },
   });
