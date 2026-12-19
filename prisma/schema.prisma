@@ -354,6 +354,7 @@ model PurchaseOrderReceipt {
   createdAt       DateTime @default(now())
   organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   purchaseOrder   PurchaseOrder @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: Restrict)
+  warehouse       Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
   lines           PurchaseOrderReceiptLine[]
 
   @@unique([organizationId, id])
@@ -418,6 +419,7 @@ model Warehouse {
   valuationEntries InventoryValuationEntry[]
   costLayers InventoryCostLayer[]
   movingAverageBalances MovingAverageBalance[]
+  purchaseOrderReceipts PurchaseOrderReceipt[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
