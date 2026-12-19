@@ -21,7 +21,7 @@ export default async function ApprovalsPage({ searchParams }: Props) {
   catch (error) { if (error instanceof UnauthorizedTenantContextError) redirect("/onboarding"); throw error; }
   const params = await searchParams;
   const canDecide = hasPermission(tenant, PERMISSIONS.approvalsDecide);
-  const canManage = hasPermission(tenant, PERMISSIONS.approvalsManage);
+  const canManage = hasPermission(tenant, PERMISSIONS.approvalsManage) && hasPermission(tenant, PERMISSIONS.membersRead) && hasPermission(tenant, PERMISSIONS.approvalsRead);
   const [pending, workflows, roles, members] = await Promise.all([
     canDecide ? listMyPendingApprovals(tenant) : Promise.resolve([]),
     canManage ? listApprovalWorkflows(tenant) : Promise.resolve([]),
