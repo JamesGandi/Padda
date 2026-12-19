@@ -1,0 +1,66 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getCurrentSession } from "@/lib/session";
+import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
+import { listExpenses } from "@/modules/finance/expenses";
+import { createExpenseDraftAction, submitExpenseForApprovalAction } from "./actions";
+
+type Props = { searchParams: Promise<{ error?: string; created?: string; submitted?: string }> };
+
+const money = (amount: { toString(): string }, currency: string) =>
+  currency + " " + Number(amount.toString()).toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export default async function ExpensesPage({ searchParams }: Props) {
+  if (!(await getCurrentSession())) redirect("/onboarding");
+  let tenant;
+  try { tenant = await requireTenantContext(); }
+  catch (error) { if (error instanceof UnauthorizedTenantContextError) redirect("/onboarding"); throw error; }
+  const params = await searchParams;
+  const canRead = hasPermission(tenant, PERMISSIONS.expensesRead);
+  const canManage = hasPermission(tenant, PERMISSIONS.expensesManage);
+  const expenses = canRead ? await listExpenses(tenant) : [];
+  const totalPending = expenses.filter((expense) => expense.status === "PENDING_APPROVAL").reduce((sum, expense) => sum + Number(expense.amount), 0);
+  const messages: Record<string, string> = {
+    forbidden: "Your role does not allow that operation.",
+    duplicate: "An expense with that number already exists.",
+    invalid: "The expense could not be saved. Check the fields and try again.",
+    submit: "The expense could not be submitted. Confirm that an active EXPENSE approval workflow is configured.",
+  };
+  return (
+    <main className="mx-auto min-h-screen max-w-7xl px-5 py-10">
+      <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
+        <div><Link href="/workspace" className="text-sm font-medium text-emerald-800">← {tenant.organizationName}</Link><h1 className="mt-2 text-2xl font-bold tracking-tight">Expenses</h1><p className="mt-1 text-sm text-slate-500">Capture business expenses and route claims through approval.</p></div>
+        <div className="flex gap-2"><Link href="/workspace/approvals" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Approvals</Link><Link href="/workspace/finance/ledger" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">General ledger</Link></div>
+      </header>
+      {params.error && <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{messages[params.error] ?? "Something went wrong."}</p>}
+      {params.created && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Expense draft created.</p>}
+      {params.submitted && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Expense submitted for approval.</p>}
+      {!canRead ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">You do not have permission to view expenses.</p> : <>
+        <section className="mb-8 grid gap-4 sm:grid-cols-3">
+          <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Expense records</p><p className="mt-2 text-3xl font-semibold tabular-nums">{expenses.length}</p></article>
+          <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Pending approval</p><p className="mt-2 text-3xl font-semibold tabular-nums">{expenses.filter((expense) => expense.status === "PENDING_APPROVAL").length}</p></article>
+          <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Pending amount</p><p className="mt-2 text-2xl font-semibold tabular-nums">{money({ toString: () => String(totalPending) }, expenses[0]?.currency ?? "NGN")}</p></article>
+        </section>
+        {canManage && <section className="mb-9 rounded-xl border border-slate-200 bg-white p-5">
+          <h2 className="mb-1 text-lg font-semibold">Create expense draft</h2>
+          <p className="mb-4 text-sm text-slate-500">Drafts can be submitted once an active EXPENSE approval workflow has been configured.</p>
+          <form action={createExpenseDraftAction} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="text-sm font-medium text-slate-700">Expense number<input name="expenseNumber" required maxLength={64} placeholder="EXP-0001" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
+            <label className="text-sm font-medium text-slate-700">Category<input name="category" required maxLength={80} placeholder="Travel, meals, utilities…" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
+            <label className="text-sm font-medium text-slate-700">Merchant<input name="merchant" maxLength={160} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
+            <label className="text-sm font-medium text-slate-700">Amount<input name="amount" required inputMode="decimal" placeholder="0.00" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
+            <label className="text-sm font-medium text-slate-700">Currency<input name="currency" required defaultValue="NGN" maxLength={3} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
+            <label className="text-sm font-medium text-slate-700">Expense date<input name="expenseDate" required type="date" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
+            <label className="text-sm font-medium text-slate-700 sm:col-span-2">Description<input name="description" required maxLength={500} className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal" /></label>
+            <div className="flex items-end"><button className="w-full rounded-lg bg-emerald-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-800">Save draft</button></div>
+          </form>
+        </section>}
+        <section>
+          <h2 className="mb-3 text-lg font-semibold">Expense register</h2>
+          {expenses.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-6 text-sm text-slate-500">No expenses have been recorded yet.</p> : <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full min-w-[760px] text-left text-sm"><thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-3">Expense</th><th className="px-4 py-3">Category / merchant</th><th className="px-4 py-3">Date</th><th className="px-4 py-3 text-right">Amount</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Action</th></tr></thead><tbody className="divide-y divide-slate-100">{expenses.map((expense) => <tr key={expense.id}><td className="px-4 py-3"><p className="font-semibold text-slate-900">{expense.expenseNumber}</p><p className="max-w-xs truncate text-xs text-slate-500">{expense.description}</p></td><td className="px-4 py-3">{expense.category}<p className="text-xs text-slate-500">{expense.merchant ?? "—"}</p></td><td className="px-4 py-3">{expense.expenseDate.toLocaleDateString("en-NG")}</td><td className="px-4 py-3 text-right font-medium tabular-nums">{money(expense.amount, expense.currency)}</td><td className="px-4 py-3"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold">{expense.status.replaceAll("_", " ")}</span></td><td className="px-4 py-3">{canManage && expense.status === "DRAFT" ? <form action={submitExpenseForApprovalAction}><input type="hidden" name="expenseId" value={expense.id} /><button className="rounded-lg border border-emerald-800 px-3 py-1.5 text-xs font-semibold text-emerald-800">Submit for approval</button></form> : "—"}</td></tr>)}</tbody></table></div>}
+        </section>
+      </>}
+    </main>
+  );
+}
