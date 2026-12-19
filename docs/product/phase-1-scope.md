@@ -163,3 +163,12 @@ The Phase 1 foundation now includes separate organization-owned Customer and Sup
 - Reservation and order confirmation are committed together in a serializable transaction with bounded retry. Insufficient stock prevents confirmation; physical stock movements and inventory valuation remain unchanged.
 - Cancelling a draft or confirmed order atomically releases its active reservations and records an audit event. Released reservations remain in the ledger for traceability.
 - Dispatch is deliberately not implemented by confirmation: a later fulfilment workflow must consume reservations and post valued stock issues atomically.
+## Sales dispatch and fulfilment
+
+- Confirmed product lines are fulfilled through explicit dispatch records tied to their original sales order lines and stock reservations.
+- A dispatch may fulfil part of a reserved line; the reservation tracks fulfilled quantity and remains active only for its outstanding balance.
+- Dispatch posting creates an ISSUE stock movement and matching inventory valuation entry in one serializable transaction.
+- FIFO dispatch consumes oldest available cost layers and records layer allocations; weighted-average dispatch reduces the moving-average quantity and value pool.
+- Dispatch records retain warehouse, order-line, reservation, and stock-movement traceability. A sales order becomes COMPLETED only after every reserved product line is fully fulfilled.
+- Cancelling a partially fulfilled confirmed order releases only the remaining active reservation; already dispatched goods and valuation records remain intact.
+- Customer invoicing, receivables, revenue recognition, tax treatment, and general-ledger posting remain separate controls and are not implied by dispatch.
