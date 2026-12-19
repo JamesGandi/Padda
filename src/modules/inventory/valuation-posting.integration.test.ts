@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, describe, expect, it } from "vitest";
 import { InventoryCostingMethod, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -5,7 +6,8 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { postValuedStockMovement, postValuedStockTransfer } from "./valuation-posting";
 import type { TenantContext } from "@/lib/tenant";
 
-const suffix = crypto.randomUUID();
+const suffix = randomUUID();
+const organizationIds: string[] = [];
 let organizationId = "";
 let userId = "";
 let tenant: TenantContext;
@@ -29,6 +31,7 @@ async function seed(method: InventoryCostingMethod) {
     prisma.warehouse.create({ data: { organizationId: organization.id, code: "DST", name: "Destination" } }),
   ]);
   organizationId = organization.id;
+  organizationIds.push(organization.id);
   userId = user.id;
   productId = product.id;
   sourceWarehouseId = source.id;
@@ -45,7 +48,7 @@ async function seed(method: InventoryCostingMethod) {
 
 describe("inventory valuation database integration", () => {
   afterAll(async () => {
-    if (organizationId) await prisma.organization.delete({ where: { id: organizationId } });
+    for (const id of organizationIds) await prisma.organization.delete({ where: { id } });
     if (userId) await prisma.user.delete({ where: { id: userId } }).catch(() => undefined);
     await prisma.$disconnect();
   });
