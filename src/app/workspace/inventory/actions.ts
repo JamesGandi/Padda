@@ -104,6 +104,42 @@ export async function createStockMovementAction(formData: FormData): Promise<voi
   redirect("/workspace/inventory?created=movement");
 }
 
+export async function postOpeningStockAction(formData: FormData): Promise<void> {
+  const productId = String(formData.get("productId") ?? "").trim();
+  const warehouseId = String(formData.get("warehouseId") ?? "").trim();
+  const quantity = String(formData.get("quantity") ?? "").trim();
+  const unitCost = String(formData.get("unitCost") ?? "").trim();
+  const reference = String(formData.get("reference") ?? "").trim();
+  const note = String(formData.get("note") ?? "").trim();
+
+  if (!productId || !warehouseId ||
+      !/^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,4})?$/.test(quantity) ||
+      !/^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,4})?$/.test(unitCost) ||
+      !reference || reference.length > 100) {
+    redirect("/workspace/inventory?error=opening-stock-fields");
+  }
+
+  try {
+    const tenant = await requireTenantContext();
+    await postValuedStockMovement(tenant, {
+      productId,
+      warehouseId,
+      type: "RECEIPT",
+      quantity,
+      unitCost,
+      reference: `OPENING-${reference}`,
+      note: note ? `Opening stock: ${note}` : "Opening stock balance",
+    });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
+    if (error instanceof Error && error.message.includes("unit cost")) redirect("/workspace/inventory?error=opening-stock-fields");
+    throw error;
+  }
+
+  revalidatePath("/workspace/inventory");
+  redirect("/workspace/inventory?created=opening-stock");
+}
+
 export async function transferStockAction(formData: FormData): Promise<void> {
   const productId = String(formData.get("productId") ?? "").trim();
   const sourceWarehouseId = String(formData.get("sourceWarehouseId") ?? "").trim();
