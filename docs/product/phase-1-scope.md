@@ -95,6 +95,7 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Secure invitation records with hashed, seven-day single-use tokens; acceptance requires a matching account with a verified email, assigns the invited role transactionally and writes audit events
 - Pending invitation summaries that never expose token hashes or bearer tokens
 - Organization role and permission review page with tenant-scoped role data and member/invitation counts
+- Guarded organization member role replacement service and workspace controls, with final-Owner protection, self-lockout prevention, system-role assignment restrictions and audit events
 - Guarded member suspension/reactivation service and workspace controls, with self-suspension and final-active-Owner protections plus audit events
 - Pending invitation revocation control, with server-side tenant and permission checks
 - Organization and user audit-event foundation
@@ -115,8 +116,8 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Production verified-email issuance and verification flow (the verified timestamp is currently a trusted prerequisite, not a live verification service)
 - Email delivery and administrator-facing invitation issuance; revocation controls are implemented but require end-to-end validation
 - Personal workspace data model and personal/organization workspace switcher
-- Role assignment/editing and member removal; basic suspension/reactivation controls are implemented and require final CI/security validation
-- Role permission editing UI and safeguarded role-change workflows; read-only role/permission review is implemented
+- Member removal and invitation issuance/delivery; role replacement is implemented and requires final CI/security validation
+- Role permission grant editing UI; role assignment and read-only permission review are implemented
 - Reviewed, checked-in database migration history
 - File/document storage and access controls
 - Notification delivery
