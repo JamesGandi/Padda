@@ -69,6 +69,7 @@ describe("reusable approval workflow engine", () => {
       workflowId: workflow.id, subjectType: "EXPENSE", subjectId: "EXP-TEST-1", title: "Review expense EXP-TEST-1",
     });
     expect(request.status).toBe("PENDING");
+    expect(await prisma.notification.count({ where: { organizationId: organization.id, recipientUserId: approverOne.id, type: "approvals.action_required" } })).toBe(1);
     expect((await listMyPendingApprovals(firstTenant)).map((item) => item.id)).toContain(request.id);
     expect(await listMyPendingApprovals(secondTenant)).toHaveLength(0);
     await expect(decideApprovalRequest(requesterTenant, request.id, { decision: "APPROVE" })).rejects.toThrow("Missing required permission");
@@ -87,6 +88,7 @@ describe("reusable approval workflow engine", () => {
     expect(finalDecision.status).toBe("APPROVED");
     expect(finalDecision.decisions).toHaveLength(2);
     expect(finalDecision.completedAt).toBeInstanceOf(Date);
+    expect(await prisma.notification.count({ where: { organizationId: organization.id, recipientUserId: requester.id, type: "approvals.completed" } })).toBe(1);
     await expect(decideApprovalRequest(secondTenant, request.id, { decision: "APPROVE" })).rejects.toThrow("Pending approval request not found.");
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "ApprovalRequest", entityId: request.id } })).toBe(3);
   });
@@ -128,5 +130,6 @@ describe("reusable approval workflow engine", () => {
     const rejected = await decideApprovalRequest(approverTenant, request.id, { decision: "REJECT", comment: "Insufficient documentation." });
     expect(rejected.status).toBe("REJECTED");
     expect(rejected.decisions[0].comment).toBe("Insufficient documentation.");
+    expect(await prisma.notification.count({ where: { organizationId: organization.id, recipientUserId: requester.id, type: "approvals.rejected" } })).toBe(1);
   });
 });
