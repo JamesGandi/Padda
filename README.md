@@ -1,12 +1,12 @@
-# NexusERP
+# Padda
 
-NexusERP is an ambitious, standalone enterprise resource planning system. It brings the core operations of a business into one coherent, extensible workspace: finance, sales, inventory, procurement, customer relationships, people and operational workflows.
+Padda is an ambitious, standalone enterprise resource planning system. It brings the core operations of a business into one coherent, extensible workspace: finance, sales, inventory, procurement, customer relationships, people and operational workflows.
 
 The immediate goal is to build an excellent ERP product. Its architecture should also be modular and adaptable enough to support a broader platform evolution later, without making that future platform a dependency today.
 
 ## Product direction
 
-NexusERP should go beyond a collection of disconnected CRUD screens:
+Padda should go beyond a collection of disconnected CRUD screens:
 
 - **Unified business model:** shared customers, products, suppliers, orders, stock and financial records across modules.
 - **Workflow-first operations:** connected processes, approvals, traceability and clear hand-offs between teams.
