@@ -5,6 +5,7 @@ import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { createPurchaseOrder, decidePurchaseOrder, listPurchaseOrders, PurchaseOrderNumberUnavailableError } from "./purchase-orders";
 import { receivePurchaseOrder } from "./goods-receipts";
+import { seedStarterChartOfAccounts } from "@/modules/finance/general-ledger";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -27,7 +28,8 @@ describe("purchase order foundation", () => {
     const foreignSupplier = await prisma.supplier.create({ data: { organizationId: other.id, code: "SUP-1", name: "Foreign Supplier" } });
     const product = await prisma.product.create({ data: { organizationId: organization.id, sku: "FLOUR-1", name: "Flour 25kg" } });
     const warehouse = await prisma.warehouse.create({ data: { organizationId: organization.id, code: "MAIN", name: "Main warehouse" } });
-    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.procurementRead, PERMISSIONS.procurementManage, PERMISSIONS.stockReceive]) };
+    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.procurementRead, PERMISSIONS.procurementManage, PERMISSIONS.stockReceive, PERMISSIONS.ledgerManage]) };
+    await seedStarterChartOfAccounts(tenant);
     const order = await createPurchaseOrder(tenant, { supplierId: supplier.id, orderNumber: "po-001", lines: [{ productId: product.id, quantity: "4", unitCost: "8500.25" }] });
     expect(order.orderNumber).toBe("PO-001");
     expect(order.status).toBe("DRAFT");
@@ -49,6 +51,10 @@ describe("purchase order foundation", () => {
     await expect(decidePurchaseOrder({ ...tenant, organizationId: other.id }, approved.id, "cancel")).rejects.toThrow("Only a draft purchase order");
     const firstReceipt = await receivePurchaseOrder(tenant, { purchaseOrderId: approved.id, receiptNumber: "GRN-001", warehouseId: warehouse.id, lines: [{ purchaseOrderLineId: order.lines[0].id, quantity: "2" }] });
     expect(firstReceipt.lines).toHaveLength(1);
+    const receiptJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "GOODS_RECEIPT", sourceId: firstReceipt.id }, include: { lines: { include: { account: true } } } });
+    expect(receiptJournal.status).toBe("POSTED");
+    expect(receiptJournal.lines.find((line) => line.account.code === "1200")?.debit.toString()).toBe("17000.5");
+    expect(receiptJournal.lines.find((line) => line.account.code === "2200")?.credit.toString()).toBe("17000.5");
     expect((await prisma.purchaseOrder.findUniqueOrThrow({ where: { id: approved.id } })).status).toBe("PARTIALLY_RECEIVED");
     await expect(receivePurchaseOrder(tenant, { purchaseOrderId: approved.id, receiptNumber: "GRN-001", warehouseId: warehouse.id, lines: [{ purchaseOrderLineId: order.lines[0].id, quantity: "1" }] })).rejects.toThrow();
     const secondReceipt = await receivePurchaseOrder(tenant, { purchaseOrderId: approved.id, receiptNumber: "GRN-002", warehouseId: warehouse.id, lines: [{ purchaseOrderLineId: order.lines[0].id, quantity: "2" }] });
@@ -66,6 +72,8 @@ describe("purchase order foundation", () => {
     const fifoLayer = await prisma.inventoryCostLayer.findFirstOrThrow({ where: { organizationId: organization.id, productId: fifoProduct.id, warehouseId: warehouse.id } });
     expect(fifoLayer.remainingQuantity.toString()).toBe("3");
     expect(fifoLayer.unitCost.toString()).toBe("200");
+    const fifoReceiptJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "GOODS_RECEIPT", sourceId: (await prisma.purchaseOrderReceipt.findFirstOrThrow({ where: { organizationId: organization.id, receiptNumber: "GRN-FIFO" } })).id }, include: { lines: { include: { account: true } } } });
+    expect(fifoReceiptJournal.lines.find((line) => line.account.code === "1200")?.debit.toString()).toBe("600");
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.receipt.posted" } })).toBe(3);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.approved", entityId: order.id } })).toBe(1);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.cancelled", entityId: cancellable.id } })).toBe(1);
