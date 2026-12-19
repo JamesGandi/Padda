@@ -98,6 +98,7 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Guarded organization member role replacement service and workspace controls, with final-Owner protection, self-lockout prevention, system-role assignment restrictions and audit events
 - Guarded member suspension/reactivation service and workspace controls, with self-suspension and final-active-Owner protections plus audit events
 - Pending invitation revocation control, with server-side tenant and permission checks
+- Tenant-scoped member removal service and administrator control, preserving the person's Padda identity and other organization memberships; protects self-removal and the final active Owner, and records an audit event (integration test added; CI pending)
 - Organization and user audit-event foundation
 
 ### Implemented ERP capabilities
@@ -116,7 +117,7 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Production verified-email issuance and verification flow (the verified timestamp is currently a trusted prerequisite, not a live verification service)
 - Email delivery and administrator-facing invitation issuance; revocation controls are implemented but require end-to-end validation
 - Personal workspace data model and personal/organization workspace switcher
-- Member removal and invitation issuance/delivery; role replacement is implemented and requires final CI/security validation
+- Invitation issuance and delivery; member removal implementation and integration coverage are committed, pending CI validation
 - Role permission grant editing UI; role assignment and read-only permission review are implemented
 - Reviewed, checked-in database migration history
 - File/document storage and access controls
