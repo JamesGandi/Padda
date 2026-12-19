@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { valueReceipt } from "@/modules/inventory/valuation-calculations";
+import { postOperationalJournal } from "@/modules/finance/general-ledger";
 
 export type ReceivePurchaseOrderInput = {
   purchaseOrderId: string;
@@ -55,7 +56,9 @@ export async function receivePurchaseOrder(tenant: TenantContext, input: Receive
       return { ...line, orderLine, productId: orderLine.productId };
     });
     const receipt = await tx.purchaseOrderReceipt.create({ data: { organizationId: tenant.organizationId, purchaseOrderId: order.id, receiptNumber, warehouseId: warehouse.id } });
+    let receiptValue = new Prisma.Decimal(0);
     for (const line of normalized) {
+      receiptValue = receiptValue.plus(line.quantity.mul(line.orderLine.unitCost));
       const product = await tx.product.findFirst({ where: { id: line.productId, organizationId: tenant.organizationId, isActive: true }, select: { id: true, costingMethod: true } });
       if (!product) throw new Error("A received product is unavailable in this organization.");
       const method = product.costingMethod ?? organization.defaultCostingMethod;
@@ -77,6 +80,20 @@ export async function receivePurchaseOrder(tenant: TenantContext, input: Receive
       }
       await tx.inventoryValuationEntry.create({ data: { organizationId: tenant.organizationId, stockMovementId: movement.id, productId: product.id, warehouseId: warehouse.id, method, quantityDelta, valueDelta, currency: organization.currency, occurredAt } });
       await tx.purchaseOrderReceiptLine.create({ data: { organizationId: tenant.organizationId, receiptId: receipt.id, purchaseOrderLineId: line.orderLine.id, stockMovementId: movement.id, quantity: line.quantity, unitCost: line.orderLine.unitCost } });
+    }
+    if (receiptValue.gt(0)) {
+      await postOperationalJournal(tx, tenant, {
+        journalNumber: ("GR-" + receipt.id).slice(0, 64),
+        sourceType: "GOODS_RECEIPT",
+        sourceId: receipt.id,
+        description: "Inventory received against purchase order " + order.orderNumber,
+        postingDate: receipt.receivedAt,
+        currency: organization.currency,
+        lines: [
+          { accountCode: "1200", debit: receiptValue, description: "Inventory received" },
+          { accountCode: "2200", credit: receiptValue, description: "Goods received not invoiced" },
+        ],
+      });
     }
     const receivableLines = order.lines.filter((line) => line.productId !== null);
     const allReceived = receivableLines.length > 0 && receivableLines.every((line) => line.quantity.lte((receivedByLine.get(line.id) ?? new Prisma.Decimal(0)).plus(normalized.find((item) => item.orderLine.id === line.id)?.quantity ?? new Prisma.Decimal(0))));
