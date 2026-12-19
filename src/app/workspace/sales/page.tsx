@@ -24,7 +24,7 @@ export default async function SalesPage({ searchParams }: Props) {
     canRead ? listSalesOrders(tenant) : Promise.resolve([]),
     canConfirm ? listWarehouses(tenant) : Promise.resolve([]),
   ]);
-  const messages: Record<string, string> = { duplicate: "That order number is already in use.", forbidden: "Your role does not allow that operation.", invalid: "Check the customer and order details, then try again.", reservation: "The order could not be confirmed. Check warehouse availability and available stock.", forbidden: "Your role does not allow that operation.", transition: "That order cannot be cancelled in its current state." };
+  const messages: Record<string, string> = { duplicate: "That order number is already in use.", forbidden: "Your role does not allow that operation.", invalid: "Check the customer and order details, then try again.", reservation: "The order could not be confirmed. Check warehouse availability and available stock.", transition: "That order cannot be cancelled in its current state." };
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-5 py-10">
       <header className="mb-8 border-b border-slate-200 pb-6">
