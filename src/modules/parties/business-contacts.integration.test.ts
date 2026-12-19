@@ -41,4 +41,4 @@ describe("customer and supplier master data", () => {
     const events = await prisma.auditEvent.findMany({ where: { organizationId: organization.id, entityId: { in: [customer.id, supplier.id] } } });
     expect(events.map((event) => event.action).sort()).toEqual(["customer.archived", "customer.created", "supplier.archived", "supplier.created"]);
   });
-}
+});
