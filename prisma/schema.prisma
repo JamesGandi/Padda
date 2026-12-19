@@ -107,7 +107,6 @@ model Organization {
   salesOrders SalesOrder[]
   purchaseOrders PurchaseOrder[]
   supplierBills SupplierBill[]
-  supplierBills SupplierBill[]
   purchaseOrderReceipts PurchaseOrderReceipt[]
   stockReservations StockReservation[]
   salesDispatches SalesOrderDispatch[]
