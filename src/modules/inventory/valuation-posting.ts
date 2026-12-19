@@ -5,6 +5,20 @@ import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { valueIssue, valueReceipt } from "./valuation-calculations";
 
+
+async function withSerializableRetry<T>(operation: () => Promise<T>, maxAttempts = 3): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      const retryable = error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034";
+      if (!retryable || attempt >= maxAttempts) throw error;
+      // Small bounded backoff; the entire transaction callback is rerun.
+      await new Promise((resolve) => setTimeout(resolve, attempt * 40));
+    }
+  }
+}
+
 export type PostValuedMovementInput = {
   productId: string;
   warehouseId: string;
@@ -42,7 +56,7 @@ export async function postValuedStockMovement(
     throw new Error("Unit cost must be non-negative and have no more than four decimal places.");
   }
 
-  return prisma.$transaction(async (tx) => {
+  return withSerializableRetry(() => prisma.$transaction(async (tx) => {
     const [product, warehouse, organization] = await Promise.all([
       tx.product.findFirst({
         where: { id: input.productId, organizationId: tenant.organizationId, isActive: true },
@@ -237,7 +251,7 @@ export async function postValuedStockMovement(
       },
     });
     return { movement, valuation };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
 }
 
 
