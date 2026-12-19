@@ -6,7 +6,7 @@ export async function getUserProfile(userId: string) {
   if (!userId.trim()) throw new Error("A verified user is required.");
   return prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, email: true, name: true, imageUrl: true, createdAt: true },
+    select: { id: true, email: true, name: true, imageUrl: true, emailVerifiedAt: true, createdAt: true },
   });
 }
 
