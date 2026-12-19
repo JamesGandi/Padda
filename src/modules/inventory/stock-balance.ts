@@ -1,4 +1,4 @@
-import { StockMovementType } from "@prisma/client";
+import { Prisma, StockMovementType } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { signedQuantity } from "./stock-movements";
@@ -22,7 +22,7 @@ export async function getWarehouseProductBalance(
     _sum: { quantity: true },
   });
 
-  let balance = new (await import("@prisma/client")).Prisma.Decimal(0);
+  let balance = new Prisma.Decimal(0);
 
   for (const row of rows) {
     if (!row._sum.quantity) continue;
