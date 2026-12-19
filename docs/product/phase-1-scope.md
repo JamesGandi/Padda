@@ -1,0 +1,122 @@
+# Phase 1 — Padda Foundation + Enterprise ERP
+
+## Objective
+
+Establish Padda's core architecture and deliver a useful, secure enterprise ERP. The ERP is the first product built on Padda's foundation; it is not coupled to the separate AI interface project.
+
+## Product scope
+
+### Foundation
+
+- Padda ID and authentication
+- User profiles
+- Organization creation and management
+- Memberships and invitations
+- Personal and organizational workspaces
+- Workspace switching
+- Role-based permissions
+- Adaptive, Classic and Custom experience preferences
+- Multi-tenant database architecture
+- Audit logs
+- Security and privacy controls
+- File and document foundations
+- Notifications
+- API foundations
+- Basic AI integration architecture
+
+### Enterprise ERP
+
+- Business dashboard
+- Products and services
+- Customers
+- Suppliers
+- Sales
+- Purchases
+- Inventory
+- Invoices
+- Expenses
+- Basic accounting
+- Financial reports
+- User and employee management
+- Approval workflows
+
+## Architecture decisions
+
+1. **Modular monolith first.** Keep one deployable application with explicit domain boundaries. Split services only when scale, reliability or team ownership makes it necessary.
+2. **One Padda identity per person.** A user identity is independent of organization membership. Memberships grant scoped access to organizations; they do not create separate identities.
+3. **Personal and organizational contexts are distinct.** Personal settings and files must not be confused with organization-owned records. Workspace switching must re-check authorization server-side.
+4. **Experience modes are preferences.** Adaptive, Classic and Custom are modes within one product, not separate applications. Custom mode will progressively expose configurable layout and navigation settings.
+5. **Tenant isolation is enforced in services and database relations.** A client-supplied organization ID or workspace selector is never authorization.
+6. **Operational and financial records are auditable.** Inventory movements and valuation postings are transactional; future sales, procurement and finance workflows must preserve traceability.
+7. **AI is permission-aware and assistive.** AI integrations must use the same authorization boundaries as the user and must not silently execute high-impact business actions.
+
+## Delivery sequence
+
+### Foundation track
+
+1. Verified identity and account lifecycle (registration/sign-in, email verification, recovery, sessions)
+2. User profile and personal preferences
+3. Personal workspace and organization workspace context
+4. Membership invitations, acceptance, suspension and removal
+5. Organization switching and role administration
+6. Audit history, security controls and session management
+7. File metadata/storage abstraction and document permissions
+8. Notification outbox and delivery adapters
+9. Versioned API foundations and scoped API credentials
+10. AI integration boundary with explicit permissions and human confirmation for consequential actions
+
+### ERP track
+
+1. Inventory, product/service catalogue and valuation
+2. Customers and suppliers as shared master records
+3. Procurement requests, purchase orders, receiving and supplier bills
+4. Sales quotations, orders, delivery and customer invoices
+5. Expenses and payment recording
+6. Chart of accounts, journals, posting rules and period controls
+7. Financial and operational reports
+8. Employees and approval workflows
+9. Business dashboard based on verified operational and financial data
+
+These tracks can progress in parallel where dependencies permit. For example, procurement receiving will reuse inventory valuation, while the accounting module will later reconcile subledger postings to the general ledger.
+
+## Current implementation status
+
+### Implemented foundations
+
+- PostgreSQL multi-tenant schema and organization membership model
+- Server-managed database sessions and active-organization membership verification
+- Organization creation for the verified current session
+- Role and permission scaffolding
+- User profile fields (name and image URL)
+- Personal experience-mode preference storage and settings page (Adaptive, Classic, Custom)
+- Organization and user audit-event foundation
+
+### Implemented ERP capabilities
+
+- Product and warehouse management
+- Stock movement ledger and stock balances
+- FIFO and moving weighted-average costing, including product overrides
+- Transactional valued receipts, issues, transfers and physical-count reconciliation
+- Opening stock entry
+- Inventory valuation summary by product and warehouse
+- PostgreSQL integration tests covering FIFO and weighted-average receipt, transfer and issue paths
+
+### Still required before Phase 1 is complete
+
+- Production-ready Padda ID authentication provider and complete account lifecycle
+- Profile management UI and verified email lifecycle
+- Personal workspace data model and personal/organization workspace switcher
+- Invitation issuance, secure acceptance and membership administration UI
+- Role administration UI and permission review
+- Reviewed, checked-in database migration history
+- File/document storage and access controls
+- Notification delivery
+- Versioned API and scoped credentials
+- Basic permission-aware AI integration boundary
+- Customers, suppliers, procurement, sales, invoicing, expenses and accounting
+- Financial reports, dashboard, employee records and approval workflows
+- Broader tenant-isolation, concurrency, security and end-to-end tests
+
+## Release discipline
+
+A feature is not considered complete merely because a page exists. It must have server-side authorization, tenant-safe data access, validation, auditability where appropriate, tests, and a clear failure path. Database changes require reviewed migrations before production deployment. Until authentication, migrations, monitoring, backups and operational controls are complete, Padda remains a development build and must not hold production business data.
