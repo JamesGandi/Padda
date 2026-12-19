@@ -1,49 +1,53 @@
 # Delivery roadmap
 
-## Phase 0 — Padda integration alignment
-- [x] Establish NexusERP as the focused ERP application repository
-- [x] Document Padda as the host Universal Digital Operating System
-- [ ] Agree canonical Padda identity, organization, workspace and authorization contracts
-- [ ] Implement a server-side Padda context adapter
-- [ ] Replace development-only platform bootstrap with Padda-backed context for integrated deployments
-
-## Phase 1 — ERP foundation
+## Phase 0 — Engineering foundation
 - [x] Repository and web application shell
-- [x] ERP domain architecture
+- [x] Modular-monolith direction and ERP domain boundaries
 - [x] Initial tenant-aware database schema
 - [x] Inventory ledger data model and append service
-- [ ] Validate schema and create reviewed migrations
-- [ ] Add automated unit/integration tests
-- [ ] Complete ERP audit service using trusted platform actor context
+- [ ] Validate Prisma schema and create reviewed migrations
+- [ ] Add automated unit and integration test foundations
+- [ ] Complete authentication, session and tenant-context resolution
+- [ ] Establish a reusable audit service and authorization middleware
+
+## Phase 1 — Core business foundation
+- [ ] Organization onboarding and multi-company workspace
+- [ ] User invitations, memberships and role-based access
+- [ ] Company settings: currency, timezone, fiscal year and numbering
+- [ ] Shared master-data conventions and audit history
+- [ ] Responsive application shell and navigation
+- [ ] Dashboard with meaningful, permission-aware business metrics
 
 ## Phase 2 — Inventory
-- [ ] Product catalogue CRUD
-- [ ] Warehouse management
-- [ ] Receipt and issue workflows
-- [ ] Stock-on-hand reporting
-- [ ] Reconciliation and adjustment approvals
+- [ ] Product and service catalogue CRUD
+- [ ] Categories, units of measure and SKU/barcode support
+- [ ] Warehouse and location management
+- [ ] Receipts, issues, transfers and adjustments
+- [ ] Stock-on-hand and movement history
+- [ ] Reconciliation, costing and adjustment approvals
 
 ## Phase 3 — Sales and procurement
 - [ ] Customers and suppliers
 - [ ] Quotations and sales orders
-- [ ] Purchase orders and goods receiving
-- [ ] POS workflow
+- [ ] Purchase requisitions and purchase orders
+- [ ] Goods receiving and supplier bills
+- [ ] Invoicing, payment status and POS foundations
 
 ## Phase 4 — Finance
-- [ ] Chart of accounts
+- [ ] Chart of accounts and fiscal periods
 - [ ] Double-entry journal engine
-- [ ] Receivables and payables
-- [ ] Payment allocation and financial reports
+- [ ] Accounts receivable and payable
+- [ ] Payment allocation and bank reconciliation
+- [ ] Trial balance, income statement and balance sheet
 
-## Phase 5 — Expansion
-- [ ] CRM pipeline
-- [ ] People operations
-- [ ] Approval workflow engine
-- [ ] Offline-capable selected workflows
-- [ ] Integrations and automation
+## Phase 5 — Intelligence and expansion
+- [ ] CRM pipeline and customer activity
+- [ ] People operations and payroll foundations
+- [ ] Configurable approvals and workflow automation
+- [ ] Cross-module analytics and reporting
+- [ ] AI-assisted search, summaries and operational insights
+- [ ] Offline-capable selected workflows and integrations
 
-## Current implementation notes
+## Delivery rule
 
-The current organization onboarding service, local User/Organization/Membership tables and baseline permission catalogue are development scaffolding only. They are not the final Padda platform implementation. Do not expose them as a second production identity or organization system.
-
-Production integration requires Padda's canonical platform contracts, secure server-side context resolution, tenant-isolation tests, validated Prisma migrations and a successful production build.
+Every phase must include tenant isolation, server-side authorization, auditability, automated tests and usable responsive workflows. Do not mark a capability complete merely because its database table or screen exists.
