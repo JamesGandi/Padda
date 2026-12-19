@@ -6,7 +6,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { listCustomers, listSuppliers } from "@/modules/parties/business-contacts";
 import { archiveCustomerAction, archiveSupplierAction, createCustomerAction, createSupplierAction, updateCustomerAction, updateSupplierAction } from "./actions";
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; archived?: string; updated?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; archived?: string; updated?: string; q?: string }> };
 
 export default async function PartiesPage({ searchParams }: Props) {
   if (!(await getCurrentSession())) redirect("/onboarding");
@@ -19,8 +19,8 @@ export default async function PartiesPage({ searchParams }: Props) {
   const canReadSuppliers = hasPermission(tenant, PERMISSIONS.suppliersRead);
   const canManageSuppliers = hasPermission(tenant, PERMISSIONS.suppliersManage);
   const [customers, suppliers] = await Promise.all([
-    canReadCustomers ? listCustomers(tenant) : Promise.resolve([]),
-    canReadSuppliers ? listSuppliers(tenant) : Promise.resolve([]),
+    canReadCustomers ? listCustomers(tenant, params.q) : Promise.resolve([]),
+    canReadSuppliers ? listSuppliers(tenant, params.q) : Promise.resolve([]),
   ]);
   const messages: Record<string, string> = { "customer-code": "That customer code is already in use.", "supplier-code": "That supplier code is already in use.", forbidden: "Your role does not allow that operation.", invalid: "The requested record could not be found." };
   const success = params.created === "customer" ? "Customer created." : params.created === "supplier" ? "Supplier created." : params.archived === "customer" ? "Customer archived." : params.archived === "supplier" ? "Supplier archived." : params.updated === "customer" ? "Customer updated." : params.updated === "supplier" ? "Supplier updated." : "";
@@ -30,6 +30,7 @@ export default async function PartiesPage({ searchParams }: Props) {
         <Link href="/workspace" className="text-sm font-medium text-emerald-800">← {tenant.organizationName}</Link>
         <h1 className="mt-2 text-2xl font-bold tracking-tight">Customers & suppliers</h1>
         <p className="mt-1 text-sm text-slate-500">Organization-owned business contacts for sales, purchasing and finance workflows.</p>
+        <form method="get" className="mt-4 flex max-w-xl gap-2"><input name="q" defaultValue={params.q ?? ""} placeholder="Search code, name or email" aria-label="Search customers and suppliers" className="min-w-0 flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm" /><button className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold">Search</button>{params.q && <Link href="/workspace/parties" className="self-center text-sm text-emerald-800">Clear</Link>}</form>
       </header>
       {params.error && <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{messages[params.error] ?? "Something went wrong."}</p>}
       {success && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{success}</p>}
