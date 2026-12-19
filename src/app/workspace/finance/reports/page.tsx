@@ -44,6 +44,7 @@ export default async function FinancialReportsPage({ searchParams }: Props) {
       <label className="grid gap-1 text-xs font-medium text-slate-600">Currency<input name="currency" defaultValue={currency} maxLength={3} className="w-24 rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
       <button className="rounded-lg bg-emerald-900 px-4 py-2 text-sm font-semibold text-white">Run reports</button>
     </form>
+    <div className="mb-5"><a href={"/workspace/finance/reports/export?from=" + from.toISOString().slice(0, 10) + "&to=" + to.toISOString().slice(0, 10) + "&currency=" + currency} className="inline-flex rounded-lg border border-emerald-800 px-4 py-2 text-sm font-semibold text-emerald-900">Export CSV</a></div>
     <p className="mb-5 text-xs text-slate-500">Income statement: {from.toISOString().slice(0, 10)} to {to.toISOString().slice(0, 10)}. Balance sheet: cumulative posted balances through {to.toISOString().slice(0, 10)}.</p>
     <div className="grid gap-4 lg:grid-cols-2">
       {section("Income statement · Revenue", report.income, money(report.totalRevenue, currency))}
