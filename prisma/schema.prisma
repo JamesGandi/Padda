@@ -40,7 +40,7 @@ enum SalesOrderStatus {
   COMPLETED
 }
 
-enum StockReservationStatus {
+enum SalesInvoiceStatus {\n  DRAFT\n  ISSUED\n  PARTIALLY_PAID\n  PAID\n  VOID\n}\n\nenum StockReservationStatus {
   ACTIVE
   RELEASED
   FULFILLED
@@ -371,7 +371,57 @@ model SalesOrderDispatchLine {
   @@index([organizationId, salesOrderLineId])
 }
 
-model PurchaseOrder {
+
+/// Customer invoice. Issuance is a billing event; it does not post revenue or receivables to the general ledger.
+model SalesInvoice {
+  id             String            @id @default(cuid())
+  organizationId String
+  customerId     String
+  salesOrderId   String
+  invoiceNumber  String
+  status         SalesInvoiceStatus @default(DRAFT)
+  currency       String
+  issueDate      DateTime?
+  dueDate        DateTime?
+  issuedAt       DateTime?
+  subtotal       Decimal           @db.Decimal(20, 4)
+  taxTotal       Decimal           @db.Decimal(20, 4)
+  total          Decimal           @db.Decimal(20, 4)
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customer       Customer         @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
+  salesOrder     SalesOrder       @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Restrict)
+  lines          SalesInvoiceLine[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, invoiceNumber])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, customerId, issueDate])
+  @@index([organizationId, salesOrderId])
+}
+
+/// Price and tax snapshots are retained even if the originating order changes later.
+model SalesInvoiceLine {
+  id                 String                @id @default(cuid())
+  organizationId     String
+  invoiceId          String
+  salesOrderLineId   String
+  dispatchLineId     String
+  description        String
+  quantity           Decimal               @db.Decimal(18, 4)
+  unitPrice          Decimal               @db.Decimal(18, 4)
+  subtotal           Decimal               @db.Decimal(20, 4)
+  taxRate            Decimal               @default(0) @db.Decimal(9, 4)
+  taxAmount          Decimal               @db.Decimal(20, 4)
+  total              Decimal               @db.Decimal(20, 4)
+  invoice            SalesInvoice          @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
+  salesOrderLine     SalesOrderLine         @relation(fields: [organizationId, salesOrderLineId], references: [organizationId, id], onDelete: Restrict)
+  dispatchLine       SalesOrderDispatchLine @relation(fields: [organizationId, dispatchLineId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([organizationId, id])
+  @@index([organizationId, dispatchLineId])
+  @@index([organizationId, invoiceId])
+}
+\nmodel PurchaseOrder {
   id             String              @id @default(cuid())
   organizationId String
   supplierId     String
