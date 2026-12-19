@@ -56,7 +56,7 @@ describe("reusable approval workflow engine", () => {
 
     const workflow = await createApprovalWorkflow(requesterTenant, {
       name: "Expense approval",
-      subjectType: "EXPENSE",
+      subjectType: "TEST_EXPENSE",
       steps: [
         { name: "Department review", approverMembershipId: firstMembership.id },
         { name: "Finance review", approverMembershipId: secondMembership.id },
@@ -66,7 +66,7 @@ describe("reusable approval workflow engine", () => {
     expect(await listApprovalWorkflows(requesterTenant)).toHaveLength(1);
 
     const request = await submitApprovalRequest(requesterTenant, {
-      workflowId: workflow.id, subjectType: "EXPENSE", subjectId: "EXP-TEST-1", title: "Review expense EXP-TEST-1",
+      workflowId: workflow.id, subjectType: "TEST_EXPENSE", subjectId: "EXP-TEST-1", title: "Review expense EXP-TEST-1",
     });
     expect(request.status).toBe("PENDING");
     expect(await prisma.notification.count({ where: { organizationId: organization.id, recipientUserId: approverOne.id, type: "approvals.action_required" } })).toBe(1);
@@ -92,16 +92,16 @@ describe("reusable approval workflow engine", () => {
     await expect(decideApprovalRequest(secondTenant, request.id, { decision: "APPROVE" })).rejects.toThrow("Pending approval request not found.");
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, entityType: "ApprovalRequest", entityId: request.id } })).toBe(3);
     const inFlightRequest = await submitApprovalRequest(requesterTenant, {
-      workflowId: workflow.id, subjectType: "EXPENSE", subjectId: "EXP-TEST-2", title: "Existing request keeps its workflow",
+      workflowId: workflow.id, subjectType: "TEST_EXPENSE", subjectId: "EXP-TEST-2", title: "Existing request keeps its workflow",
     });
     const replacement = await createApprovalWorkflow(requesterTenant, {
       name: "Expense approval v2",
-      subjectType: "EXPENSE",
+      subjectType: "TEST_EXPENSE",
       steps: [{ name: "Updated finance review", approverMembershipId: secondMembership.id }],
     });
     expect(replacement.isActive).toBe(true);
     expect((await prisma.approvalWorkflow.findUniqueOrThrow({ where: { id: workflow.id } })).isActive).toBe(false);
-    expect(await prisma.approvalWorkflow.count({ where: { organizationId: organization.id, subjectType: "EXPENSE", isActive: true } })).toBe(1);
+    expect(await prisma.approvalWorkflow.count({ where: { organizationId: organization.id, subjectType: "TEST_EXPENSE", isActive: true } })).toBe(1);
     const persistedRequest = await prisma.approvalRequest.findUniqueOrThrow({ where: { id: inFlightRequest.id }, include: { workflow: { include: { steps: true } } } });
     expect(persistedRequest.workflowId).toBe(workflow.id);
     expect(persistedRequest.workflow.steps).toHaveLength(2);
@@ -130,14 +130,14 @@ describe("reusable approval workflow engine", () => {
       permissions: new Set([PERMISSIONS.approvalsManage, PERMISSIONS.approvalsSubmit]),
     };
     await expect(createApprovalWorkflow(tenant, {
-      name: "Invalid workflow", subjectType: "EXPENSE", steps: [{ name: "Foreign reviewer", approverMembershipId: foreignMembership.id }],
+      name: "Invalid workflow", subjectType: "TEST_EXPENSE", steps: [{ name: "Foreign reviewer", approverMembershipId: foreignMembership.id }],
     })).rejects.toThrow("active member of this organization");
 
     const workflow = await createApprovalWorkflow(tenant, {
-      name: "Expense approval", subjectType: "EXPENSE", steps: [{ name: "Manager review", approverMembershipId: approverMembership.id }],
+      name: "Expense approval", subjectType: "TEST_EXPENSE", steps: [{ name: "Manager review", approverMembershipId: approverMembership.id }],
     });
     const request = await submitApprovalRequest(tenant, {
-      workflowId: workflow.id, subjectType: "EXPENSE", subjectId: "EXP-001", title: "Review expense",
+      workflowId: workflow.id, subjectType: "TEST_EXPENSE", subjectId: "EXP-001", title: "Review expense",
     });
     const approverTenant: TenantContext = {
       ...tenant, userId: approver.id, membershipId: approverMembership.id,
