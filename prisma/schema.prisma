@@ -83,6 +83,11 @@ enum JournalEntryStatus {
   POSTED
 }
 
+enum AccountingPeriodStatus {
+  OPEN
+  CLOSED
+}
+
 enum ExpenseStatus {
   DRAFT
   PENDING_APPROVAL
@@ -1182,6 +1187,25 @@ model LedgerAccountMapping {
 }
 
 /// Journal headers are append-only after posting. Corrections use linked reversing entries.
+/// Organization-owned accounting window. Closed periods reject new postings.
+model AccountingPeriod {
+  id             String                 @id @default(cuid())
+  organizationId String
+  name           String
+  startDate      DateTime
+  endDate        DateTime
+  status         AccountingPeriodStatus @default(OPEN)
+  closedAt       DateTime?
+  closedByUserId String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, startDate])
+  @@index([organizationId, status, startDate, endDate])
+}
+
 model JournalEntry {
   id             String             @id @default(cuid())
   organizationId String
