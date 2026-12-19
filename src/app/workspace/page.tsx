@@ -11,6 +11,9 @@ export default async function WorkspacePage({ searchParams }: Props) {
   const session = await getCurrentSession();
   if (!session) redirect("/onboarding");
 
+  const params = await searchParams;
+  const organizations = await listMyOrganizations();
+
   let tenant;
   try {
     tenant = await requireTenantContext();
@@ -54,17 +57,17 @@ export default async function WorkspacePage({ searchParams }: Props) {
       <section className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {[
           ["Inventory", "Products, warehouses and stock movements", "Foundation services", "/workspace/inventory"],
-          ["Finance", "Accounts, journals and financial controls", "In development"],
-          ["Sales", "Customers, orders and invoicing", "Planned"],
-          ["Procurement", "Suppliers and purchasing", "Planned"],
-          ["People", "Team and workforce operations", "Planned"],
-          ["Administration", "Members, roles and access control", "Next workflow"],
-        ].map(([name, detail, status]) => (
+          ["Finance", "Accounts, journals and financial controls", "In development", ""],
+          ["Sales", "Customers, orders and invoicing", "Planned", ""],
+          ["Procurement", "Suppliers and purchasing", "Planned", ""],
+          ["People", "Team and workforce operations", "Planned", ""],
+          ["Administration", "Members, roles and access control", "Next workflow", ""],
+        ].map(([name, detail, status, href]) => (
           <article key={name} className="rounded-xl border border-slate-200 bg-white p-5">
             <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">{status}</p>
             <h3 className="mt-3 font-semibold">{name}</h3>
             <p className="mt-1 text-sm leading-5 text-slate-500">{detail}</p>
-            {name === "Inventory" && <Link href="/workspace/inventory" className="mt-4 inline-flex text-sm font-semibold text-emerald-800">Open inventory →</Link>}
+            {href && <Link href={href} className="mt-4 inline-flex text-sm font-semibold text-emerald-800">Open inventory →</Link>}
           </article>
         ))}
       </section>
