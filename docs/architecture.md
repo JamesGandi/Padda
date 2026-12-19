@@ -1,68 +1,47 @@
 # Architecture
 
-## Relationship to Padda
+## Product boundary
 
-Padda is the Universal Digital Operating System and the host platform. NexusERP is its ERP application, not a separate universal OS.
+NexusERP is a standalone ERP product. It owns the business application experience and its ERP domain capabilities. Identity, organization context, permissions and other application-level services are implemented locally for the current product.
 
-The intended relationship is:
-
-`Padda platform → shared identity / organizations / workspaces / permissions / services → NexusERP ERP domains`
-
-The ERP repository is kept focused so its business capabilities can be developed and tested independently. Its platform-facing interfaces must remain replaceable by Padda adapters.
+Keep those services behind narrow interfaces. This avoids coupling business logic to one authentication provider or deployment model and leaves room for future platform evolution without introducing an external platform dependency now.
 
 ## Architecture approach
 
-NexusERP begins as a modular monolith. Each ERP domain owns its rules and interfaces. Padda provides universal identity, organization/workspace context, memberships, platform permissions, shared navigation and cross-application services.
+Begin as a **modular monolith**. Each domain owns its business rules, data access and application interfaces. Shared infrastructure is provided through carefully scoped libraries; cross-domain workflows are coordinated explicitly.
 
-## Ownership boundaries
+### Core domains
 
-### Padda platform owns
-- Universal user identity, authentication and sessions
-- Personal and organizational workspaces
-- Organization lifecycle and memberships
-- Cross-application authorization and policy
-- Application discovery, navigation and adaptive experience
-- Shared AI, notifications, files, integrations and platform APIs
+- Identity and access: users, sessions, organizations, memberships and roles
+- Inventory: catalogue, warehouses, stock ledger and valuation
+- Sales: customers, quotations, orders, fulfilment, invoicing and POS
+- Procurement: suppliers, purchase orders and goods receiving
+- Finance: chart of accounts, journals, receivables, payables and reporting
+- CRM: leads, opportunities and customer activity
+- People: employee operations, leave and payroll foundations
+- Workflow: approvals, automation and process orchestration
+- Analytics: operational metrics and cross-domain reporting
 
-### NexusERP owns
-- Product/service catalogue and inventory
-- Warehouses, stock ledger and stock valuation
-- Sales, quotations, orders, fulfilment and POS
-- Suppliers, purchasing and goods receipt
-- Accounting, journals, receivables, payables and financial reporting
-- CRM and ERP-specific operational workflows
-- ERP-specific reports and business rules
+## Design principles
 
-## Integration rules
-
-1. Production identity must be supplied by Padda; do not create a parallel login or user directory here.
-2. Production organization/workspace context must be resolved by Padda and verified server-side.
-3. ERP services receive a trusted platform context through a server-side adapter; never trust client-supplied tenant IDs.
-4. ERP permission checks must use Padda's authorization contract in integrated deployments. ERP permission keys may describe ERP capabilities but must not create a competing global policy engine.
-5. The local Organization/User/Membership bootstrap schema is for development only until its ownership and mapping to Padda's canonical records are settled.
-6. ERP business data remains in ERP-owned domain tables, keyed to stable platform organization/workspace identifiers.
-7. Padda's shell should be able to launch ERP routes as an application/workspace without duplicating the ERP business domain.
-8. Shared capabilities should be consumed through explicit contracts/adapters, not copied into this repository.
-
-## Critical ERP invariants
-
-1. Every tenant-owned ERP record is scoped to a trusted organization context.
-2. Financial journals are balanced and posted entries are immutable; corrections use reversals.
-3. Stock on hand is derived from an auditable movement ledger, not an editable number.
-4. Permission checks happen on the server for every protected operation.
-5. High-impact operations are transactional and idempotent where retries are possible.
+1. **Tenant isolation:** every tenant-owned record is scoped to a verified organization context; never trust a client-supplied tenant ID.
+2. **Domain ownership:** modules own their rules and expose intentional service interfaces rather than reaching into each other's internals.
+3. **Ledger over mutable totals:** stock and posted financial balances are derived from auditable events or entries.
+4. **Transactional integrity:** related writes commit atomically; retryable operations should become idempotent.
+5. **Auditability:** important business actions record actor, organization, target and relevant metadata.
+6. **Replaceable infrastructure:** domain services depend on application interfaces, not directly on a specific identity provider, queue or cloud vendor.
+7. **Progressive complexity:** ship a useful modular monolith before extracting services.
+8. **Adaptive UX:** design responsive task flows for mobile and desktop, not just smaller desktop screens.
 
 ## Implementation sequence
 
-1. ERP shell and design system.
-2. ERP domain schema and ledger foundations.
-3. Padda platform-context adapter contract.
-4. Product catalogue, warehouses and inventory workflows.
-5. Sales and procurement flows.
-6. Finance posting engine and reporting.
-7. CRM, people and ERP workflows.
-8. Integrated launch/navigation and shared services through Padda.
+1. Stabilize application foundation, tenant context and security.
+2. Complete product catalogue and warehouse management.
+3. Deliver inventory receiving, issuing, adjustment and stock reporting.
+4. Add customers, suppliers, sales and procurement workflows.
+5. Implement the double-entry finance engine and financial reporting.
+6. Expand CRM, people, approvals, automation and analytics.
 
 ## Security
 
-Secrets belong in environment variables or a managed secret store. Production must use HTTPS, secure platform sessions, database backups, least-privilege access and tested tenant-isolation controls.
+Secrets belong in environment variables or a managed secret store. Production requires HTTPS, secure sessions, database backups, least-privilege access, validated migrations and tested tenant-isolation controls.
