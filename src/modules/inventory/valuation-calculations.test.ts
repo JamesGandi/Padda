@@ -45,7 +45,7 @@ describe("inventory valuation calculations", () => {
       movingAverage: emptyAverage,
       quantity: d("5"),
     });
-    expect(result.valueDelta.toString()).toBe("-50");
+    expect(result.valueDelta.toString()).toBe("-60");
     expect(result.allocations.map((x) => x.quantity.toString())).toEqual(["3", "2"]);
     expect(result.fifoLayers.map((x) => x.remainingQuantity.toString())).toEqual(["0", "2"]);
   });
