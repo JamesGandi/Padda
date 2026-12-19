@@ -62,6 +62,19 @@ enum PurchaseOrderStatus {
   CANCELLED
 }
 
+enum AccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+enum JournalEntryStatus {
+  DRAFT
+  POSTED
+}
+
 model Organization {
   id          String       @id @default(cuid())
   name        String
@@ -92,6 +105,9 @@ model Organization {
   salesDispatches SalesOrderDispatch[]
   salesInvoices SalesInvoice[]
   customerPayments CustomerPayment[]
+  chartOfAccounts ChartOfAccount[]
+  journalEntries JournalEntry[]
+  journalLines JournalEntryLine[]
 
   @@index([createdAt])
 }
@@ -757,4 +773,73 @@ model MovingAverageBalance {
 
   @@unique([organizationId, productId, warehouseId])
   @@index([organizationId, warehouseId])
+}
+
+/// Organization-scoped general-ledger account. Account codes are stable identifiers within a tenant.
+model ChartOfAccount {
+  id             String       @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  type           AccountType
+  description    String?
+  isActive       Boolean      @default(true)
+  isControl      Boolean      @default(false)
+  parentId       String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  parent         ChartOfAccount? @relation("AccountHierarchy", fields: [organizationId, parentId], references: [organizationId, id], onDelete: Restrict)
+  children       ChartOfAccount[] @relation("AccountHierarchy")
+  journalLines   JournalEntryLine[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, type, isActive])
+}
+
+/// Journal headers are append-only after posting. Corrections use linked reversing entries.
+model JournalEntry {
+  id             String             @id @default(cuid())
+  organizationId String
+  journalNumber  String
+  sourceType     String?
+  sourceId       String?
+  description    String
+  postingDate    DateTime
+  currency       String
+  status         JournalEntryStatus @default(DRAFT)
+  reversalOfId   String?
+  createdByUserId String
+  postedAt       DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  lines          JournalEntryLine[]
+  reversalOf     JournalEntry?      @relation("JournalReversal", fields: [organizationId, reversalOfId], references: [organizationId, id], onDelete: Restrict)
+  reversalEntry  JournalEntry?      @relation("JournalReversal")
+  @@unique([organizationId, id])
+  @@unique([organizationId, journalNumber])
+  @@unique([organizationId, sourceType, sourceId])
+  @@unique([organizationId, reversalOfId])
+  @@index([organizationId, status, postingDate])
+  @@index([organizationId, sourceType, sourceId])
+}
+
+/// Debit and credit amounts are non-negative; exactly one side must be positive.
+model JournalEntryLine {
+  id             String       @id @default(cuid())
+  organizationId String
+  journalEntryId String
+  accountId      String
+  lineNumber     Int
+  description    String?
+  debit          Decimal      @default(0) @db.Decimal(20, 4)
+  credit         Decimal      @default(0) @db.Decimal(20, 4)
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  journalEntry   JournalEntry @relation(fields: [organizationId, journalEntryId], references: [organizationId, id], onDelete: Cascade)
+  account        ChartOfAccount @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([organizationId, id])
+  @@unique([journalEntryId, lineNumber])
+  @@index([organizationId, accountId, journalEntryId])
 }
