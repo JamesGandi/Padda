@@ -1,51 +1,76 @@
 const modules = [
-  { name: "Finance", detail: "Accounts, invoices, payments and reporting", icon: "₦", status: "Foundation" },
-  { name: "Sales", detail: "Customers, quotations, orders and POS", icon: "↗", status: "Planned" },
-  { name: "Inventory", detail: "Products, warehouses and stock movement", icon: "▦", status: "Planned" },
-  { name: "Procurement", detail: "Suppliers, purchase orders and receiving", icon: "⇄", status: "Planned" },
-  { name: "CRM", detail: "Leads, opportunities and customer activity", icon: "◎", status: "Planned" },
-  { name: "People", detail: "Employees, leave and payroll foundations", icon: "♙", status: "Planned" },
+  { name: "Inventory", detail: "Product catalogue, warehouses, stock ledger and transfers", status: "Service foundation", tone: "green" },
+  { name: "Finance", detail: "Accounts, invoices, payments and financial reporting", status: "Next domain", tone: "neutral" },
+  { name: "Sales", detail: "Customers, quotations, orders and point of sale", status: "Planned", tone: "neutral" },
+  { name: "Procurement", detail: "Suppliers, purchase orders and goods receiving", status: "Planned", tone: "neutral" },
+  { name: "CRM", detail: "Leads, opportunities and customer activity", status: "Planned", tone: "neutral" },
+  { name: "People", detail: "Employee operations, leave and payroll foundations", status: "Planned", tone: "neutral" },
 ];
 
 export default function Home() {
   return (
     <main className="min-h-screen">
       <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-slate-200 bg-white p-6 lg:block">
-        <div className="mb-10 flex items-center gap-3">
+        <a href="/" className="mb-10 flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-800 text-lg font-bold text-white">N</div>
-          <div><div className="font-bold tracking-tight">NexusERP</div><div className="text-xs text-slate-500">Business workspace</div></div>
-        </div>
-        <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Workspace</div>
+          <div><div className="font-bold tracking-tight">NexusERP</div><div className="text-xs text-slate-500">Business operating platform</div></div>
+        </a>
+        <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Workspace</p>
         <nav className="space-y-1 text-sm">
           <a className="block rounded-lg bg-emerald-50 px-3 py-2.5 font-semibold text-emerald-900" href="/">Overview</a>
-          {["Finance", "Sales", "Inventory", "Procurement", "CRM", "People", "Reports", "Settings"].map(item => <a key={item} className="block rounded-lg px-3 py-2.5 text-slate-600 hover:bg-slate-50" href="#modules">{item}</a>)}
+          <a className="block rounded-lg px-3 py-2.5 text-slate-500" href="#modules">Business modules</a>
+          <a className="block rounded-lg px-3 py-2.5 text-slate-400" href="#readiness">Setup & readiness</a>
         </nav>
-        <div className="absolute bottom-6 left-6 right-6 rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-500">A connected view of your business. Modules will become available as they are implemented.</div>
+        <div className="absolute bottom-6 left-6 right-6 rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-500">A modular foundation for running connected business operations.</div>
       </aside>
 
       <section className="mx-auto max-w-7xl px-5 py-7 lg:ml-64 lg:px-10">
-        <header className="mb-10 flex flex-wrap items-center justify-between gap-4">
-          <div><p className="text-sm text-slate-500">Workspace / Overview</p><h1 className="mt-1 text-2xl font-bold tracking-tight">Good business starts with clarity.</h1></div>
-          <div className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm text-slate-600">Demo workspace <span className="ml-2 inline-block h-2 w-2 rounded-full bg-amber-400" /></div>
+        <header className="mb-8 flex flex-wrap items-center justify-between gap-4">
+          <div><p className="text-sm text-slate-500">Workspace / Overview</p><h1 className="mt-1 text-2xl font-bold tracking-tight">Business operations, connected.</h1></div>
+          <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800">Development preview</span>
         </header>
 
-        <div className="mb-8 overflow-hidden rounded-2xl bg-emerald-950 p-7 text-white md:p-9">
+        <section className="mb-8 overflow-hidden rounded-2xl bg-emerald-950 p-7 text-white md:p-9">
           <div className="max-w-2xl">
             <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-emerald-300">NexusERP platform</p>
-            <h2 className="text-3xl font-semibold leading-tight md:text-4xl">Every part of your business, working together.</h2>
-            <p className="mt-4 max-w-xl text-sm leading-6 text-emerald-100/75">A unified operating system for finance, sales, stock, purchasing and people. We are building the foundations module by module.</p>
+            <h2 className="text-3xl font-semibold leading-tight md:text-4xl">One reliable foundation for your entire business.</h2>
+            <p className="mt-4 max-w-xl text-sm leading-6 text-emerald-100/75">A modular ERP built around shared business data, traceable operations and secure company workspaces. The platform is being implemented in stages.</p>
           </div>
-          <div className="mt-8 flex flex-wrap gap-3"><span className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950">Platform foundation</span><span className="rounded-lg border border-white/20 px-4 py-2 text-sm text-emerald-100">Multi-company ready architecture</span></div>
-        </div>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <span className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950">Multi-tenant foundation</span>
+            <span className="rounded-lg border border-white/20 px-4 py-2 text-sm text-emerald-100">Modular architecture</span>
+            <span className="rounded-lg border border-white/20 px-4 py-2 text-sm text-emerald-100">Auditable operations</span>
+          </div>
+        </section>
 
-        <div className="mb-4 flex items-end justify-between"><div><h2 className="text-lg font-bold">Business modules</h2><p className="mt-1 text-sm text-slate-500">One workspace, connected capabilities.</p></div><span className="text-xs text-slate-400">Phase 1 · Product foundation</span></div>
-        <div id="modules" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {modules.map(module => <article key={module.name} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/40">
-            <div className="mb-5 flex items-center justify-between"><div className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-xl text-emerald-800">{module.icon}</div><span className={module.status === "Foundation" ? "rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800" : "rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-500"}>{module.status}</span></div>
-            <h3 className="font-semibold">{module.name}</h3><p className="mt-1 text-sm leading-5 text-slate-500">{module.detail}</p>
-          </article>)}
+        <section id="readiness" className="mb-9 grid gap-4 md:grid-cols-2">
+          <article className="rounded-xl border border-amber-200 bg-amber-50/70 p-5">
+            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-900"><span className="h-2 w-2 rounded-full bg-amber-500" /> Workspace setup required</div>
+            <p className="text-sm leading-6 text-amber-900/75">No company workspace or live business data is connected yet. Organization onboarding and verified sign-in must be completed before operational screens can safely read or change company records.</p>
+          </article>
+          <article className="rounded-xl border border-slate-200 bg-white p-5">
+            <p className="mb-2 text-sm font-semibold text-slate-900">Current engineering focus</p>
+            <p className="text-sm leading-6 text-slate-500">Completing the secure identity and organization foundation, then connecting the inventory services to usable workflows.</p>
+          </article>
+        </section>
+
+        <div className="mb-4 flex items-end justify-between gap-4">
+          <div><h2 className="text-lg font-bold">Business modules</h2><p className="mt-1 text-sm text-slate-500">Capabilities are released only when their workflows are ready.</p></div>
+          <span className="hidden text-xs text-slate-400 sm:inline">Product roadmap</span>
         </div>
-        <footer className="mt-10 border-t border-slate-200 py-5 text-xs text-slate-400">NexusERP · Early development build · Not for production use</footer>
+        <div id="modules" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {modules.map((module) => (
+            <article key={module.name} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm shadow-slate-200/40">
+              <div className="mb-5 flex items-center justify-between">
+                <div className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-lg font-semibold text-emerald-800">{module.name.slice(0, 1)}</div>
+                <span className={module.tone === "green" ? "rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800" : "rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-500"}>{module.status}</span>
+              </div>
+              <h3 className="font-semibold">{module.name}</h3>
+              <p className="mt-1 text-sm leading-5 text-slate-500">{module.detail}</p>
+            </article>
+          ))}
+        </div>
+        <footer className="mt-10 border-t border-slate-200 py-5 text-xs text-slate-400">NexusERP · Development preview · No production business data</footer>
       </section>
     </main>
   );
