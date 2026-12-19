@@ -9,7 +9,8 @@ Padda uses a database-backed session foundation in `src/lib/session.ts`:
 - The browser cookie is HTTP-only, same-site and secure in production.
 - Sessions expire after 30 days and can be revoked server-side.
 - Session issuance accepts only a user ID supplied by a trusted authentication layer.
-- Session activity is refreshed at most once every five minutes to support useful last-seen information without writing on every request.
+- Session activity is refreshed at most once every five minutes to support useful last-seen information without writing on every request; the security centre displays sign-in, last-active and expiry timestamps.
+- Unknown, expired or revoked session cookies are cleared when session resolution fails, avoiding repeated lookup of unusable credentials.
 - Legacy session cookies are migrated to the Padda cookie on successful session resolution and cleared on sign-out.
 - The profile displays the stored email-verification state; an address is never represented as verified merely because a user has a session.
 - The Padda cookie name is `padda_session`; the previous `nexuserp_session` cookie is accepted temporarily for existing sessions and cleared when a new Padda session is issued or the current session is revoked.
@@ -33,6 +34,8 @@ The active organization cookie is HTTP-only and is only a selector. It is never 
 ## Organization onboarding
 
 Use `listMyOrganizations` and `createOrganizationForCurrentUser` from `src/modules/organizations/current-user.ts` for workflows tied to the current verified session. The latter derives the owner user ID from the session; it does not accept one from the browser.
+
+The onboarding action normalizes workspace slugs to lowercase, requires hyphen-separated alphanumeric segments, and validates timezone identifiers using the runtime IANA timezone database before calling the service.
 
 The underlying `createOrganization` service remains a lower-level operation. Its `ownerUserId` must always come from a verified server-side identity.
 
