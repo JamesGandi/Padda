@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createAccountingPeriod, closeAccountingPeriod, reopenAccountingPeriod } from "./accounting-periods";
+import { createAccountingPeriod, closeAccountingPeriod, reopenAccountingPeriod, generateFiscalYearPeriods } from "./accounting-periods";
 import { createJournalEntry, createLedgerAccount, postJournalEntry } from "./general-ledger";
 
 const organizationIds: string[] = [];
@@ -35,6 +35,11 @@ describe("accounting period controls", () => {
     await expect(postJournalEntry(tenant, blocked.id)).rejects.toThrow("closed accounting period");
     await reopenAccountingPeriod(tenant, period.id);
     await expect(postJournalEntry(tenant, blocked.id)).resolves.toMatchObject({ status: "POSTED" });
+    const generated = await generateFiscalYearPeriods(tenant, { fiscalYearName: "FY 2026/27", startDate: "2026-04-01" });
+    expect(generated.count).toBe(12);
+    expect(generated.periods[0].startDate.toISOString().slice(0, 10)).toBe("2026-04-01");
+    expect(generated.periods[11].endDate.toISOString().slice(0, 10)).toBe("2027-03-31");
+    await expect(generateFiscalYearPeriods(tenant, { fiscalYearName: "Duplicate FY", startDate: "2026-04-01" })).rejects.toThrow("conflicts");
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.accounting_period.closed", entityId: period.id } })).toBe(1);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.accounting_period.reopened", entityId: period.id } })).toBe(1);
   });
