@@ -45,7 +45,7 @@
 - [x] Costing policy foundation with organization defaults and product overrides
 - [x] Tenant-scoped costing policy service, audit events and inventory workspace controls
 - [x] Pure FIFO and moving weighted-average calculation engines with unit tests
-- [ ] Persistent valuation subledger, FIFO cost layers and moving-average pool state
+- [x] Prisma schema foundation for valuation entries, FIFO layers/allocations and moving-average pool state (migration and posting services pending)
 - [ ] Transactional valuation posting, transfer valuation and inventory valuation reports
 - [ ] Costing and adjustment approvals
 
