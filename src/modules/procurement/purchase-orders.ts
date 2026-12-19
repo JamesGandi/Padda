@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+import { notifyApprovalStepAssignees } from "@/modules/approvals/approval-service";
 
 export type PurchaseOrderLineInput = { productId?: string; description?: string; quantity: string; unitCost: string };
 export type CreatePurchaseOrderInput = { supplierId: string; orderNumber: string; notes?: string; lines: PurchaseOrderLineInput[] };
@@ -130,6 +131,13 @@ export async function submitPurchaseOrderForApproval(tenant: TenantContext, purc
         metadata: { approvalRequestId: request.id, workflowId: workflow.id },
       },
     });
+    await notifyApprovalStepAssignees(
+      tx,
+      tenant.organizationId,
+      workflow.steps[0],
+      "Purchase order approval required",
+      `Your review is required for purchase order ${order.orderNumber}.`,
+    );
     return tx.purchaseOrder.findFirstOrThrow({
       where: { id: order.id, organizationId: tenant.organizationId },
       include: { supplier: { select: { id: true, code: true, name: true } }, lines: { orderBy: { lineNumber: "asc" } } },
