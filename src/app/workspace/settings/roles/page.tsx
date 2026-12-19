@@ -7,6 +7,8 @@ import { listOrganizationRoles } from "@/modules/organizations/roles";
 import { listOrganizationMembers } from "@/modules/organizations/members";
 import { PERMISSIONS } from "@/lib/permissions";
 import { replaceMemberRolesAction } from "./actions";
+import { replaceRolePermissionsAction } from "./permission-actions";
+import { PERMISSION_DEFINITIONS } from "@/lib/permissions";
 
 export default async function RolesPage() {
   const session = await getCurrentSession();
@@ -76,6 +78,21 @@ export default async function RolesPage() {
                 </ul>
               ) : <p className="text-sm text-slate-500">This role has no permissions assigned.</p>}
             </div>
+            {tenant.permissions.has(PERMISSIONS.rolesManage) && !role.isSystem && (
+              <form action={replaceRolePermissionsAction} className="mt-4 border-t border-slate-100 pt-4">
+                <input type="hidden" name="roleId" value={role.id} />
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">Edit role permissions</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {PERMISSION_DEFINITIONS.map((permission) => (
+                    <label key={permission.key} className="flex items-start gap-2 rounded-lg bg-slate-50 px-3 py-2">
+                      <input type="checkbox" name="permissionKeys" value={permission.key} defaultChecked={role.permissions.some(({ permission: current }) => current.key === permission.key)} className="mt-1" />
+                      <span><span className="block text-sm font-medium text-slate-800">{permission.key}</span><span className="block text-xs text-slate-500">{permission.description}</span></span>
+                    </label>
+                  ))}
+                </div>
+                <button type="submit" className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">Save permissions</button>
+              </form>
+            )}
           </section>
         ))}
         {roles.length === 0 && <p className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">No roles have been configured.</p>}
@@ -103,7 +120,7 @@ export default async function RolesPage() {
           {members.length === 0 && <p className="mt-3 text-sm text-slate-500">No members are available to manage.</p>}
         </section>
       )}
-      <p className="mt-5 text-xs leading-5 text-slate-500">Permission grants within roles remain read-only. Role assignment is guarded by server-side organization checks and audit events.</p>
+      <p className="mt-5 text-xs leading-5 text-slate-500">Custom-role permission grants can be edited by administrators. System roles remain immutable; grant changes are tenant-scoped, audited and protected against self-lockout.</p>
     </main>
   );
 }
