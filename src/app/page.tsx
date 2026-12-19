@@ -13,7 +13,7 @@ export default function Home() {
       <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-slate-200 bg-white p-6 lg:block">
         <a href="/" className="mb-10 flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-800 text-lg font-bold text-white">N</div>
-          <div><div className="font-bold tracking-tight">NexusERP</div><div className="text-xs text-slate-500">Business operating platform</div></div>
+          <div><div className="font-bold tracking-tight">Padda</div><div className="text-xs text-slate-500">Business operating platform</div></div>
         </a>
         <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Workspace</p>
         <nav className="space-y-1 text-sm">
@@ -32,12 +32,13 @@ export default function Home() {
 
         <section className="mb-8 overflow-hidden rounded-2xl bg-emerald-950 p-7 text-white md:p-9">
           <div className="max-w-2xl">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-emerald-300">NexusERP platform</p>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-emerald-300">Padda platform</p>
             <h2 className="text-3xl font-semibold leading-tight md:text-4xl">One reliable foundation for your entire business.</h2>
             <p className="mt-4 max-w-xl text-sm leading-6 text-emerald-100/75">A modular ERP built around shared business data, traceable operations and secure company workspaces. The platform is being implemented in stages.</p>
           </div>
           <div className="mt-8 flex flex-wrap gap-3">
-            <span className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950">Multi-tenant foundation</span>
+            <a href="/onboarding" className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50">Set up a workspace →</a>
+            <span className="rounded-lg border border-white/20 px-4 py-2 text-sm text-emerald-100">Multi-tenant foundation</span>
             <span className="rounded-lg border border-white/20 px-4 py-2 text-sm text-emerald-100">Modular architecture</span>
             <span className="rounded-lg border border-white/20 px-4 py-2 text-sm text-emerald-100">Auditable operations</span>
           </div>
@@ -46,7 +47,7 @@ export default function Home() {
         <section id="readiness" className="mb-9 grid gap-4 md:grid-cols-2">
           <article className="rounded-xl border border-amber-200 bg-amber-50/70 p-5">
             <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-900"><span className="h-2 w-2 rounded-full bg-amber-500" /> Workspace setup required</div>
-            <p className="text-sm leading-6 text-amber-900/75">No company workspace or live business data is connected yet. Organization onboarding and verified sign-in must be completed before operational screens can safely read or change company records.</p>
+            <p className="text-sm leading-6 text-amber-900/75">Create a company workspace to establish your organization, owner membership and access boundary. Verified sign-in is still being integrated; workspace creation is available once a trusted session is present.</p>
           </article>
           <article className="rounded-xl border border-slate-200 bg-white p-5">
             <p className="mb-2 text-sm font-semibold text-slate-900">Current engineering focus</p>
@@ -70,7 +71,7 @@ export default function Home() {
             </article>
           ))}
         </div>
-        <footer className="mt-10 border-t border-slate-200 py-5 text-xs text-slate-400">NexusERP · Development preview · No production business data</footer>
+        <footer className="mt-10 border-t border-slate-200 py-5 text-xs text-slate-400">Padda · Development preview · No production business data</footer>
       </section>
     </main>
   );
