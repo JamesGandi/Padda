@@ -31,11 +31,19 @@ function parseCsvLine(line: string): string[] {
   let quoted = false;
   for (let index = 0; index < line.length; index += 1) {
     const character = line[index];
-    if (character === "\\\"") {
-      if (quoted && line[index + 1] === "\\\"") { value += "\\\""; index += 1; }
-      else quoted = !quoted;
-    } else if (character === "," && !quoted) { fields.push(value.trim()); value = ""; }
-    else value += character;
+    if (character === "\"") {
+      if (quoted && line[index + 1] === "\"") {
+        value += "\"";
+        index += 1;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (character === "," && !quoted) {
+      fields.push(value.trim());
+      value = "";
+    } else {
+      value += character;
+    }
   }
   if (quoted) throw new Error("Statement CSV contains an unclosed quoted field.");
   fields.push(value.trim());
