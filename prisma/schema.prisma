@@ -108,6 +108,7 @@ model Organization {
   purchaseOrders PurchaseOrder[]
   supplierBills SupplierBill[]
   supplierPayments SupplierPayment[]
+  bankAccounts BankAccount[]
   purchaseOrderReceipts PurchaseOrderReceipt[]
   stockReservations StockReservation[]
   salesDispatches SalesOrderDispatch[]
@@ -887,6 +888,7 @@ model ChartOfAccount {
   parent         ChartOfAccount? @relation("AccountHierarchy", fields: [organizationId, parentId], references: [organizationId, id], onDelete: Restrict)
   children       ChartOfAccount[] @relation("AccountHierarchy")
   journalLines   JournalEntryLine[]
+  bankAccounts BankAccount[]
   accountMappings LedgerAccountMapping[]
   @@unique([organizationId, id])
   @@unique([organizationId, code])
@@ -954,4 +956,44 @@ model JournalEntryLine {
   @@unique([organizationId, id])
   @@unique([journalEntryId, lineNumber])
   @@index([organizationId, accountId, journalEntryId])
+}
+
+
+model BankAccount {
+  id             String       @id @default(cuid())
+  organizationId String
+  accountId      String
+  name           String
+  bankName       String
+  accountNumberLast4 String
+  currency       String
+  openingBalance Decimal      @default(0) @db.Decimal(20, 4)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  ledgerAccount  ChartOfAccount @relation(fields: [organizationId, accountId], references: [organizationId, id], onDelete: Restrict)
+  transactions   BankTransaction[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, accountNumberLast4, bankName])
+  @@index([organizationId, isActive])
+}
+
+model BankTransaction {
+  id             String      @id @default(cuid())
+  organizationId String
+  bankAccountId  String
+  transactionDate DateTime
+  description    String
+  reference      String?
+  amount         Decimal     @db.Decimal(20, 4)
+  currency       String
+  direction      String
+  status         String      @default("UNMATCHED")
+  createdAt      DateTime    @default(now())
+  bankAccount    BankAccount @relation(fields: [organizationId, bankAccountId], references: [organizationId, id], onDelete: Cascade)
+  @@unique([organizationId, id])
+  @@unique([organizationId, bankAccountId, reference])
+  @@index([organizationId, bankAccountId, transactionDate])
+  @@index([organizationId, status])
 }
