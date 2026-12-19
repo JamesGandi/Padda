@@ -12,12 +12,15 @@ function formatBytes(bytes: number) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export default async function DocumentsPage() {
+type Props = { searchParams: Promise<{ archived?: string; error?: string }> };
+
+export default async function DocumentsPage({ searchParams }: Props) {
   if (!(await getCurrentSession())) redirect("/onboarding");
   let tenant;
   try { tenant = await requireTenantContext(); }
   catch (error) { if (error instanceof UnauthorizedTenantContextError) redirect("/onboarding"); throw error; }
 
+  const params = await searchParams;
   const canRead = hasPermission(tenant, PERMISSIONS.documentsRead);
   const canManage = hasPermission(tenant, PERMISSIONS.documentsManage);
   const documents = canRead ? await listOrganizationDocuments(tenant) : [];
@@ -26,6 +29,8 @@ export default async function DocumentsPage() {
     <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
       <div><Link href="/workspace" className="text-sm font-medium text-emerald-800">← Business workspace</Link><h1 className="mt-2 text-2xl font-bold tracking-tight">Documents</h1><p className="mt-1 text-sm text-slate-500">Organization-owned files and records.</p></div>
     </header>
+    {params.archived && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Document archived. Stored bytes are retained pending the configured cleanup policy.</p>}
+    {params.error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">{params.error === "forbidden" ? "Your role does not allow document management." : "The requested document could not be found."}</p>}
     {!canRead ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">Your organization role does not permit access to documents.</p> : <>
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-semibold">Document register</h2><p className="mt-1 text-sm text-slate-500">Showing the latest 100 organization documents.</p></div><span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{documents.length} records</span></div>
