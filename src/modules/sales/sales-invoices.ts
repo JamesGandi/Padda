@@ -97,10 +97,10 @@ export async function issueSalesInvoice(tenant: TenantContext, invoiceId: string
     const revenue = invoice.lines.reduce((sum, line) => sum.plus(line.subtotal), new Prisma.Decimal(0));
     const tax = invoice.lines.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
     const journalLines: Array<{ accountCode: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> = [
-      { accountCode: "1100", debit: invoice.total, description: "Customer receivable" },
-      { accountCode: "4000", credit: revenue, description: "Sales revenue" },
+      { accountCode: "1100", mappingKey: "ACCOUNTS_RECEIVABLE", debit: invoice.total, description: "Customer receivable" },
+      { accountCode: "4000", mappingKey: "SALES_REVENUE", credit: revenue, description: "Sales revenue" },
     ];
-    if (tax.gt(0)) journalLines.push({ accountCode: "2100", credit: tax, description: "Output tax payable" });
+    if (tax.gt(0)) journalLines.push({ accountCode: "2100", mappingKey: "OUTPUT_TAX_PAYABLE", credit: tax, description: "Output tax payable" });
     await postOperationalJournal(tx, tenant, {
       journalNumber: ("SI-" + invoice.id).slice(0, 64),
       sourceType: "SALES_INVOICE",
