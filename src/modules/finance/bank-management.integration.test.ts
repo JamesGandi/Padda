@@ -3,7 +3,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { seedStarterChartOfAccounts } from "./general-ledger";
+import { createJournalEntry, postJournalEntry, seedStarterChartOfAccounts } from "./general-ledger";
+import { findBankTransactionMatchCandidates, matchBankTransactionToLedgerLine } from "./bank-reconciliation";
 import { createBankAccount, importBankTransactions, listBankAccounts, listBankTransactions } from "./bank-management";
 
 const organizationIds: string[] = [];
@@ -45,6 +46,26 @@ describe("bank account and statement management", () => {
     const transactions = await listBankTransactions(tenant, account.id);
     expect(transactions).toHaveLength(2);
     expect(transactions.every((row) => row.status === "UNMATCHED")).toBe(true);
+
+    const receivables = await prisma.chartOfAccount.findFirstOrThrow({ where: { organizationId: organization.id, code: "1100" } });
+    const journal = await createJournalEntry(tenant, {
+      journalNumber: "BANK-RECEIPT-" + suffix.slice(0, 8),
+      postingDate: "2026-12-01",
+      description: "Customer receipt posted to bank",
+      currency: "NGN",
+      lines: [{ accountId: cash.id, debit: "2500" }, { accountId: receivables.id, credit: "2500" }],
+    });
+    await postJournalEntry(tenant, journal.id);
+    const receipt = transactions.find((row) => row.reference === "BANK-001")!;
+    const candidates = await findBankTransactionMatchCandidates(tenant, receipt.id);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0].journalNumber).toBe(journal.journalNumber);
+    const matched = await matchBankTransactionToLedgerLine(tenant, receipt.id, candidates[0].id);
+    expect(matched.status).toBe("MATCHED");
+    const refreshed = await listBankTransactions(tenant, account.id);
+    expect(refreshed.find((row) => row.reference === "BANK-001")?.status).toBe("MATCHED");
+    await expect(matchBankTransactionToLedgerLine(tenant, receipt.id, candidates[0].id)).rejects.toThrow("already been matched");
+
     expect(await listBankAccounts(tenant)).toHaveLength(1);
     await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], currency: "USD", reference: "WRONG-CURRENCY" }])).rejects.toThrow("currency");
     await expect(listBankTransactions({ ...tenant, organizationId: randomUUID() }, account.id)).rejects.toThrow("not found");
