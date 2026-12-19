@@ -600,7 +600,6 @@ model PurchaseOrderReceipt {
   purchaseOrder   PurchaseOrder @relation(fields: [organizationId, purchaseOrderId], references: [organizationId, id], onDelete: Restrict)
   warehouse       Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
   lines           PurchaseOrderReceiptLine[]
-  supplierBillLines SupplierBillLine[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, receiptNumber])
