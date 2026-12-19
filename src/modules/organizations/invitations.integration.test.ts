@@ -35,6 +35,9 @@ describe("organization invitation integration", () => {
     const role = await prisma.role.create({
       data: { organizationId: organization.id, name: "Staff" },
     });
+    const ownerRole = await prisma.role.create({
+      data: { organizationId: organization.id, name: "Owner", isSystem: true },
+    });
     const tenant: TenantContext = {
       organizationId: organization.id,
       organizationName: organization.name,
@@ -43,6 +46,8 @@ describe("organization invitation integration", () => {
       membershipId: "inviter-membership",
       permissions: new Set([PERMISSIONS.membersManage]),
     };
+
+    await expect(createOrganizationInvitation(tenant, { email: `owner-invite-${suffix}@example.invalid`, roleId: ownerRole.id })).rejects.toBeInstanceOf(InvitationError);
 
     const created = await createOrganizationInvitation(tenant, {
       email: invitee.email,
