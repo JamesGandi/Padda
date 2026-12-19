@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createJournalEntry, createLedgerAccount, listJournalEntries, listLedgerAccounts, postJournalEntry, reverseJournalEntry } from "./general-ledger";
+import { createJournalEntry, createLedgerAccount, getTrialBalance, listJournalEntries, listLedgerAccounts, postJournalEntry, reverseJournalEntry, seedStarterChartOfAccounts } from "./general-ledger";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -34,6 +34,10 @@ describe("general ledger foundation", () => {
     const posted = await postJournalEntry(tenant, journal.id);
     expect(posted.status).toBe("POSTED");
     expect(posted.postedAt).toBeTruthy();
+    const trialBalanceBeforeReversal = await getTrialBalance(tenant, new Date("2026-12-19T23:59:59.999Z"));
+    expect(trialBalanceBeforeReversal.isBalanced).toBe(true);
+    expect(trialBalanceBeforeReversal.totals.debit.toString()).toBe("125000.5");
+    expect(trialBalanceBeforeReversal.totals.credit.toString()).toBe("125000.5");
     await expect(postJournalEntry(tenant, journal.id)).rejects.toThrow("Only draft");
     const reversal = await reverseJournalEntry(tenant, journal.id, "JRN-REV-001", new Date("2026-12-20T00:00:00.000Z"));
     expect(reversal.status).toBe("POSTED");
@@ -41,7 +45,14 @@ describe("general ledger foundation", () => {
     expect(reversal.lines[0].debit.toString()).toBe("0");
     expect(reversal.lines[0].credit.toString()).toBe("125000.5");
     await expect(reverseJournalEntry(tenant, journal.id, "JRN-REV-002")).rejects.toThrow("already been reversed");
-    expect(await listLedgerAccounts(tenant)).toHaveLength(2);
+    const starterChart = await seedStarterChartOfAccounts(tenant);
+    expect(starterChart).toHaveLength(12);
+    expect(await seedStarterChartOfAccounts(tenant)).toHaveLength(12);
+    const finalTrialBalance = await getTrialBalance(tenant);
+    expect(finalTrialBalance.isBalanced).toBe(true);
+    expect(finalTrialBalance.totals.debit.toString()).toBe("0");
+    expect(finalTrialBalance.totals.credit.toString()).toBe("0");
+    expect(await listLedgerAccounts(tenant)).toHaveLength(12);
     expect(await listJournalEntries(tenant)).toHaveLength(3);
     await expect(listJournalEntries({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_posted", entityId: journal.id } })).toBe(1);
