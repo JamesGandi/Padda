@@ -43,6 +43,10 @@ model Organization {
   movements       StockMovement[]
   auditEvents     AuditEvent[]
   costingPolicies InventoryCostingPolicy[]
+  valuationEntries InventoryValuationEntry[]
+  costLayers InventoryCostLayer[]
+  costAllocations InventoryCostAllocation[]
+  movingAverageBalances MovingAverageBalance[]
 
   @@index([createdAt])
 }
@@ -149,6 +153,9 @@ model Product {
   movements       StockMovement[]
   costingMethod   InventoryCostingMethod?
   costingPolicies InventoryCostingPolicy[]
+  valuationEntries InventoryValuationEntry[]
+  costLayers InventoryCostLayer[]
+  movingAverageBalances MovingAverageBalance[]
 
   @@unique([organizationId, sku])
   @@unique([organizationId, id])
@@ -167,6 +174,9 @@ model Warehouse {
   updatedAt      DateTime        @updatedAt
   organization   Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   movements      StockMovement[]
+  valuationEntries InventoryValuationEntry[]
+  costLayers InventoryCostLayer[]
+  movingAverageBalances MovingAverageBalance[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -188,7 +198,10 @@ model StockMovement {
   organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   product        Product           @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
   warehouse      Warehouse         @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  valuationEntry InventoryValuationEntry?
+  costLayers     InventoryCostLayer[]
 
+  @@unique([organizationId, id])
   @@index([organizationId, productId, occurredAt])
   @@index([organizationId, warehouseId, occurredAt])
   @@index([organizationId, reference])
@@ -229,4 +242,94 @@ model InventoryCostingPolicy {
 
   @@index([organizationId, effectiveFrom])
   @@index([organizationId, productId, effectiveFrom])
+}
+
+
+/// Immutable financial valuation posting paired one-to-one with a stock movement.
+/// quantityDelta and valueDelta are signed: receipts are positive; issues are negative.
+model InventoryValuationEntry {
+  id             String                 @id @default(cuid())
+  organizationId String
+  stockMovementId String                @unique
+  productId      String
+  warehouseId    String
+  method         InventoryCostingMethod
+  quantityDelta  Decimal                @db.Decimal(18, 4)
+  valueDelta     Decimal                @db.Decimal(20, 4)
+  currency       String
+  occurredAt     DateTime
+  postedAt       DateTime               @default(now())
+  reversalOfId   String?                @unique
+  organization   Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  stockMovement  StockMovement          @relation(fields: [organizationId, stockMovementId], references: [organizationId, id], onDelete: Restrict)
+  product        Product                @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+  warehouse      Warehouse              @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  reversalOf     InventoryValuationEntry? @relation("ValuationReversal", fields: [organizationId, reversalOfId], references: [organizationId, id], onDelete: Restrict)
+  reversalEntry  InventoryValuationEntry? @relation("ValuationReversal")
+
+  allocations    InventoryCostAllocation[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, productId, warehouseId, occurredAt])
+  @@index([organizationId, postedAt])
+}
+
+/// FIFO receipt layers. A transfer-in layer can preserve the original unit cost;
+/// sourceLayerId records its lineage when a source layer is split across a transfer.
+model InventoryCostLayer {
+  id                String          @id @default(cuid())
+  organizationId    String
+  productId         String
+  warehouseId       String
+  sourceMovementId  String
+  sourceLayerId     String?
+  originalQuantity  Decimal         @db.Decimal(18, 4)
+  remainingQuantity Decimal         @db.Decimal(18, 4)
+  unitCost          Decimal         @db.Decimal(18, 4)
+  createdAt         DateTime        @default(now())
+  organization      Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product           Product         @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+  warehouse         Warehouse       @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  sourceMovement    StockMovement   @relation(fields: [organizationId, sourceMovementId], references: [organizationId, id], onDelete: Restrict)
+  allocations       InventoryCostAllocation[]
+
+  @@unique([organizationId, id])
+  @@index([organizationId, productId, warehouseId, createdAt, id])
+  @@index([organizationId, sourceMovementId])
+}
+
+/// FIFO issue/transfer consumption against one or more source layers.
+model InventoryCostAllocation {
+  id                String                  @id @default(cuid())
+  organizationId    String
+  valuationEntryId  String
+  costLayerId       String
+  quantity          Decimal                 @db.Decimal(18, 4)
+  unitCost          Decimal                 @db.Decimal(18, 4)
+  value             Decimal                 @db.Decimal(20, 4)
+  createdAt         DateTime                @default(now())
+  organization      Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  valuationEntry    InventoryValuationEntry @relation(fields: [organizationId, valuationEntryId], references: [organizationId, id], onDelete: Restrict)
+  costLayer         InventoryCostLayer      @relation(fields: [organizationId, costLayerId], references: [organizationId, id], onDelete: Restrict)
+
+  @@index([organizationId, valuationEntryId])
+  @@index([organizationId, costLayerId])
+}
+
+/// Current carrying pool per product and warehouse for moving weighted average.
+model MovingAverageBalance {
+  id             String       @id @default(cuid())
+  organizationId String
+  productId      String
+  warehouseId    String
+  quantityOnHand Decimal      @db.Decimal(18, 4)
+  inventoryValue Decimal      @db.Decimal(20, 4)
+  averageUnitCost Decimal     @db.Decimal(18, 6)
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  product        Product      @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
+  warehouse      Warehouse    @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+
+  @@unique([organizationId, productId, warehouseId])
+  @@index([organizationId, warehouseId])
 }
