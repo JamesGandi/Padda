@@ -3,6 +3,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import { getCurrentSession } from "@/lib/session";
+import { PERMISSIONS } from "@/lib/permissions";
 
 export const ACTIVE_ORGANIZATION_COOKIE = "nexuserp_active_org";
 
@@ -70,6 +71,16 @@ export async function requireTenantContext(): Promise<TenantContext> {
     ),
   );
 
+  // Backfill the newly introduced invoice permissions for existing built-in Owner roles.
+  const ownerRoleIds = membership.roles.filter((item) => item.role.isSystem && item.role.name === "Owner").map((item) => item.roleId);
+  const missingInvoicePermissions = [PERMISSIONS.invoicesRead, PERMISSIONS.invoicesManage].filter((key) => !permissions.has(key));
+  if (ownerRoleIds.length > 0 && missingInvoicePermissions.length > 0) {
+    const definitions = missingInvoicePermissions.map((key) => ({ key, description: key === PERMISSIONS.invoicesRead ? "View customer invoices." : "Create and issue customer invoices." }));
+    await prisma.permission.createMany({ data: definitions, skipDuplicates: true });
+    const permissionRows = await prisma.permission.findMany({ where: { key: { in: missingInvoicePermissions } }, select: { id: true, key: true } });
+    await prisma.rolePermission.createMany({ data: ownerRoleIds.flatMap((roleId) => permissionRows.map((permission) => ({ roleId, permissionId: permission.id }))), skipDuplicates: true });
+    for (const permission of permissionRows) permissions.add(permission.key);
+  }
   return {
     organizationId: membership.organization.id,
     organizationName: membership.organization.name,
