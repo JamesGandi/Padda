@@ -19,9 +19,9 @@ export default function Home() {
         </Link>
         <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-400">Workspace</p>
         <nav className="space-y-1 text-sm">
-          <a className="block rounded-lg bg-emerald-50 px-3 py-2.5 font-semibold text-emerald-900" href="/">Overview</Link>
-          <a className="block rounded-lg px-3 py-2.5 text-slate-500" href="#modules">Business modules</Link>
-          <a className="block rounded-lg px-3 py-2.5 text-slate-400" href="#readiness">Setup & readiness</Link>
+          <Link className="block rounded-lg bg-emerald-50 px-3 py-2.5 font-semibold text-emerald-900" href="/">Overview</Link>
+          <Link className="block rounded-lg px-3 py-2.5 text-slate-500" href="#modules">Business modules</Link>
+          <Link className="block rounded-lg px-3 py-2.5 text-slate-400" href="#readiness">Setup & readiness</Link>
         </nav>
         <div className="absolute bottom-6 left-6 right-6 rounded-xl bg-slate-50 p-4 text-xs leading-5 text-slate-500">A modular foundation for running connected business operations.</div>
       </aside>
@@ -39,7 +39,7 @@ export default function Home() {
             <p className="mt-4 max-w-xl text-sm leading-6 text-emerald-100/75">A modular ERP built around shared business data, traceable operations and secure company workspaces. The platform is being implemented in stages.</p>
           </div>
           <div className="mt-8 flex flex-wrap gap-3">
-            <a href="/onboarding" className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50">Set up a workspace →</Link>
+            <Link href="/onboarding" className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-50">Set up a workspace →</Link>
             <span className="rounded-lg border border-white/20 px-4 py-2 text-sm text-emerald-100">Multi-tenant foundation</span>
             <span className="rounded-lg border border-white/20 px-4 py-2 text-sm text-emerald-100">Modular architecture</span>
             <span className="rounded-lg border border-white/20 px-4 py-2 text-sm text-emerald-100">Auditable operations</span>
