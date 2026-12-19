@@ -14,7 +14,8 @@ export default async function GeneralLedgerPage({ searchParams }: Props) {
   try { tenant = await requireTenantContext(); }
   catch (error) { if (error instanceof UnauthorizedTenantContextError) redirect("/onboarding"); throw error; }
   const params = await searchParams;
-  const currency = (params.currency || "NGN").toUpperCase();\n  const canRead = hasPermission(tenant, PERMISSIONS.ledgerRead);
+  const currency = (params.currency || "NGN").toUpperCase();
+  const canRead = hasPermission(tenant, PERMISSIONS.ledgerRead);
   const canManage = hasPermission(tenant, PERMISSIONS.ledgerManage);
   const [accounts, journal, trialBalance] = canRead ? await Promise.all([listLedgerAccounts(tenant), listJournalEntries(tenant), getTrialBalance(tenant, undefined, currency)]) : [[], [], null];
   return <main className="mx-auto min-h-screen max-w-7xl px-5 py-10">
