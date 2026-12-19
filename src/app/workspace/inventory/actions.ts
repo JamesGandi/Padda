@@ -93,7 +93,7 @@ export async function createStockMovementAction(formData: FormData): Promise<voi
     if (type === StockMovementType.RECEIPT || type === StockMovementType.ISSUE) {
       await postValuedStockMovement(tenant, {
         ...movementInput,
-        type: type as StockMovementType.RECEIPT | StockMovementType.ISSUE,
+        type: type as "RECEIPT" | "ISSUE",
       });
     } else {
       await createStockMovement(tenant, movementInput);
