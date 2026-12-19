@@ -57,7 +57,8 @@ describe("purchase order foundation", () => {
     await expect(receivePurchaseOrder(tenant, { purchaseOrderId: approved.id, receiptNumber: "GRN-003", warehouseId: warehouse.id, lines: [{ purchaseOrderLineId: order.lines[0].id, quantity: "0.1" }] })).rejects.toThrow("Only approved purchase orders");
     expect(await prisma.stockMovement.count({ where: { organizationId: organization.id, reference: { startsWith: "PO-RECEIPT-" } } })).toBe(2);
     expect(await prisma.inventoryValuationEntry.count({ where: { organizationId: organization.id } })).toBe(2);
-    expect(await prisma.movingAverageBalance.findUniqueOrThrow({ where: { organizationId_productId_warehouseId: { organizationId: organization.id, productId: product.id, warehouseId: warehouse.id } } })).toMatchObject({ quantityOnHand: { equals: expect.anything() } });
+    const balance = await prisma.movingAverageBalance.findUniqueOrThrow({ where: { organizationId_productId_warehouseId: { organizationId: organization.id, productId: product.id, warehouseId: warehouse.id } } });
+    expect(balance.quantityOnHand.toString()).toBe("4");
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.receipt.posted" } })).toBe(2);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.approved", entityId: order.id } })).toBe(1);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "procurement.order.cancelled", entityId: cancellable.id } })).toBe(1);
