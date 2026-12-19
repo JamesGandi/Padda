@@ -128,7 +128,7 @@ These tracks can progress in parallel where dependencies permit. For example, pr
 - Notification delivery
 - Versioned API and scoped credentials
 - Basic permission-aware AI integration boundary
-- Dedicated expense workflows, complete financial statements, employee records and reusable approval workflows
+- Dedicated expense workflows and complete financial statements; employee directory foundations and reusable approval workflows are now implemented, with payroll, leave administration and deeper HR workflows still outstanding
 - Broader dashboard analytics beyond the permission-aware operational snapshot
 - Broader tenant-isolation, concurrency, security and end-to-end tests
 
@@ -213,3 +213,8 @@ This is not yet a complete upload/download system. The next increments must add 
 - Added unit tests for normalization, invalid names, unsupported types and size boundaries.
 
 The archive operation does not yet delete stored bytes. Physical cleanup must be coordinated with a private storage adapter and retention policy. The metadata validator is not a content scanner; files must not become downloadable until a trusted scanning workflow marks them clean. Upload and download remain unimplemented.
+
+
+## People and employee directory
+
+The Phase 1 People module now provides tenant-scoped employee records independent of Padda login identities and organization memberships. Employee profiles capture an organization-unique employee number, name, optional work contact details, job title, department, employment type, start date and optional linked Padda identity. Directory access and management use dedicated `employees.read` and `employees.manage` permissions. Creation and status transitions are audited. Employment status supports active, on-leave and terminated states; termination records an end date, and terminated records cannot be reactivated. Payroll, leave balances, attendance, benefits, employee self-service and statutory HR reporting remain outside this first directory slice and require separate workflows.
