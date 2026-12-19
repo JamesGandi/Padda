@@ -16,6 +16,10 @@ function deviceLabel(userAgent: string | null) {
   return "Browser session";
 }
 
+function formatDate(value: Date) {
+  return value.toLocaleString("en-NG", { timeZone: "Africa/Lagos" });
+}
+
 export default async function AccountSecurityPage({ searchParams }: Props) {
   const session = await getCurrentSession();
   if (!session) redirect("/onboarding");
@@ -56,8 +60,9 @@ export default async function AccountSecurityPage({ searchParams }: Props) {
                 <p className="font-medium text-slate-900">{deviceLabel(item.userAgent)} {item.isCurrent && <span className="ml-2 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-800">This device</span>}</p>
                 <p className="mt-1 break-all text-xs text-slate-500">{item.userAgent ?? "Device details unavailable"}</p>
                 {item.ipAddress && <p className="mt-1 text-xs text-slate-500">IP address: {item.ipAddress}</p>}
-                <p className="mt-1 text-xs text-slate-500">Signed in: {item.createdAt.toLocaleString("en-NG", { timeZone: "Africa/Lagos" })}</p>
-                <p className="mt-1 text-xs text-slate-500">Expires: {item.expiresAt.toLocaleDateString("en-NG", { timeZone: "Africa/Lagos" })}</p>
+                <p className="mt-1 text-xs text-slate-500">Signed in: {formatDate(item.createdAt)}</p>
+                <p className="mt-1 text-xs text-slate-500">Last active: {formatDate(item.lastSeenAt)}</p>
+                <p className="mt-1 text-xs text-slate-500">Expires: {formatDate(item.expiresAt)}</p>
               </div>
               {!item.isCurrent && (
                 <form action={revokeOtherSessionAction}>
