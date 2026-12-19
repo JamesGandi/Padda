@@ -23,7 +23,7 @@ describe("employee management", () => {
     const outsider = await prisma.user.create({ data: { email: "outsider-" + suffix + "@example.invalid" } }); userIds.push(outsider.id);
     await expect(createEmployee(tenant, { employeeNumber: "EMP-003", firstName: "Outside", lastName: "Identity", jobTitle: "Analyst", startDate: "2026-02-01", userId: outsider.id })).rejects.toThrow("active membership");
     expect(membership.status).toBe("ACTIVE");
-    expect((await listEmployees(tenant)).map(x => x.id)).toEqual([employee.id, linked.id]);
+    expect((await listEmployees(tenant)).map(x => x.id)).toEqual([linked.id, employee.id]);
     await expect(listEmployees({ ...tenant, organizationId: "another-tenant" })).resolves.toEqual([]);
     await expect(createEmployee(tenant, { employeeNumber: "EMP-001", firstName: "Duplicate", lastName: "Employee", jobTitle: "Analyst", startDate: "2026-01-01" })).rejects.toThrow("already in use");
     const leave = await updateEmployeeStatus(tenant, employee.id, "ON_LEAVE");
