@@ -151,4 +151,6 @@ The Phase 1 foundation now includes separate organization-owned Customer and Sup
 
 - Tenant-scoped supplier purchase orders with organization-unique order numbers, decimal-safe line calculations, active-supplier and active-product validation, and audit events.
 - Draft purchase order workspace and permission-checked server action.
-- Draft creation deliberately does not receive stock or post supplier liabilities. Approval, partial/full goods receipt, valuation and supplier bills remain separate controlled workflows.
+- Draft creation deliberately does not receive stock or post supplier liabilities.
+- Draft purchase orders can be approved or cancelled through tenant-scoped, permission-checked state transitions. Each transition is atomic, only applies to a DRAFT order, and writes an audit event. Approval does not itself receive stock or post supplier liabilities.
+- Partial/full goods receipt, inventory valuation integration and supplier bills remain separate controlled workflows.
