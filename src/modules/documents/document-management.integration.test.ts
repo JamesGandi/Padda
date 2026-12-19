@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { listOrganizationDocuments } from "./document-management";
+import { archiveOrganizationDocument, listOrganizationDocuments } from "./document-management";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
