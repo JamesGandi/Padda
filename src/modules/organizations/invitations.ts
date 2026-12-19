@@ -117,6 +117,17 @@ export async function acceptOrganizationInvitation(userId: string, rawToken: str
       throw new InvitationError("Sign in with the verified email address that received this invitation.");
     }
 
+    const existingMembership = await tx.membership.findUnique({
+      where: { organizationId_userId: { organizationId: invitation.organizationId, userId } },
+      select: { status: true },
+    });
+    if (existingMembership?.status === "SUSPENDED") {
+      throw new InvitationError("This organization membership is suspended. Contact an administrator.");
+    }
+    if (existingMembership?.status === "ACTIVE") {
+      throw new InvitationError("You are already an active member of this organization.");
+    }
+
     const membership = await tx.membership.upsert({
       where: { organizationId_userId: { organizationId: invitation.organizationId, userId } },
       create: {
