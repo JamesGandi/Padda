@@ -6,6 +6,7 @@ import { ForbiddenPermissionError } from "@/lib/permissions";
 import { listOrganizationMembers, listPendingOrganizationInvitations } from "@/modules/organizations/members";
 import { PERMISSIONS } from "@/lib/permissions";
 import { setMembershipStatusAction } from "./actions";
+import { revokeInvitationAction } from "./invitation-actions";
 
 function dateLabel(value: Date | null) {
   return value
@@ -118,7 +119,15 @@ export default async function MembersPage() {
                   <p className="font-medium text-slate-900">{invitation.email}</p>
                   <p className="mt-1 text-xs text-slate-500">Role: {invitation.role.name} · Expires: {dateLabel(invitation.expiresAt)}</p>
                 </div>
-                <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">Pending</span>
+                <div className="flex items-center gap-2">
+                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">Pending</span>
+                  {tenant.permissions.has(PERMISSIONS.membersManage) && (
+                    <form action={revokeInvitationAction}>
+                      <input type="hidden" name="invitationId" value={invitation.id} />
+                      <button type="submit" className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Revoke</button>
+                    </form>
+                  )}
+                </div>
               </article>
             ))}
           </div>
