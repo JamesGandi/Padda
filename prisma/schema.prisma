@@ -375,6 +375,7 @@ model PurchaseOrderReceiptLine {
   stockMovement         StockMovement @relation(fields: [organizationId, stockMovementId], references: [organizationId, id], onDelete: Restrict)
 
   @@unique([organizationId, id])
+  @@unique([organizationId, stockMovementId])
   @@unique([receiptId, purchaseOrderLineId])
   @@index([organizationId, purchaseOrderLineId])
 }
