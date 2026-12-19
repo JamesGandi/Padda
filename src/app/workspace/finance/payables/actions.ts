@@ -1,0 +1,42 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { ForbiddenPermissionError } from "@/lib/permissions";
+import { requireTenantContext } from "@/lib/tenant";
+import { createSupplierBillDraft, issueSupplierBill } from "@/modules/finance/accounts-payable";
+
+export async function createSupplierBillDraftAction(formData: FormData): Promise<void> {
+  try {
+    await createSupplierBillDraft(await requireTenantContext(), {
+      supplierId: String(formData.get("supplierId") ?? ""),
+      billNumber: String(formData.get("billNumber") ?? ""),
+      supplierReference: String(formData.get("supplierReference") ?? ""),
+      currency: String(formData.get("currency") ?? ""),
+      issueDate: String(formData.get("issueDate") ?? ""),
+      dueDate: String(formData.get("dueDate") ?? "") || undefined,
+      taxTotal: String(formData.get("taxTotal") ?? "0"),
+      lines: [{ receiptLineId: String(formData.get("receiptLineId") ?? ""), quantity: String(formData.get("quantity") ?? "") }],
+    });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/payables?error=forbidden");
+    if (error instanceof Error && /already exists|unique/i.test(error.message)) redirect("/workspace/finance/payables?error=duplicate");
+    if (error instanceof Error && /supplier|receipt|quantity|currency|amount|bill|date/i.test(error.message)) redirect("/workspace/finance/payables?error=invalid");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/payables");
+  redirect("/workspace/finance/payables?created=1");
+}
+
+export async function issueSupplierBillAction(formData: FormData): Promise<void> {
+  const billId = String(formData.get("billId") ?? "");
+  try { await issueSupplierBill(await requireTenantContext(), billId); }
+  catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/payables?error=forbidden");
+    if (error instanceof Error && /draft|account|mapping|journal|supplier bill/i.test(error.message)) redirect("/workspace/finance/payables?error=invalid");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/payables");
+  revalidatePath("/workspace/finance/ledger");
+  redirect("/workspace/finance/payables?issued=1");
+}
