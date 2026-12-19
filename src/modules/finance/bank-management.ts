@@ -1,0 +1,73 @@
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import type { TenantContext } from "@/lib/tenant";
+import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+
+function amount(value: string, allowZero = false) {
+  let parsed: Prisma.Decimal;
+  try { parsed = new Prisma.Decimal(value); } catch { throw new Error("Amount must be numeric."); }
+  if (!parsed.isFinite() || (allowZero ? parsed.lt(0) : parsed.lte(0)) || parsed.decimalPlaces() > 4) throw new Error("Amount must be valid with at most four decimal places.");
+  return parsed;
+}
+
+export type CreateBankAccountInput = {
+  accountId: string;
+  name: string;
+  bankName: string;
+  accountNumberLast4: string;
+  currency: string;
+  openingBalance?: string;
+};
+
+export async function createBankAccount(tenant: TenantContext, input: CreateBankAccountInput) {
+  assertPermission(tenant, PERMISSIONS.financeManage);
+  const name = input.name.trim();
+  const bankName = input.bankName.trim();
+  const accountNumberLast4 = input.accountNumberLast4.trim();
+  const currency = input.currency.trim().toUpperCase();
+  if (!name || name.length > 100 || !bankName || bankName.length > 100 || !/^\d{4}$/.test(accountNumberLast4) || !/^[A-Z]{3}$/.test(currency)) throw new Error("Enter a valid bank name, account name, final four account digits and ISO currency.");
+  const account = await prisma.chartOfAccount.findFirst({ where: { id: input.accountId, organizationId: tenant.organizationId, isActive: true, type: "ASSET" } });
+  if (!account) throw new Error("Select an active asset ledger account.");
+  const bankAccount = await prisma.bankAccount.create({ data: { organizationId: tenant.organizationId, accountId: account.id, name, bankName, accountNumberLast4, currency, openingBalance: amount(input.openingBalance ?? "0", true) } });
+  await prisma.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.bank_account.created", entityType: "BankAccount", entityId: bankAccount.id, metadata: { name, bankName, accountNumberLast4, currency, ledgerAccountCode: account.code } } });
+  return bankAccount;
+}
+
+export type ImportBankTransactionInput = {
+  transactionDate: string;
+  description: string;
+  reference?: string;
+  amount: string;
+  currency: string;
+  direction: "DEBIT" | "CREDIT";
+};
+
+export async function importBankTransactions(tenant: TenantContext, bankAccountId: string, rows: ImportBankTransactionInput[]) {
+  assertPermission(tenant, PERMISSIONS.financeManage);
+  if (!Array.isArray(rows) || rows.length < 1 || rows.length > 500) throw new Error("Import between 1 and 500 statement rows at a time.");
+  const bankAccount = await prisma.bankAccount.findFirst({ where: { id: bankAccountId, organizationId: tenant.organizationId, isActive: true } });
+  if (!bankAccount) throw new Error("Active bank account not found.");
+  const normalized = rows.map((row) => {
+    const transactionDate = new Date(row.transactionDate);
+    const description = row.description.trim();
+    const direction = row.direction;
+    const currency = row.currency.trim().toUpperCase();
+    if (!Number.isFinite(transactionDate.getTime()) || !description || description.length > 500 || !["DEBIT", "CREDIT"].includes(direction) || currency !== bankAccount.currency) throw new Error("A statement row has invalid date, description, direction or currency.");
+    return { organizationId: tenant.organizationId, bankAccountId, transactionDate, description, reference: row.reference?.trim() || null, amount: amount(row.amount), currency, direction };
+  });
+  const result = await prisma.bankTransaction.createMany({ data: normalized, skipDuplicates: true });
+  await prisma.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.bank_statement.imported", entityType: "BankAccount", entityId: bankAccount.id, metadata: { imported: result.count, submitted: rows.length } } });
+  return { imported: result.count, skipped: rows.length - result.count };
+}
+
+export async function listBankAccounts(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  return prisma.bankAccount.findMany({ where: { organizationId: tenant.organizationId }, include: { ledgerAccount: { select: { code: true, name: true } }, _count: { select: { transactions: true } } }, orderBy: [{ isActive: "desc" }, { bankName: "asc" }] });
+}
+
+export async function listBankTransactions(tenant: TenantContext, bankAccountId: string) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  const account = await prisma.bankAccount.findFirst({ where: { id: bankAccountId, organizationId: tenant.organizationId } });
+  if (!account) throw new Error("Bank account not found.");
+  return prisma.bankTransaction.findMany({ where: { organizationId: tenant.organizationId, bankAccountId }, orderBy: [{ transactionDate: "desc" }, { createdAt: "desc" }], take: 500 });
+}
