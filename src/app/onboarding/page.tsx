@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/lib/session";
 import { listMyOrganizations } from "@/modules/organizations/current-user";
 import { createOrganizationAction } from "./actions";
