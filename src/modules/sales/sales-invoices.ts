@@ -1,0 +1,105 @@
+import { Prisma, SalesInvoiceStatus } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import type { TenantContext } from "@/lib/tenant";
+import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+
+async function withSerializableRetry<T>(operation: () => Promise<T>, maxAttempts = 3): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try { return await operation(); }
+    catch (error) {
+      if (!(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== "P2034" || attempt >= maxAttempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 40));
+    }
+  }
+}
+
+export type CreateSalesInvoiceInput = {
+  salesOrderId: string;
+  invoiceNumber: string;
+  dueDate?: string;
+  lines: Array<{ dispatchLineId: string; quantity: string; taxRate?: string }>;
+};
+
+function money(value: Prisma.Decimal) { return value.toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP); }
+
+/** Creates a draft invoice from dispatched quantities; only issued invoices consume billable quantity. */
+export async function createSalesInvoiceDraft(tenant: TenantContext, input: CreateSalesInvoiceInput) {
+  assertPermission(tenant, PERMISSIONS.invoicesManage);
+  const invoiceNumber = input.invoiceNumber.trim().toUpperCase();
+  if (!invoiceNumber || invoiceNumber.length > 64) throw new Error("Invoice number must contain between 1 and 64 characters.");
+  if (!Array.isArray(input.lines) || input.lines.length < 1 || input.lines.length > 100) throw new Error("An invoice must contain between 1 and 100 lines.");
+  const requested = input.lines.map((line) => {
+    const quantity = new Prisma.Decimal(line.quantity);
+    const taxRate = new Prisma.Decimal(line.taxRate ?? "0");
+    if (!quantity.isFinite() || quantity.lte(0) || quantity.decimalPlaces() > 4) throw new Error("Invoice quantity must be positive and have no more than four decimal places.");
+    if (!taxRate.isFinite() || taxRate.lt(0) || taxRate.gt(100) || taxRate.decimalPlaces() > 4) throw new Error("Tax rate must be between 0 and 100 percent, with no more than four decimal places.");
+    return { dispatchLineId: line.dispatchLineId.trim(), quantity, taxRate };
+  });
+  if (new Set(requested.map((line) => line.dispatchLineId)).size !== requested.length) throw new Error("A dispatched line can appear only once on an invoice.");
+  if (input.dueDate && !/^\\d{4}-\\d{2}-\\d{2}$/.test(input.dueDate)) throw new Error("Due date must use YYYY-MM-DD format.");
+
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const order = await tx.salesOrder.findFirst({ where: { id: input.salesOrderId, organizationId: tenant.organizationId }, include: { customer: true } });
+      if (!order) throw new Error("Sales order not found in this organization.");
+      const organization = await tx.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } });
+      if (!organization) throw new Error("Organization not found.");
+      const lines = [];
+      for (const item of requested) {
+        const dispatchLine = await tx.salesOrderDispatchLine.findFirst({
+          where: { id: item.dispatchLineId, organizationId: tenant.organizationId, dispatch: { salesOrderId: order.id } },
+          include: { salesOrderLine: true },
+        });
+        if (!dispatchLine) throw new Error("Dispatched line not found for this sales order.");
+        const billed = await tx.salesInvoiceLine.aggregate({
+          where: { organizationId: tenant.organizationId, dispatchLineId: dispatchLine.id, invoice: { status: { in: [SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID, SalesInvoiceStatus.PAID] } } },
+          _sum: { quantity: true },
+        });
+        const remaining = dispatchLine.quantity.minus(billed._sum.quantity ?? new Prisma.Decimal(0));
+        if (item.quantity.gt(remaining)) throw new Error("Invoice quantity exceeds dispatched quantity not yet invoiced.");
+        const subtotal = money(item.quantity.mul(dispatchLine.salesOrderLine.unitPrice));
+        const taxAmount = money(subtotal.mul(item.taxRate).div(100));
+        lines.push({ organizationId: tenant.organizationId, salesOrderLineId: dispatchLine.salesOrderLineId, dispatchLineId: dispatchLine.id, description: dispatchLine.salesOrderLine.description, quantity: item.quantity, unitPrice: dispatchLine.salesOrderLine.unitPrice, subtotal, taxRate: item.taxRate, taxAmount, total: subtotal.plus(taxAmount) });
+      }
+      const subtotal = lines.reduce((sum, line) => sum.plus(line.subtotal), new Prisma.Decimal(0));
+      const taxTotal = lines.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
+      const invoice = await tx.salesInvoice.create({
+        data: { organizationId: tenant.organizationId, customerId: order.customerId, salesOrderId: order.id, invoiceNumber, currency: organization.currency, dueDate: input.dueDate ? new Date(`${input.dueDate}T00:00:00.000Z`) : null, subtotal: money(subtotal), taxTotal: money(taxTotal), total: money(subtotal.plus(taxTotal)) },
+      });
+      await tx.salesInvoiceLine.createMany({ data: lines.map((line) => ({ ...line, invoiceId: invoice.id })) });
+      await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "sales.invoice.draft_created", entityType: "SalesInvoice", entityId: invoice.id, metadata: { invoiceNumber, salesOrderId: order.id, lineCount: lines.length, subtotal: invoice.subtotal.toString(), taxTotal: invoice.taxTotal.toString(), total: invoice.total.toString(), currency: invoice.currency } } });
+      return tx.salesInvoice.findFirstOrThrow({ where: { id: invoice.id, organizationId: tenant.organizationId }, include: { customer: true, lines: true } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new Error("Invoice number is already in use.");
+    throw error;
+  }
+}
+
+/** Issues a draft only after rechecking that dispatched quantities remain unbilled. */
+export async function issueSalesInvoice(tenant: TenantContext, invoiceId: string) {
+  assertPermission(tenant, PERMISSIONS.invoicesManage);
+  return withSerializableRetry(() => prisma.$transaction(async (tx) => {
+    const invoice = await tx.salesInvoice.findFirst({ where: { id: invoiceId, organizationId: tenant.organizationId }, include: { lines: true } });
+    if (!invoice) throw new Error("Invoice not found in this organization.");
+    if (invoice.status !== SalesInvoiceStatus.DRAFT) throw new Error("Only draft invoices can be issued.");
+    for (const line of invoice.lines) {
+      const dispatchLine = await tx.salesOrderDispatchLine.findFirst({ where: { id: line.dispatchLineId, organizationId: tenant.organizationId } });
+      if (!dispatchLine) throw new Error("The source dispatch line no longer exists.");
+      const billed = await tx.salesInvoiceLine.aggregate({
+        where: { organizationId: tenant.organizationId, dispatchLineId: line.dispatchLineId, invoiceId: { not: invoice.id }, invoice: { status: { in: [SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID, SalesInvoiceStatus.PAID] } } },
+        _sum: { quantity: true },
+      });
+      if (line.quantity.gt(dispatchLine.quantity.minus(billed._sum.quantity ?? new Prisma.Decimal(0)))) throw new Error("Invoice quantity exceeds dispatched quantity not yet invoiced.");
+    }
+    const now = new Date();
+    await tx.salesInvoice.updateMany({ where: { id: invoice.id, organizationId: tenant.organizationId, status: SalesInvoiceStatus.DRAFT }, data: { status: SalesInvoiceStatus.ISSUED, issueDate: now, issuedAt: now } });
+    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "sales.invoice.issued", entityType: "SalesInvoice", entityId: invoice.id, metadata: { invoiceNumber: invoice.invoiceNumber, customerId: invoice.customerId, total: invoice.total.toString(), currency: invoice.currency } } });
+    return tx.salesInvoice.findFirstOrThrow({ where: { id: invoice.id, organizationId: tenant.organizationId }, include: { customer: true, lines: true } });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
+}
+
+export async function listSalesInvoices(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.invoicesRead);
+  return prisma.salesInvoice.findMany({ where: { organizationId: tenant.organizationId }, include: { customer: { select: { id: true, code: true, name: true } }, lines: true }, orderBy: [{ createdAt: "desc" }, { invoiceNumber: "asc" }], take: 100 });
+}
