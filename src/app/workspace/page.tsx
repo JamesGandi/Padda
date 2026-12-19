@@ -24,7 +24,8 @@ export default async function WorkspacePage() {
           <p className="mt-1 text-sm text-slate-500">/{tenant.organizationSlug} · Business workspace</p>
         </div>
         <div className="flex items-center gap-3">
-          <Link href="/account/preferences" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Personal preferences</Link>
+          <Link href="/account/profile" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">My profile</Link>
+          <Link href="/account/preferences" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">Experience</Link>
           <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800">Workspace active</span>
         </div>
       </header>
