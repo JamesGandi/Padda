@@ -74,7 +74,8 @@ export async function createStockMovementAction(formData: FormData): Promise<voi
     StockMovementType.ADJUSTMENT_IN,
     StockMovementType.ADJUSTMENT_OUT,
   ]);
-  if (!productId || !warehouseId || !quantity || !allowedTypes.has(type as StockMovementType)) {
+  if (!productId || !warehouseId || !/^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,4})?$/.test(quantity) || !allowedTypes.has(type as StockMovementType) ||
+      (unitCost && !/^(?:0|[1-9][0-9]*)(?:[.][0-9]{1,4})?$/.test(unitCost))) {
     redirect("/workspace/inventory?error=movement-fields");
   }
 
@@ -95,6 +96,7 @@ export async function createStockMovementAction(formData: FormData): Promise<voi
     });
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
+    if (error instanceof Error && error.message.includes("unit cost")) redirect("/workspace/inventory?error=movement-cost");
     throw error;
   }
 
