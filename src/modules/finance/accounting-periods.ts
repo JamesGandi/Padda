@@ -72,3 +72,67 @@ export async function assertPostingDateInOpenPeriod(tx: Prisma.TransactionClient
   if (!period) throw new Error("Posting date is outside every configured accounting period.");
   if (period.status !== AccountingPeriodStatus.OPEN) throw new Error("Posting date belongs to a closed accounting period.");
 }
+
+/**
+ * Creates a contiguous 12-period fiscal year beginning on the first day of a
+ * month. All periods are created atomically; no partial fiscal year is left
+ * behind if any date range conflicts with an existing period.
+ */
+export async function generateFiscalYearPeriods(
+  tenant: TenantContext,
+  input: { fiscalYearName: string; startDate: string },
+) {
+  assertPermission(tenant, PERMISSIONS.ledgerManage);
+  const fiscalYearName = input.fiscalYearName.trim();
+  if (fiscalYearName.length < 2 || fiscalYearName.length > 60) {
+    throw new Error("Fiscal year name must be between 2 and 60 characters.");
+  }
+  const startDate = dateOnly(input.startDate, "Fiscal year start");
+  if (startDate.getUTCDate() !== 1) {
+    throw new Error("A fiscal year must start on the first day of a month.");
+  }
+
+  const periods = Array.from({ length: 12 }, (_, index) => {
+    const start = new Date(Date.UTC(startDate.getUTCFullYear(), startDate.getUTCMonth() + index, 1));
+    const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0, 23, 59, 59, 999));
+    const monthName = start.toLocaleString("en", { month: "short", timeZone: "UTC" });
+    return {
+      name: `${fiscalYearName} · ${monthName} ${start.getUTCFullYear()}`,
+      startDate: start,
+      endDate: end,
+    };
+  });
+
+  return prisma.$transaction(async (tx) => {
+    for (const period of periods) {
+      const overlap = await tx.accountingPeriod.findFirst({
+        where: {
+          organizationId: tenant.organizationId,
+          startDate: { lte: period.endDate },
+          endDate: { gte: period.startDate },
+        },
+        select: { id: true },
+      });
+      if (overlap) throw new Error("Fiscal year generation conflicts with an existing accounting period.");
+    }
+    const created = await tx.accountingPeriod.createMany({
+      data: periods.map((period) => ({ ...period, organizationId: tenant.organizationId })),
+    });
+    await tx.auditEvent.create({
+      data: {
+        organizationId: tenant.organizationId,
+        actorUserId: tenant.userId,
+        action: "finance.fiscal_year.periods_generated",
+        entityType: "AccountingPeriod",
+        entityId: fiscalYearName,
+        metadata: {
+          fiscalYearName,
+          periodCount: created.count,
+          startDate: periods[0].startDate.toISOString(),
+          endDate: periods[11].endDate.toISOString(),
+        },
+      },
+    });
+    return { count: created.count, periods };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+}
