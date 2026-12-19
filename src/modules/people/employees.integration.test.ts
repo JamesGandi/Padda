@@ -17,7 +17,13 @@ describe("employee management", () => {
     const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: actor.id, membershipId: "people-test", permissions: new Set([PERMISSIONS.employeesRead, PERMISSIONS.employeesManage]) };
     const employee = await createEmployee(tenant, { employeeNumber: "EMP-001", firstName: "Ada", lastName: "Okafor", workEmail: "ada@example.invalid", jobTitle: "Operations manager", department: "Operations", employmentType: "FULL_TIME", startDate: "2026-01-05" });
     expect(employee.status).toBe("ACTIVE");
-    expect((await listEmployees(tenant)).map(x => x.id)).toEqual([employee.id]);
+    const membership = await prisma.membership.create({ data: { organizationId: organization.id, userId: actor.id, status: "ACTIVE", joinedAt: new Date() } });
+    const linked = await createEmployee(tenant, { employeeNumber: "EMP-002", firstName: "Tomi", lastName: "Adebayo", jobTitle: "Accountant", startDate: "2026-02-01", userId: actor.id });
+    expect(linked.userId).toBe(actor.id);
+    const outsider = await prisma.user.create({ data: { email: "outsider-" + suffix + "@example.invalid" } }); userIds.push(outsider.id);
+    await expect(createEmployee(tenant, { employeeNumber: "EMP-003", firstName: "Outside", lastName: "Identity", jobTitle: "Analyst", startDate: "2026-02-01", userId: outsider.id })).rejects.toThrow("active membership");
+    expect(membership.status).toBe("ACTIVE");
+    expect((await listEmployees(tenant)).map(x => x.id)).toEqual([employee.id, linked.id]);
     await expect(listEmployees({ ...tenant, organizationId: "another-tenant" })).resolves.toEqual([]);
     await expect(createEmployee(tenant, { employeeNumber: "EMP-001", firstName: "Duplicate", lastName: "Employee", jobTitle: "Analyst", startDate: "2026-01-01" })).rejects.toThrow("already in use");
     const leave = await updateEmployeeStatus(tenant, employee.id, "ON_LEAVE");
