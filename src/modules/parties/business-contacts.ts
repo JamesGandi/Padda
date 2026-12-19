@@ -23,7 +23,7 @@ function normalize(input: BusinessContactInput) {
   const notes = input.notes?.trim() || null;
   if (!code || code.length > 64) throw new Error("Code must contain between 1 and 64 characters.");
   if (!name || name.length > 160) throw new Error("Name must contain between 1 and 160 characters.");
-  if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email))) throw new Error("Enter a valid email address.");
+  if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) throw new Error("Enter a valid email address.");
   if (phone && phone.length > 40) throw new Error("Phone number is too long.");
   if (taxId && taxId.length > 80) throw new Error("Tax ID is too long.");
   if (address && address.length > 500) throw new Error("Address is too long.");
