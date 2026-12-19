@@ -18,7 +18,7 @@ function SectionHeading({ title, description }: { title: string; description: st
   );
 }
 
-type Props = { searchParams: Promise<{ error?: string; created?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; archived?: string }> };
 
 const messages: Record<string, string> = {
   "product-fields": "Enter a product SKU, name and unit.",
