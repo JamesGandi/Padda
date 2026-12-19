@@ -35,3 +35,18 @@
 - [ ] Approval workflow engine
 - [ ] Offline-capable selected workflows
 - [ ] Integrations and automation
+
+## Latest implementation update
+
+The organization onboarding foundation now includes:
+- Transactional organization creation for an already authenticated user.
+- Automatic first active membership and system Owner role.
+- A canonical baseline permission catalogue and server-side permission guard.
+- Audit event creation during organization setup.
+- Composite organization-scoped foreign keys for membership-to-role assignment.
+
+Still outstanding before this can be used as a live onboarding flow:
+- Identity-provider integration and verified session handling.
+- Active-organization selection and membership-backed tenant context resolution.
+- Invitation lifecycle and least-privilege role management.
+- Prisma schema validation, migration generation, automated tests, and a production build.
