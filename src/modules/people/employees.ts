@@ -72,12 +72,12 @@ export async function updateEmployeeProfile(tenant: TenantContext, employeeId: s
   const lastName = clean(input.lastName, "Last name", 100, true)!;
   const jobTitle = clean(input.jobTitle, "Job title", 120, true)!;
   const workEmail = clean(input.workEmail, "Work email", 254);
-  if (workEmail && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(workEmail)) throw new Error("Work email is invalid.");
+  if (workEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(workEmail)) throw new Error("Work email is invalid.");
   const phone = clean(input.phone, "Phone", 40);
   const department = clean(input.department, "Department", 100);
   const employmentType = input.employmentType.trim().toUpperCase();
   if (!["FULL_TIME", "PART_TIME", "CONTRACT", "TEMPORARY", "INTERN"].includes(employmentType)) throw new Error("Employment type is invalid.");
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input.startDate)) throw new Error("Start date is invalid.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.startDate)) throw new Error("Start date is invalid.");
   const startDate = new Date(input.startDate + "T00:00:00.000Z");
   if (!Number.isFinite(startDate.getTime()) || startDate.toISOString().slice(0, 10) !== input.startDate) throw new Error("Start date is invalid.");
   return prisma.$transaction(async tx => {
