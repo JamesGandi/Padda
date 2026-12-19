@@ -270,6 +270,8 @@ model InventoryValuationEntry {
   allocations    InventoryCostAllocation[]
 
   @@unique([organizationId, id])
+  @@unique([organizationId, stockMovementId])
+  @@unique([organizationId, reversalOfId])
   @@index([organizationId, productId, warehouseId, occurredAt])
   @@index([organizationId, postedAt])
 }
