@@ -71,9 +71,10 @@ export async function createSupplierBillDraft(tenant: TenantContext, input: Crea
       subtotal = subtotal.plus(lineSubtotal);
       billLines.push({ organizationId: tenant.organizationId, receiptLineId: receiptLine.id, description: "Received goods", quantity: item.quantity, unitPrice: receiptLine.unitCost, subtotal: lineSubtotal });
     }
-    const bill = await tx.supplierBill.create({ data: { organizationId: tenant.organizationId, supplierId: supplier.id, billNumber, supplierReference, currency, issueDate, dueDate, subtotal, taxTotal, total: subtotal.plus(taxTotal), lines: { create: billLines } }, include: { lines: true } });
+    const bill = await tx.supplierBill.create({ data: { organizationId: tenant.organizationId, supplierId: supplier.id, billNumber, supplierReference, currency, issueDate, dueDate, subtotal, taxTotal, total: subtotal.plus(taxTotal) } });
+    await tx.supplierBillLine.createMany({ data: billLines.map((line) => ({ ...line, billId: bill.id })) });
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.supplier_bill.draft_created", entityType: "SupplierBill", entityId: bill.id, metadata: { billNumber, supplierId: supplier.id, supplierReference, subtotal: subtotal.toString(), taxTotal: taxTotal.toString(), currency } } });
-    return bill;
+    return tx.supplierBill.findUniqueOrThrow({ where: { id: bill.id }, include: { lines: true } });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 }));
 }
 
