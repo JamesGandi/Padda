@@ -31,15 +31,15 @@ export async function postValuedStockMovement(
   else assertPermission(tenant, PERMISSIONS.stockAdjust);
 
   const quantity = new Prisma.Decimal(input.quantity);
-  if (!quantity.isFinite() || quantity.lte(0)) {
-    throw new Error("Quantity must be a positive decimal.");
+  if (!quantity.isFinite() || quantity.lte(0) || quantity.decimalPlaces() > 4) {
+    throw new Error("Quantity must be positive and have no more than four decimal places.");
   }
   if (inbound && input.unitCost === undefined) {
     throw new Error("A unit cost is required for a valued stock receipt.");
   }
   const unitCost = input.unitCost === undefined ? undefined : new Prisma.Decimal(input.unitCost);
-  if (unitCost && (!unitCost.isFinite() || unitCost.lt(0))) {
-    throw new Error("Unit cost must be a non-negative decimal.");
+  if (unitCost && (!unitCost.isFinite() || unitCost.lt(0) || unitCost.decimalPlaces() > 4)) {
+    throw new Error("Unit cost must be non-negative and have no more than four decimal places.");
   }
 
   return prisma.$transaction(async (tx) => {
@@ -261,8 +261,8 @@ export async function postValuedStockTransfer(
     throw new Error("Source and destination warehouses must be different.");
   }
   const quantity = new Prisma.Decimal(input.quantity);
-  if (!quantity.isFinite() || quantity.lte(0)) {
-    throw new Error("Quantity must be a positive decimal.");
+  if (!quantity.isFinite() || quantity.lte(0) || quantity.decimalPlaces() > 4) {
+    throw new Error("Quantity must be positive and have no more than four decimal places.");
   }
 
   return prisma.$transaction(async (tx) => {
@@ -466,14 +466,14 @@ export async function postValuedStockReconciliation(
 ) {
   assertPermission(tenant, PERMISSIONS.stockAdjust);
   const countedQuantity = new Prisma.Decimal(input.countedQuantity);
-  if (!countedQuantity.isFinite() || countedQuantity.lt(0)) {
-    throw new Error("Counted quantity must be a non-negative decimal.");
+  if (!countedQuantity.isFinite() || countedQuantity.lt(0) || countedQuantity.decimalPlaces() > 4) {
+    throw new Error("Counted quantity must be non-negative and have no more than four decimal places.");
   }
   const surplusUnitCost = input.surplusUnitCost === undefined || input.surplusUnitCost.trim() === ""
     ? undefined
     : new Prisma.Decimal(input.surplusUnitCost);
-  if (surplusUnitCost && (!surplusUnitCost.isFinite() || surplusUnitCost.lt(0))) {
-    throw new Error("Surplus unit cost must be a non-negative decimal.");
+  if (surplusUnitCost && (!surplusUnitCost.isFinite() || surplusUnitCost.lt(0) || surplusUnitCost.decimalPlaces() > 4)) {
+    throw new Error("Surplus unit cost must be non-negative and have no more than four decimal places.");
   }
 
   return prisma.$transaction(async (tx) => {
