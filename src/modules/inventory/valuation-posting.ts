@@ -577,12 +577,15 @@ export async function postValuedStockReconciliation(
         : valueIssue({ method, layers: [], movingAverage: state, quantity });
       quantityDelta = result.quantityDelta;
       valueDelta = result.valueDelta;
+      const averageUnitCost = result.movingAverage.quantity.isZero()
+        ? new Prisma.Decimal(0)
+        : result.movingAverage.inventoryValue.div(result.movingAverage.quantity);
       await tx.movingAverageBalance.upsert({
         where: { organizationId_productId_warehouseId: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id } },
         create: {
           organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id,
           quantityOnHand: result.movingAverage.quantity, inventoryValue: result.movingAverage.inventoryValue,
-          averageUnitCost: result.movingAverage.averageUnitCost,
+          averageUnitCost,
         },
         update: {
           quantityOnHand: result.movingAverage.quantity, inventoryValue: result.movingAverage.inventoryValue,
