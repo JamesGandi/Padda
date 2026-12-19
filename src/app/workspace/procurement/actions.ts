@@ -23,3 +23,19 @@ export async function createPurchaseOrderAction(formData: FormData): Promise<voi
   revalidatePath("/workspace/procurement");
   redirect("/workspace/procurement?created=1");
 }
+
+export async function decidePurchaseOrderAction(formData: FormData): Promise<void> {
+  const purchaseOrderId = String(formData.get("purchaseOrderId") ?? "").trim();
+  const decision = String(formData.get("decision") ?? "");
+  if (decision !== "approve" && decision !== "cancel") redirect("/workspace/procurement?error=invalid");
+  try {
+    const { decidePurchaseOrder } = await import("@/modules/procurement/purchase-orders");
+    await decidePurchaseOrder(await requireTenantContext(), purchaseOrderId, decision);
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/procurement?error=forbidden");
+    if (error instanceof Error && /draft purchase order|required/i.test(error.message)) redirect("/workspace/procurement?error=transition");
+    throw error;
+  }
+  revalidatePath("/workspace/procurement");
+  redirect("/workspace/procurement?updated=1");
+}
