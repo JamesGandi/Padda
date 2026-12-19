@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { StockMovementType } from "@prisma/client";
 import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -18,7 +19,7 @@ function SectionHeading({ title, description }: { title: string; description: st
   );
 }
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; archived?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; updated?: string; archived?: string; productId?: string; warehouseId?: string; type?: string }> };
 
 const messages: Record<string, string> = {
   "product-fields": "Enter a product SKU, name and unit.",
@@ -63,6 +64,10 @@ export default async function InventoryPage({ searchParams }: Props) {
           ? "Warehouse transfer posted successfully."
           : undefined;
 
+  const movementType = Object.values(StockMovementType).includes(params.type as StockMovementType)
+    ? params.type as StockMovementType
+    : undefined;
+
   const canManageProducts = hasPermission(tenant, PERMISSIONS.productsManage);
   const canManageWarehouses = hasPermission(tenant, PERMISSIONS.warehousesManage);
   const canReadProducts = hasPermission(tenant, PERMISSIONS.productsRead);
@@ -75,7 +80,7 @@ export default async function InventoryPage({ searchParams }: Props) {
   const [products, warehouses, movements, balances] = await Promise.all([
     canReadProducts ? listProducts(tenant, { take: 100 }) : Promise.resolve([]),
     canReadWarehouses ? listWarehouses(tenant, { take: 100 }) : Promise.resolve([]),
-    canReadStock ? listStockMovements(tenant, { take: 12 }) : Promise.resolve([]),
+    canReadStock ? listStockMovements(tenant, { take: 100, productId: params.productId, warehouseId: params.warehouseId, type: movementType }) : Promise.resolve([]),
     canReadStock ? listStockBalances(tenant) : Promise.resolve([]),
   ]);
 
@@ -239,8 +244,34 @@ export default async function InventoryPage({ searchParams }: Props) {
         )}
       </section>
 
-      <section>
-        <SectionHeading title="Recent stock movements" description="Latest receipts, issues, adjustments and transfers recorded in the ledger." />
+      <section id="ledger">
+        <SectionHeading title="Stock movement ledger" description="Filter the latest 100 ledger entries by product, warehouse or movement type." />
+        {canReadStock && (
+          <form method="get" className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-4 sm:items-end">
+            <label className="text-xs font-semibold text-slate-600">Product
+              <select name="productId" defaultValue={params.productId ?? ""} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                <option value="">All products</option>
+                {products.map((product) => <option key={product.id} value={product.id}>{product.sku} — {product.name}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Warehouse
+              <select name="warehouseId" defaultValue={params.warehouseId ?? ""} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                <option value="">All warehouses</option>
+                {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.code} — {warehouse.name}</option>)}
+              </select>
+            </label>
+            <label className="text-xs font-semibold text-slate-600">Movement type
+              <select name="type" defaultValue={movementType ?? ""} className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
+                <option value="">All movement types</option>
+                {Object.values(StockMovementType).map((type) => <option key={type} value={type}>{type.replaceAll("_", " ")}</option>)}
+              </select>
+            </label>
+            <div className="flex gap-2">
+              <button type="submit" className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Apply filters</button>
+              <Link href="/workspace/inventory#ledger" className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Clear</Link>
+            </div>
+          </form>
+        )}
         {(canReceiveStock || canIssueStock || canAdjustStock) && canReadProducts && canReadWarehouses && (
           <div className="mb-5 grid gap-4 lg:grid-cols-2">
             <form action={createStockMovementAction} className="rounded-xl border border-slate-200 bg-white p-4">
