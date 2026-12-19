@@ -57,6 +57,10 @@ export async function matchBankTransactionToLedgerLine(tenant: TenantContext, ba
       });
       if (!transaction) throw new Error("Bank statement transaction not found.");
       if (transaction.status !== "UNMATCHED" || transaction.matchedJournalEntryLineId) throw new Error("This statement transaction has already been matched.");
+      const dateStart = new Date(transaction.transactionDate);
+      dateStart.setDate(dateStart.getDate() - 3);
+      const dateEnd = new Date(transaction.transactionDate);
+      dateEnd.setDate(dateEnd.getDate() + 3);
       const line = await tx.journalEntryLine.findFirst({
         where: {
           id: journalEntryLineId,
@@ -65,7 +69,7 @@ export async function matchBankTransactionToLedgerLine(tenant: TenantContext, ba
           bankTransaction: null,
           debit: transaction.direction === "CREDIT" ? transaction.amount : new Prisma.Decimal(0),
           credit: transaction.direction === "DEBIT" ? transaction.amount : new Prisma.Decimal(0),
-          journalEntry: { status: "POSTED", currency: transaction.bankAccount.currency },
+          journalEntry: { status: "POSTED", currency: transaction.bankAccount.currency, postingDate: { gte: dateStart, lte: dateEnd } },
         },
         include: { journalEntry: { select: { id: true, journalNumber: true, postingDate: true } } },
       });
