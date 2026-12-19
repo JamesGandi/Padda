@@ -81,6 +81,7 @@ model Organization {
   purchaseOrders PurchaseOrder[]
   purchaseOrderReceipts PurchaseOrderReceipt[]
   stockReservations StockReservation[]
+  salesDispatches SalesOrderDispatch[]
 
   @@index([createdAt])
 }
@@ -282,6 +283,7 @@ model SalesOrder {
   organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   customer       Customer         @relation(fields: [organizationId, customerId], references: [organizationId, id], onDelete: Restrict)
   lines          SalesOrderLine[]
+  dispatches     SalesOrderDispatch[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, orderNumber])
@@ -303,6 +305,7 @@ model SalesOrderLine {
   salesOrder     SalesOrder @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Cascade)
   product        Product?   @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
   reservation    StockReservation?
+  dispatchLines  SalesOrderDispatchLine[]
 
   @@unique([organizationId, id])
   @@unique([salesOrderId, lineNumber])
@@ -317,11 +320,13 @@ model StockReservation {
   productId        String
   warehouseId      String
   quantity         Decimal                @db.Decimal(18, 4)
+  fulfilledQuantity Decimal               @default(0) @db.Decimal(18, 4)
   status           StockReservationStatus @default(ACTIVE)
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
   organization     Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   salesOrderLine   SalesOrderLine         @relation(fields: [organizationId, salesOrderLineId], references: [organizationId, id], onDelete: Cascade)
+  dispatchLines    SalesOrderDispatchLine[]
   product          Product                @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
   warehouse        Warehouse              @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
 
@@ -329,6 +334,41 @@ model StockReservation {
   @@unique([organizationId, salesOrderLineId])
   @@index([organizationId, productId, warehouseId, status])
   @@index([organizationId, warehouseId, status])
+}
+
+model SalesOrderDispatch {
+  id             String   @id @default(cuid())
+  organizationId String
+  salesOrderId   String
+  warehouseId    String
+  dispatchNumber String
+  dispatchedAt   DateTime @default(now())
+  createdAt      DateTime @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  salesOrder     SalesOrder @relation(fields: [organizationId, salesOrderId], references: [organizationId, id], onDelete: Restrict)
+  warehouse      Warehouse @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
+  lines          SalesOrderDispatchLine[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, dispatchNumber])
+  @@index([organizationId, salesOrderId, dispatchedAt])
+}
+
+model SalesOrderDispatchLine {
+  id               String @id @default(cuid())
+  organizationId   String
+  dispatchId       String
+  salesOrderLineId String
+  reservationId    String
+  stockMovementId  String @unique
+  quantity         Decimal @db.Decimal(18, 4)
+  dispatch         SalesOrderDispatch @relation(fields: [organizationId, dispatchId], references: [organizationId, id], onDelete: Cascade)
+  salesOrderLine   SalesOrderLine @relation(fields: [organizationId, salesOrderLineId], references: [organizationId, id], onDelete: Restrict)
+  reservation      StockReservation @relation(fields: [organizationId, reservationId], references: [organizationId, id], onDelete: Restrict)
+  stockMovement    StockMovement @relation(fields: [organizationId, stockMovementId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([organizationId, id])
+  @@unique([organizationId, dispatchId, salesOrderLineId])
+  @@unique([organizationId, stockMovementId])
+  @@index([organizationId, salesOrderLineId])
 }
 
 model PurchaseOrder {
@@ -453,6 +493,7 @@ model Warehouse {
   movingAverageBalances MovingAverageBalance[]
   purchaseOrderReceipts PurchaseOrderReceipt[]
   stockReservations StockReservation[]
+  salesDispatches SalesOrderDispatch[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, id])
@@ -477,6 +518,7 @@ model StockMovement {
   valuationEntry InventoryValuationEntry?
   costLayers     InventoryCostLayer[]
   purchaseReceiptLine PurchaseOrderReceiptLine?
+  salesDispatchLine SalesOrderDispatchLine?
 
   @@unique([organizationId, id])
   @@index([organizationId, productId, occurredAt])
