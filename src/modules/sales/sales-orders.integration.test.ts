@@ -1,0 +1,42 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, describe, expect, it } from "vitest";
+import { prisma } from "@/lib/prisma";
+import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
+import type { TenantContext } from "@/lib/tenant";
+import { createSalesOrder, listSalesOrders, SalesOrderNumberUnavailableError } from "./sales-orders";
+
+const organizationIds: string[] = [];
+const userIds: string[] = [];
+
+describe("sales order foundation", () => {
+  afterAll(async () => {
+    for (const id of organizationIds) await prisma.organization.delete({ where: { id } }).catch(() => undefined);
+    for (const id of userIds) await prisma.user.delete({ where: { id } }).catch(() => undefined);
+    await prisma.$disconnect();
+  });
+
+  it("creates auditable tenant-scoped drafts without changing inventory", async () => {
+    const suffix = randomUUID();
+    const user = await prisma.user.create({ data: { email: `sales-${suffix}@example.invalid` } });
+    userIds.push(user.id);
+    const organization = await prisma.organization.create({ data: { name: "Sales tenant", slug: `sales-${suffix}` } });
+    const other = await prisma.organization.create({ data: { name: "Other sales tenant", slug: `other-sales-${suffix}` } });
+    organizationIds.push(organization.id, other.id);
+    const customer = await prisma.customer.create({ data: { organizationId: organization.id, code: "CUS-1", name: "Northern Stores" } });
+    const foreignCustomer = await prisma.customer.create({ data: { organizationId: other.id, code: "CUS-1", name: "Foreign Customer" } });
+    const product = await prisma.product.create({ data: { organizationId: organization.id, sku: "SKU-1", name: "Rice 50kg" } });
+    const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "test-membership", permissions: new Set([PERMISSIONS.salesRead, PERMISSIONS.salesManage]) };
+    const order = await createSalesOrder(tenant, { customerId: customer.id, orderNumber: "so-001", lines: [{ productId: product.id, quantity: "2", unitPrice: "12500.50" }, { description: "Delivery", quantity: "1", unitPrice: "500" }] });
+    expect(order.orderNumber).toBe("SO-001");
+    expect(order.status).toBe("DRAFT");
+    expect(order.currency).toBe("NGN");
+    expect(order.subtotal.toString()).toBe("25501");
+    expect(order.lines).toHaveLength(2);
+    await expect(createSalesOrder(tenant, { customerId: customer.id, orderNumber: "SO-001", lines: [{ description: "Duplicate", quantity: "1", unitPrice: "1" }] })).rejects.toBeInstanceOf(SalesOrderNumberUnavailableError);
+    await expect(createSalesOrder(tenant, { customerId: foreignCustomer.id, orderNumber: "SO-002", lines: [{ description: "Invalid tenant", quantity: "1", unitPrice: "1" }] })).rejects.toThrow("Active customer not found");
+    expect(await listSalesOrders(tenant)).toHaveLength(1);
+    expect(await prisma.stockMovement.count({ where: { organizationId: organization.id } })).toBe(0);
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "sales.order.draft_created", entityId: order.id } })).toBe(1);
+    await expect(listSalesOrders({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
+  });
+});
