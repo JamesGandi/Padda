@@ -19,7 +19,7 @@ async function seed(method: InventoryCostingMethod) {
   const fixtureId = randomUUID();
   const user = await prisma.user.create({ data: { email: `inventory-test-${fixtureId}@example.invalid` } });
   const organization = await prisma.organization.create({
-    data: { name: "Inventory integration test", slug: `inventory-test-${suffix}`, defaultCostingMethod: method },
+    data: { name: "Inventory integration test", slug: `inventory-test-${fixtureId}`, defaultCostingMethod: method },
   });
   const membership = await prisma.membership.create({
     data: { organizationId: organization.id, userId: user.id, status: "ACTIVE", joinedAt: new Date() },
