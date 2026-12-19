@@ -43,3 +43,13 @@ These are initial default account-code mappings from the starter chart. Organiza
 The finance workspace supports starter chart setup, a currency-specific trial balance, journal register, two-line draft entry, explicit posting, and reversal support in the service layer. The next accounting priorities are configurable account mappings, supplier bills and accounts payable (including clearing GRNI), inventory adjustments and reconciliations, subledger-to-GL reconciliation, tax configuration, and period controls.
 
 Control-account metadata is descriptive for now; do not treat the current reports as a complete statutory accounting or period-close system. Tax rates are snapshotted on invoices and no statutory rate is hardcoded.
+
+## Financial statement reporting
+
+The finance reporting workspace provides tenant-scoped management views derived only from posted journal entries, filtered by a selected ISO currency:
+
+- Income statement revenue and expense account balances for a selected date range, with net profit or loss.
+- Balance sheet asset, liability and equity account balances through the selected end date.
+- Cumulative unclosed earnings are shown separately and included in the balance-sheet check because fiscal-period closing and retained-earnings transfer are not yet implemented.
+- The calculation uses decimal arithmetic and excludes draft journals and journals in other currencies.
+- The report is a management view, not a statutory financial statement. Fiscal-period controls, tax reporting, consolidation, formal closing and subledger reconciliation remain outstanding.
