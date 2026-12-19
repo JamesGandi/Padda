@@ -320,11 +320,13 @@ model StockReservation {
   status           StockReservationStatus @default(ACTIVE)
   createdAt        DateTime               @default(now())
   updatedAt        DateTime               @updatedAt
+  organization     Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   salesOrderLine   SalesOrderLine         @relation(fields: [organizationId, salesOrderLineId], references: [organizationId, id], onDelete: Cascade)
   product          Product                @relation(fields: [organizationId, productId], references: [organizationId, id], onDelete: Restrict)
   warehouse        Warehouse              @relation(fields: [organizationId, warehouseId], references: [organizationId, id], onDelete: Restrict)
 
   @@unique([organizationId, id])
+  @@unique([organizationId, salesOrderLineId])
   @@index([organizationId, productId, warehouseId, status])
   @@index([organizationId, warehouseId, status])
 }
