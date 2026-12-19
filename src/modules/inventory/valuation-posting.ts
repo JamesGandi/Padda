@@ -17,9 +17,9 @@ export type PostValuedMovementInput = {
 };
 
 /**
- * Posts physical stock and its financial valuation in the same serializable
- * transaction. Only receipts and issues are supported here; transfers and
- * count adjustments require their own explicit cost-basis workflows.
+ * Posts receipts, issues and manual adjustments with their financial valuation
+ * in the same serializable transaction. Transfers and physical counts have
+ * dedicated workflows because they need paired or count-derived cost handling.
  */
 export async function postValuedStockMovement(
   tenant: TenantContext,
