@@ -183,6 +183,45 @@ export async function generateFiscalYearPeriods(
 }
 
 
+export type FiscalYearCloseCheck = {
+  key: "periods_configured" | "periods_closed" | "draft_journals" | "open_reconciliations" | "unmatched_bank_transactions";
+  label: string;
+  count: number;
+  passed: boolean;
+};
+
+/** Read-only fiscal-year close assessment; no closing journals or ledger mutations are performed. */
+export async function getFiscalYearCloseReadiness(tenant: TenantContext, fiscalYearId: string) {
+  assertPermission(tenant, PERMISSIONS.ledgerRead);
+  const fiscalYear = await prisma.fiscalYear.findFirst({
+    where: { id: fiscalYearId, organizationId: tenant.organizationId },
+    include: { periods: { select: { id: true, status: true } } },
+  });
+  if (!fiscalYear) throw new Error("Fiscal year not found.");
+
+  const [draftJournals, openReconciliations, unmatchedBankTransactions] = await Promise.all([
+    prisma.journalEntry.count({
+      where: { organizationId: tenant.organizationId, status: JournalEntryStatus.DRAFT, postingDate: { gte: fiscalYear.startDate, lte: fiscalYear.endDate } },
+    }),
+    prisma.bankReconciliation.count({
+      where: { organizationId: tenant.organizationId, status: "OPEN", periodStart: { lte: fiscalYear.endDate }, periodEnd: { gte: fiscalYear.startDate } },
+    }),
+    prisma.bankTransaction.count({
+      where: { organizationId: tenant.organizationId, status: "UNMATCHED", transactionDate: { gte: fiscalYear.startDate, lte: fiscalYear.endDate } },
+    }),
+  ]);
+  const configuredPeriods = fiscalYear.periods.length;
+  const openPeriods = fiscalYear.periods.filter((period) => period.status === AccountingPeriodStatus.OPEN).length;
+  const checks: FiscalYearCloseCheck[] = [
+    { key: "periods_configured", label: "Monthly periods configured (12 expected)", count: configuredPeriods, passed: configuredPeriods === 12 },
+    { key: "periods_closed", label: "Open monthly periods remaining", count: openPeriods, passed: openPeriods === 0 },
+    { key: "draft_journals", label: "Draft journal entries", count: draftJournals, passed: draftJournals === 0 },
+    { key: "open_reconciliations", label: "Open bank reconciliations overlapping this fiscal year", count: openReconciliations, passed: openReconciliations === 0 },
+    { key: "unmatched_bank_transactions", label: "Unmatched bank statement transactions", count: unmatchedBankTransactions, passed: unmatchedBankTransactions === 0 },
+  ];
+  return { fiscalYearId: fiscalYear.id, fiscalYearName: fiscalYear.name, checks, ready: checks.every((check) => check.passed) };
+}
+
 export type AccountingPeriodCloseCheck = {
   key: "draft_journals" | "open_reconciliations" | "unmatched_bank_transactions";
   label: string;
