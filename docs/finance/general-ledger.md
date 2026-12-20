@@ -80,3 +80,12 @@ Fiscal years now have explicit `OPEN`, `CLOSING` and `CLOSED` states. Once all t
 The normal journal-posting service refuses to post a fiscal-year closing journal unless it is the journal registered against that fiscal year and the associated approval request has reached `APPROVED`. Posting the approved closing journal and moving the fiscal year to `CLOSED` occur in the same transaction, with audit events for both journal posting and year closure. This prevents direct posting from bypassing the configured approval workflow.
 
 If the approval workflow rejects the close, Padda deletes the still-draft closing journal, resets the fiscal year to OPEN and records an audit event so the close can be corrected and resubmitted. Reversal and reopening controls after a successful close remain a separate follow-up: the current lifecycle intentionally does not offer a way to reopen a closed fiscal year or reverse its posted closing journal. Fiscal-year close does not replace tax finalization, consolidation, statutory reporting or a reviewed production database migration.
+
+
+## Approved fiscal-year reopening and reversal
+
+A successfully closed fiscal year can be reopened only through an active `FISCAL_YEAR_REOPEN` approval workflow. The request is bound to the exact posted closing journal, requires a reason, prevents duplicate pending requests and notifies the configured first-step approvers. Approval alone does not reopen the year.
+
+After final approval, an authorized ledger manager must reverse the exact closing journal using the existing linked journal-reversal service. For this special reversal only, the reversal date must fall inside the fiscal year being reopened; the approval is the explicit control that permits this otherwise-closed-period correction. The reversal and reopening of all twelve monthly periods are committed atomically. The original closing journal remains posted and linked to its reversing journal; neither is deleted or edited. The fiscal-year status returns to `OPEN`, and both approval and reversal are audited.
+
+The closing-journal source reference is unique per closing attempt rather than per fiscal year, allowing a corrected fiscal year to be closed again after its prior closing journal has been reversed. Reclosing still requires all monthly periods to be closed and a new closing approval. Reopening does not bypass the standard journal reversal controls for other journal types.
