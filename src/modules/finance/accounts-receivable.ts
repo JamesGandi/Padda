@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Prisma, SalesInvoiceStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
@@ -76,9 +77,117 @@ export async function recordCustomerPayment(tenant: TenantContext, input: Record
   }
 }
 
+/** Applies a previously received customer advance to issued invoices without recording cash again. */
+export async function allocateCustomerPayment(
+  tenant: TenantContext,
+  input: { paymentId: string; allocations: Array<{ invoiceId: string; amount: string }> },
+) {
+  assertPermission(tenant, PERMISSIONS.financeManage);
+  if (!Array.isArray(input.allocations) || input.allocations.length < 1 || input.allocations.length > 100) {
+    throw new Error("Choose between 1 and 100 invoice allocations.");
+  }
+  const allocations = input.allocations.map((item) => ({
+    invoiceId: item.invoiceId.trim(),
+    amount: decimalAmount(item.amount, "Allocation amount"),
+  }));
+  if (new Set(allocations.map((item) => item.invoiceId)).size !== allocations.length) {
+    throw new Error("An invoice can appear only once in an allocation.");
+  }
+  const applicationId = randomUUID();
+  const appliedAt = new Date();
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const payment = await tx.customerPayment.findFirst({
+        where: { id: input.paymentId, organizationId: tenant.organizationId },
+        include: { allocations: { select: { amount: true } } },
+      });
+      if (!payment) throw new Error("Customer receipt not found in this organization.");
+      const alreadyAllocated = payment.allocations.reduce(
+        (sum, item) => sum.plus(item.amount),
+        new Prisma.Decimal(0),
+      );
+      const unapplied = payment.amount.minus(alreadyAllocated);
+      const requested = allocations.reduce((sum, item) => sum.plus(item.amount), new Prisma.Decimal(0));
+      if (requested.gt(unapplied)) throw new Error("Allocation exceeds the unapplied receipt balance.");
+      for (const allocation of allocations) {
+        const invoice = await tx.salesInvoice.findFirst({
+          where: {
+            id: allocation.invoiceId,
+            organizationId: tenant.organizationId,
+            customerId: payment.customerId,
+          },
+        });
+        if (!invoice) throw new Error("Invoice not found for this customer and organization.");
+        if (![SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID].includes(invoice.status)) {
+          throw new Error("Only issued or partially paid invoices can receive allocations.");
+        }
+        if (invoice.currency !== payment.currency) throw new Error("Receipt and invoice currencies must match.");
+        const prior = await tx.customerPaymentAllocation.aggregate({
+          where: { organizationId: tenant.organizationId, invoiceId: invoice.id },
+          _sum: { amount: true },
+        });
+        const paid = (prior._sum.amount ?? new Prisma.Decimal(0)).plus(allocation.amount);
+        if (paid.gt(invoice.total)) throw new Error("Allocation exceeds the invoice outstanding balance.");
+        await tx.customerPaymentAllocation.create({
+          data: {
+            organizationId: tenant.organizationId,
+            paymentId: payment.id,
+            invoiceId: invoice.id,
+            amount: allocation.amount,
+          },
+        });
+        await tx.salesInvoice.update({
+          where: { id: invoice.id },
+          data: { status: paid.gte(invoice.total) ? SalesInvoiceStatus.PAID : SalesInvoiceStatus.PARTIALLY_PAID },
+        });
+      }
+      await postOperationalJournal(tx, tenant, {
+        journalNumber: ("CPA-" + applicationId).slice(0, 64),
+        sourceType: "CUSTOMER_PAYMENT_ALLOCATION",
+        sourceId: applicationId,
+        description: "Apply customer receipt " + payment.paymentNumber,
+        postingDate: appliedAt,
+        currency: payment.currency,
+        lines: [
+          { accountCode: "2300", mappingKey: "CUSTOMER_ADVANCES", debit: requested, description: "Apply customer advance" },
+          { accountCode: "1100", mappingKey: "ACCOUNTS_RECEIVABLE", credit: requested, description: "Settle customer receivable" },
+        ],
+      });
+      await tx.auditEvent.create({
+        data: {
+          organizationId: tenant.organizationId,
+          actorUserId: tenant.userId,
+          action: "finance.customer_payment.allocated",
+          entityType: "CustomerPayment",
+          entityId: payment.id,
+          metadata: {
+            applicationId,
+            amount: requested.toString(),
+            currency: payment.currency,
+            allocationCount: allocations.length,
+            invoiceIds: allocations.map((item) => item.invoiceId),
+          },
+        },
+      });
+      return tx.customerPayment.findFirstOrThrow({
+        where: { id: payment.id, organizationId: tenant.organizationId },
+        include: {
+          customer: { select: { id: true, code: true, name: true } },
+          allocations: { include: { invoice: { select: { id: true, invoiceNumber: true, total: true, status: true } } } },
+        },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      throw new Error("Receipt allocation conflicted with another update. Please retry.");
+    }
+    throw error;
+  }
+}
+
 export async function listCustomerPayments(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.financeRead);
-  return prisma.customerPayment.findMany({ where: { organizationId: tenant.organizationId }, include: { customer: { select: { id: true, code: true, name: true } }, allocations: { include: { invoice: { select: { id: true, invoiceNumber: true, total: true, status: true } } } } }, orderBy: [{ receivedAt: "desc" }, { paymentNumber: "asc" }], take: 100 });
+  return prisma.customerPayment.findMany({ where: { organizationId: tenant.organizationId }, include: { customer: { select: { id: true, code: true, name: true } }, allocations: { include: { invoice: { select: { id: true, invoiceNumber: true, total: true, status: true } } } } }, orderBy: [{ receivedAt: "desc" }, { paymentNumber: "asc" }] });
 }
 
 export async function listAccountsReceivable(tenant: TenantContext) {
