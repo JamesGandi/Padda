@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createJournalEntry, createLedgerAccount, postJournalEntry } from "./general-ledger";
+import { createJournalEntry, createLedgerAccount, getTrialBalance, postJournalEntry } from "./general-ledger";
 import { getFinancialStatements } from "./financial-statements";
 
 const organizationIds: string[] = [];
@@ -146,6 +146,48 @@ describe("financial statement reporting", () => {
     expect(report.periodProfit.toFixed(2)).toBe("500.00");
     expect(report.totalAssets.toFixed(2)).toBe("1600.00");
     expect(report.equityIncludingEarnings.toFixed(2)).toBe("1600.00");
+    expect(report.balanceSheetDifference.toFixed(2)).toBe("0.00");
+  });
+
+  it("uses the organization's base currency for journal, trial balance and financial statement defaults", async () => {
+    const suffix = randomUUID();
+    const user = await prisma.user.create({ data: { email: "base-currency-" + suffix + "@example.invalid" } });
+    userIds.push(user.id);
+    const organization = await prisma.organization.create({
+      data: { name: "USD base-currency tenant", slug: "base-currency-" + suffix, currency: "USD" },
+    });
+    organizationIds.push(organization.id);
+    const tenant: TenantContext = {
+      organizationId: organization.id,
+      organizationName: organization.name,
+      organizationSlug: organization.slug,
+      userId: user.id,
+      membershipId: "base-currency-test",
+      permissions: new Set([PERMISSIONS.ledgerManage, PERMISSIONS.ledgerRead, PERMISSIONS.reportsRead]),
+    };
+    const cash = await createLedgerAccount(tenant, { code: "1000", name: "Cash", type: "ASSET" });
+    const capital = await createLedgerAccount(tenant, { code: "3000", name: "Capital", type: "EQUITY" });
+    const draft = await createJournalEntry(tenant, {
+      journalNumber: "BASE-CURRENCY-" + suffix,
+      postingDate: "2026-06-15",
+      description: "Base-currency opening capital",
+      lines: [{ accountId: cash.id, debit: "250" }, { accountId: capital.id, credit: "250" }],
+    });
+    expect(draft.currency).toBe("USD");
+    await postJournalEntry(tenant, draft.id);
+
+    const trialBalance = await getTrialBalance(tenant);
+    expect(trialBalance.currency).toBe("USD");
+    expect(trialBalance.totalDebits.toFixed(2)).toBe("250.00");
+    expect(trialBalance.totalCredits.toFixed(2)).toBe("250.00");
+
+    const report = await getFinancialStatements(tenant, {
+      from: new Date("2026-01-01T00:00:00.000Z"),
+      to: new Date("2026-12-31T23:59:59.999Z"),
+    });
+    expect(report.currency).toBe("USD");
+    expect(report.totalAssets.toFixed(2)).toBe("250.00");
+    expect(report.equityIncludingEarnings.toFixed(2)).toBe("250.00");
     expect(report.balanceSheetDifference.toFixed(2)).toBe("0.00");
   });
 
