@@ -150,6 +150,19 @@ export async function completeBankReconciliation(tenant: TenantContext, reconcil
     if (session.status !== "OPEN") throw new Error("Reconciliation session is already completed.");
     const unresolved = session.transactions.filter((row) => row.status !== "MATCHED");
     if (unresolved.length) throw new Error("All statement transactions must be matched before completion.");
+    const unmatchedLedgerLineCount = await tx.journalEntryLine.count({
+      where: {
+        organizationId: tenant.organizationId,
+        accountId: session.bankAccount.accountId,
+        bankTransaction: null,
+        journalEntry: {
+          status: "POSTED",
+          currency: session.bankAccount.currency,
+          postingDate: { gte: session.periodStart, lte: session.periodEnd },
+        },
+      },
+    });
+    if (unmatchedLedgerLineCount > 0) throw new Error("All posted bank-ledger entries must be matched to statement rows before completion.");
     const net = session.transactions.reduce((sum, row) => row.direction === "CREDIT" ? sum.plus(row.amount) : sum.minus(row.amount), new Prisma.Decimal(0));
     const calculatedClosing = session.openingBalance.plus(net);
     if (!calculatedClosing.equals(session.closingBalance)) throw new Error("Statement closing balance does not equal opening balance plus imported transactions.");
