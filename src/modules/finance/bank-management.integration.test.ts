@@ -35,6 +35,8 @@ describe("bank account and statement management", () => {
     const cash = await prisma.chartOfAccount.findFirstOrThrow({ where: { organizationId: organization.id, code: "1000" } });
     const account = await createBankAccount(tenant, { name: "Operating", bankName: "Test Bank", accountNumberLast4: "1234", currency: "NGN", accountId: cash.id, openingBalance: "1000" });
     expect(account.currency).toBe("NGN");
+    expect(account.openingBalance.toString()).toBe("1000");
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.bank_account.created", entityId: account.id } })).toBe(1);
     await expect(createBankReconciliation(tenant, { bankAccountId: account.id, periodStart: "2026-11-20", periodEnd: "2026-11-21", openingBalance: "1000.00001", closingBalance: "1000" })).rejects.toThrow("four decimal places");
     const rows = [
       { transactionDate: "2026-12-01", description: "Customer receipt", reference: "BANK-001", amount: "2500", currency: "NGN", direction: "CREDIT" as const },
