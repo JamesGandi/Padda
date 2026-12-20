@@ -864,7 +864,7 @@ model SupplierPayment {
 model WithholdingCertificate {
   id                  String   @id @default(cuid())
   organizationId      String
-  supplierPaymentId   String   @unique
+  supplierPaymentId   String
   certificateNumber   String
   issuedAt            DateTime @default(now())
   organizationName    String
@@ -883,6 +883,7 @@ model WithholdingCertificate {
   supplierPayment     SupplierPayment @relation(fields: [organizationId, supplierPaymentId], references: [organizationId, id], onDelete: Restrict)
   @@unique([organizationId, id])
   @@unique([organizationId, certificateNumber])
+  @@unique([organizationId, supplierPaymentId])
   @@index([organizationId, issuedAt])
 }
 
