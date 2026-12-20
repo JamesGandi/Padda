@@ -51,11 +51,11 @@ describe("accounting period controls", () => {
     expect(fiscalYearReadiness.ready).toBe(false);
     expect(fiscalYearReadiness.checks.find((check) => check.key === "periods_configured")?.passed).toBe(true);
     expect(fiscalYearReadiness.checks.find((check) => check.key === "periods_contiguous")?.passed).toBe(true);
-    const firstFiscalPeriod = generated.periods[0];
-    await prisma.accountingPeriod.update({ where: { id: firstFiscalPeriod.id }, data: { endDate: new Date("2026-04-29T23:59:59.999Z") } });
+    const firstFiscalPeriod = await prisma.accountingPeriod.findFirstOrThrow({ where: { organizationId: organization.id, fiscalYearId: generated.fiscalYear.id, startDate: generated.periods[0].startDate } });
+    await prisma.accountingPeriod.update({ where: { organizationId_id: { organizationId: organization.id, id: firstFiscalPeriod.id } }, data: { endDate: new Date("2026-04-29T23:59:59.999Z") } });
     const incompleteCoverage = await getFiscalYearCloseReadiness(tenant, generated.fiscalYear.id);
     expect(incompleteCoverage.checks.find((check) => check.key === "periods_contiguous")?.passed).toBe(false);
-    await prisma.accountingPeriod.update({ where: { id: firstFiscalPeriod.id }, data: { endDate: new Date("2026-04-30T23:59:59.999Z") } });
+    await prisma.accountingPeriod.update({ where: { organizationId_id: { organizationId: organization.id, id: firstFiscalPeriod.id } }, data: { endDate: new Date("2026-04-30T23:59:59.999Z") } });
     expect(fiscalYearReadiness.checks.find((check) => check.key === "periods_closed")?.count).toBe(12);
     expect(generated.periods[0].startDate.toISOString().slice(0, 10)).toBe("2026-04-01");
     expect(generated.periods[11].endDate.toISOString().slice(0, 10)).toBe("2027-03-31");
