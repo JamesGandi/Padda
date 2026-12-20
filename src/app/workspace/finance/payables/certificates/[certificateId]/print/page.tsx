@@ -64,7 +64,7 @@ export default async function PrintWithholdingCertificatePage({ params }: Props)
           <div className="border-t border-slate-400 pt-2"><p className="font-medium">Received by</p><p className="mt-1 text-xs text-slate-500">Name / signature / date</p></div>
         </section>
         <footer className="mt-10 border-t border-slate-200 pt-4 text-xs leading-5 text-slate-500">
-          This document reproduces the internal withholding record held by {certificate.organizationName}. It is not a representation that this layout meets any tax authority's statutory certificate requirements. Confirm the required format, identifiers, signatures and filing obligations with the relevant authority.
+          This document reproduces the internal withholding record held by {certificate.organizationName}. It is not a representation that this layout meets any tax authority&apos;s statutory certificate requirements. Confirm the required format, identifiers, signatures and filing obligations with the relevant authority.
         </footer>
       </article>
       <style>{`@media print { @page { size: A4; margin: 18mm; } body { background: white !important; } }`}</style>
