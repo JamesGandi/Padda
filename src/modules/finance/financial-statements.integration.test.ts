@@ -3,7 +3,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createJournalEntry, createLedgerAccount, getTrialBalance, postJournalEntry } from "./general-ledger";
+import { createJournalEntry, createLedgerAccount, getTrialBalance, postJournalEntry, setLedgerAccountMapping } from "./general-ledger";
+import { getWithholdingLiabilityReconciliation } from "./withholding-reconciliation";
 import { getFinancialStatements } from "./financial-statements";
 
 const organizationIds: string[] = [];
@@ -163,7 +164,7 @@ describe("financial statement reporting", () => {
       organizationSlug: organization.slug,
       userId: user.id,
       membershipId: "base-currency-test",
-      permissions: new Set([PERMISSIONS.ledgerManage, PERMISSIONS.ledgerRead, PERMISSIONS.reportsRead]),
+      permissions: new Set([PERMISSIONS.ledgerManage, PERMISSIONS.ledgerRead, PERMISSIONS.reportsRead, PERMISSIONS.financeRead]),
     };
     const cash = await createLedgerAccount(tenant, { code: "1000", name: "Cash", type: "ASSET" });
     const capital = await createLedgerAccount(tenant, { code: "3000", name: "Capital", type: "EQUITY" });
@@ -189,6 +190,17 @@ describe("financial statement reporting", () => {
     expect(report.totalAssets.toFixed(2)).toBe("250.00");
     expect(report.equityIncludingEarnings.toFixed(2)).toBe("250.00");
     expect(report.balanceSheetDifference.toFixed(2)).toBe("0.00");
+
+    const withholdingPayable = await createLedgerAccount(tenant, {
+      code: "2500", name: "Withholding tax payable", type: "LIABILITY",
+    });
+    await setLedgerAccountMapping(tenant, "WITHHOLDING_TAX_PAYABLE", withholdingPayable.id);
+    const withholdingReport = await getWithholdingLiabilityReconciliation(tenant, {
+      from: new Date("2026-01-01T00:00:00.000Z"),
+      to: new Date("2026-12-31T23:59:59.999Z"),
+    });
+    expect(withholdingReport.currency).toBe("USD");
+    expect(withholdingReport.isReconciled).toBe(true);
   });
 
   it("rejects invalid date ranges before querying financial data", async () => {
