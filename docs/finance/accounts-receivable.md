@@ -12,11 +12,12 @@ Padda's accounts-receivable workspace tracks issued customer invoices, receipt a
 - Duplicate invoice allocations within one receipt are rejected.
 - Any unallocated amount remains as customer advances / unapplied cash. It is not silently assigned to an invoice.
 - Previously unapplied funds can later be allocated to open invoices for the same customer and currency. Each application is checked against the receipt's remaining unapplied balance and the invoice's outstanding balance.
+- Each application carries a stable request reference so a retry after a timeout returns the existing result rather than applying the funds twice.
 - Receipt recording, invoice status updates, ledger posting and audit event creation occur in one serializable transaction.
 
 ## Ledger treatment
 
-A customer receipt debits the configured cash account. Amounts allocated at receipt time credit accounts receivable; unallocated amounts credit customer advances. A later application debits customer advances and credits accounts receivable without recording another cash movement. Each application has its own source-linked operational journal and audit event.
+A customer receipt debits the configured cash account. Amounts allocated at receipt time credit accounts receivable; unallocated amounts credit customer advances. A later application debits customer advances and credits accounts receivable without recording another cash movement. Each application has its own source-linked operational journal and audit event. Application request references make retries idempotent.
 
 ## Balances and currency
 
