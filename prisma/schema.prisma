@@ -94,6 +94,14 @@ enum FiscalYearStatus {
   CLOSED
 }
 
+enum TaxType {
+  VAT
+  GST
+  SALES_TAX
+  WITHHOLDING
+  OTHER
+}
+
 enum ExpenseStatus {
   DRAFT
   PENDING_APPROVAL
@@ -164,6 +172,8 @@ model Organization {
   employees Employee[]
   accountingPeriods AccountingPeriod[]
   fiscalYears       FiscalYear[]
+  taxCodes          TaxCode[]
+  taxRates          TaxRate[]
 
   @@index([createdAt])
 }
@@ -1195,6 +1205,42 @@ model LedgerAccountMapping {
 }
 
 /// Journal headers are append-only after posting. Corrections use linked reversing entries.
+/// Organization-owned tax code. Rates are versioned separately and never overwrite historical versions.
+model TaxCode {
+  id             String       @id @default(cuid())
+  organizationId String
+  code           String
+  name           String
+  jurisdiction   String
+  taxType        TaxType      @default(OTHER)
+  isRecoverable  Boolean      @default(false)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  rates          TaxRate[]
+
+  @@unique([organizationId, id])
+  @@unique([organizationId, code])
+  @@index([organizationId, jurisdiction, isActive])
+}
+
+/// Effective-dated tax rate. Historical versions are retained for audit and reproducibility.
+model TaxRate {
+  id             String       @id @default(cuid())
+  organizationId String
+  taxCodeId      String
+  rate           Decimal      @db.Decimal(9, 4)
+  effectiveFrom  DateTime
+  effectiveTo    DateTime?
+  createdAt      DateTime     @default(now())
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  taxCode        TaxCode      @relation(fields: [organizationId, taxCodeId], references: [organizationId, id], onDelete: Cascade)
+
+  @@unique([organizationId, id])
+  @@index([organizationId, taxCodeId, effectiveFrom, effectiveTo])
+}
+
 /// Organization-owned fiscal year. Year-end close controls are intentionally separate.
 model FiscalYear {
   id             String       @id @default(cuid())
