@@ -38,3 +38,8 @@ A session can be completed only when every included statement row is matched, ev
 For an open session, the workspace also lists posted bank-ledger lines in the period that have no linked statement row. These are review exceptions: they may represent missing statement imports, timing differences or posting errors. They are not automatically adjusted. Every item must be matched to a statement row before the session can be completed; the finance user must investigate and resolve each exception.
 
 Sessions cannot overlap for the same bank account. Each imported statement row is checked against existing reconciliation periods independently. This prevents late rows from entering an active period without incorrectly rejecting a batch merely because its earliest and latest dates surround a separate reconciliation period. A completed session is not a substitute for review of missing transactions that never appeared in the imported statement, nor does it create journals for bank fees or interest. Importing or matching a row never creates a journal automatically.
+
+
+## Complete review lists
+
+The banking workspace returns the full set of imported statement transactions and ledger-side unmatched exceptions for the selected account or reconciliation period. Imports are still submitted in batches of at most 500 rows, but the review screens do not silently truncate the accumulated records at an arbitrary display limit. This is important because an omitted item could otherwise be mistaken for a fully reviewed reconciliation.
