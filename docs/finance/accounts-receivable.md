@@ -19,7 +19,7 @@ A customer receipt debits the configured cash account. Allocated amounts credit 
 
 ## Balances and currency
 
-Invoice paid amounts are calculated from receipt allocations. Outstanding balances are invoice totals less allocations. Overdue status is based on the invoice due date and excludes fully paid invoices.
+Invoice paid amounts are calculated from receipt allocations. Outstanding balances are invoice totals less allocations. Overdue status is based on calendar days after the invoice due date and excludes settled invoices. The aging schedule separates current/not-yet-due balances, 1–30, 31–60, 61–90 and over-90-day balances. An invoice due today remains current. Invoices without a due date remain in the current bucket until a due date is assigned. Aging is summarized independently by currency; different currencies are never combined.
 
 Receivables summaries are grouped by currency. Balances in different currencies are never added together into a single displayed total. Exchange-rate revaluation and foreign-currency translation are separate accounting functions and are not implied by this summary.
 
