@@ -104,6 +104,29 @@ describe("inventory valuation database integration", () => {
       quantity: "1", unitCost: "10", occurredAt: new Date("invalid"),
     })).rejects.toThrow("Stock movement date must be a valid date.");
 
+    await expect(postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT",
+      quantity: "not-a-number", unitCost: "10",
+    })).rejects.toThrow("Quantity must be a valid decimal.");
+
+    await expect(postValuedStockTransfer(tenant, {
+      productId, sourceWarehouseId, destinationWarehouseId, quantity: "NaN",
+    })).rejects.toThrow("Transfer quantity must be a valid decimal.");
+
+    await expect(postValuedStockTransfer(tenant, {
+      productId, sourceWarehouseId, destinationWarehouseId, quantity: "1",
+      occurredAt: new Date("invalid"),
+    })).rejects.toThrow("Stock movement date must be a valid date.");
+
+    await expect(postValuedStockReconciliation(tenant, {
+      productId, warehouseId: sourceWarehouseId, countedQuantity: "invalid",
+    })).rejects.toThrow("Counted quantity must be a valid decimal.");
+
+    await expect(postValuedStockReconciliation(tenant, {
+      productId, warehouseId: sourceWarehouseId, countedQuantity: "0",
+      surplusUnitCost: "invalid",
+    })).rejects.toThrow("Surplus unit cost must be a valid decimal.");
+
     expect(await prisma.stockMovement.count({ where: { organizationId } })).toBe(before);
     expect(await prisma.inventoryValuationEntry.count({ where: { organizationId } })).toBe(0);
   });
