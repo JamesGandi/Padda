@@ -26,9 +26,14 @@ describe("general ledger foundation", () => {
     const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: "ledger-test", permissions: new Set([PERMISSIONS.ledgerRead, PERMISSIONS.ledgerManage]) };
     const cash = await createLedgerAccount(tenant, { code: "1000", name: "Cash at bank", type: "ASSET", isControl: true });
     const revenue = await createLedgerAccount(tenant, { code: "4000", name: "Sales revenue", type: "REVENUE" });
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.account_created", entityId: cash.id } })).toBe(1);
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.account_created", entityId: revenue.id } })).toBe(1);
     const foreign = await createLedgerAccount({ ...tenant, organizationId: other.id }, { code: "1000", name: "Foreign cash", type: "ASSET" });
     await expect(createJournalEntry(tenant, { journalNumber: "JRN-X", postingDate: "2026-12-19", description: "Cross-tenant", lines: [{ accountId: foreign.id, debit: "10" }, { accountId: revenue.id, credit: "10" }] })).rejects.toThrow("active and belong");
+    await expect(createJournalEntry(tenant, { journalNumber: "JRN-BAD-DATE", postingDate: "2026-02-30", description: "Invalid date", lines: [{ accountId: cash.id, debit: "10" }, { accountId: revenue.id, credit: "10" }] })).rejects.toThrow("valid calendar date");
+    await expect(createJournalEntry(tenant, { journalNumber: "JRN-BAD-FORMAT", postingDate: "19/12/2026", description: "Invalid date format", lines: [{ accountId: cash.id, debit: "10" }, { accountId: revenue.id, credit: "10" }] })).rejects.toThrow("YYYY-MM-DD");
     const unbalanced = await createJournalEntry(tenant, { journalNumber: "JRN-001", postingDate: "2026-12-19", description: "Unbalanced draft", lines: [{ accountId: cash.id, debit: "100" }, { accountId: revenue.id, credit: "90" }] });
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_draft_created", entityId: unbalanced.id } })).toBe(1);
     await expect(postJournalEntry(tenant, unbalanced.id)).rejects.toThrow("not balanced");
     const journal = await createJournalEntry(tenant, { journalNumber: "JRN-002", postingDate: "2026-12-19", description: "Initial capital contribution", lines: [{ accountId: cash.id, debit: "125000.50" }, { accountId: revenue.id, credit: "125000.50" }] });
     expect(journal.status).toBe("DRAFT");
