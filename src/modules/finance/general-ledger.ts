@@ -206,6 +206,8 @@ const STARTER_ACCOUNTS: Array<{ code: string; name: string; type: AccountType; d
   { code: "3100", name: "Retained earnings", type: "EQUITY", description: "Accumulated retained earnings." },
   { code: "4000", name: "Sales revenue", type: "REVENUE", description: "Revenue from goods and services." },
   { code: "5000", name: "Cost of goods sold", type: "EXPENSE", description: "Cost recognized for inventory dispatched." },
+  { code: "4100", name: "Inventory adjustment gains", type: "REVENUE", description: "Gains recognized from physical inventory adjustments." },
+  { code: "5100", name: "Inventory adjustment losses", type: "EXPENSE", description: "Losses recognized from physical inventory adjustments." },
   { code: "6000", name: "Operating expenses", type: "EXPENSE", description: "General operating expenditure." },
   { code: "2400", name: "Employee reimbursements payable", type: "LIABILITY", description: "Approved employee expense claims awaiting reimbursement." },
 ];
@@ -325,6 +327,8 @@ export const OPERATIONAL_ACCOUNT_MAPPING_TYPES: Record<string, AccountType> = {
   CUSTOMER_ADVANCES: AccountType.LIABILITY,
   SALES_REVENUE: AccountType.REVENUE,
   COST_OF_GOODS_SOLD: AccountType.EXPENSE,
+  INVENTORY_ADJUSTMENT_GAIN: AccountType.REVENUE,
+  INVENTORY_ADJUSTMENT_LOSS: AccountType.EXPENSE,
   OPERATING_EXPENSE: AccountType.EXPENSE,
 };
 
