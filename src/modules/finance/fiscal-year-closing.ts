@@ -36,6 +36,14 @@ export async function createFiscalYearClosingDraft(
         throw new Error("Fiscal year close readiness changed. Refresh the preview and resolve all outstanding items.");
       }
 
+      const workflow = await tx.approvalWorkflow.findFirst({
+        where: { organizationId: tenant.organizationId, subjectType: "FISCAL_YEAR_CLOSE", isActive: true },
+        include: { steps: { orderBy: { stepOrder: "asc" } } },
+      });
+      if (!workflow || workflow.steps.length === 0) {
+        throw new Error("Configure an active FISCAL_YEAR_CLOSE approval workflow before creating a closing draft.");
+      }
+
       const journal = await tx.journalEntry.create({
         data: {
           organizationId: tenant.organizationId,
@@ -63,6 +71,40 @@ export async function createFiscalYearClosingDraft(
         data: { status: FiscalYearStatus.CLOSING, closingJournalEntryId: journal.id },
       });
       if (changed.count !== 1) throw new Error("Fiscal year state changed during draft creation. Refresh and retry.");
+      const approvalRequest = await tx.approvalRequest.create({
+        data: {
+          organizationId: tenant.organizationId,
+          workflowId: workflow.id,
+          requestedByUserId: tenant.userId,
+          subjectType: "FISCAL_YEAR_CLOSE",
+          subjectId: fiscalYear.id,
+          title: "Close fiscal year " + fiscalYear.name,
+          currentStepOrder: workflow.steps[0].stepOrder,
+        },
+      });
+      const firstStep = workflow.steps[0];
+      const assignedMemberships = await tx.membership.findMany({
+        where: {
+          organizationId: tenant.organizationId,
+          status: "ACTIVE",
+          ...(firstStep.approverMembershipId
+            ? { id: firstStep.approverMembershipId }
+            : { roles: { some: { roleId: firstStep.approverRoleId! } } }),
+      },
+        select: { userId: true },
+      });
+      const recipients = [...new Set(assignedMemberships.map((membership) => membership.userId))];
+      if (recipients.length) {
+        await tx.notification.createMany({
+          data: recipients.map((recipientUserId) => ({
+            organizationId: tenant.organizationId,
+            recipientUserId,
+            type: "approvals.action_required",
+            title: "Fiscal-year close approval required",
+            body: "Your review is required for the closing draft for " + fiscalYear.name + ".",
+          })),
+        });
+      }
       await tx.auditEvent.create({
         data: {
           organizationId: tenant.organizationId,
@@ -70,7 +112,7 @@ export async function createFiscalYearClosingDraft(
           action: "finance.fiscal_year.closing_draft_created",
           entityType: "FiscalYear",
           entityId: fiscalYear.id,
-          metadata: { journalEntryId: journal.id, journalNumber, currency: preview.currency, lineCount: journal.lines.length },
+          metadata: { journalEntryId: journal.id, approvalRequestId: approvalRequest.id, journalNumber, currency: preview.currency, lineCount: journal.lines.length },
         },
       });
       return journal;
