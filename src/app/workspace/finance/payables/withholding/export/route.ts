@@ -5,13 +5,13 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
 
 function parseDate(value: string | null, end = false) {
-  if (!value || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null;
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const date = new Date(value + (end ? "T23:59:59.999Z" : "T00:00:00.000Z"));
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? date : null;
 }
 
 function csvCell(value: string) {
-  const safe = /^[=+@\\-\\t\\r]/.test(value) ? "'" + value : value;
+  const safe = /^[=+@\-\t\r]/.test(value) ? "'" + value : value;
   return '"' + safe.replace(/"/g, '""') + '"';
 }
 
@@ -67,9 +67,9 @@ export async function GET(request: Request) {
     ["Padda supplier withholding schedule", "", "", "", "", "", "", "", "", "", "", "", "", "", "", ""],
     ["Period from", from.toISOString().slice(0, 10), "Period to", to.toISOString().slice(0, 10), "", "", "", "", "", "", "", "", "", "", "", ""],
     ...rows,
-  ].map((row) => row.map(csvCell).join(",")).join("\\r\\n");
+  ].map((row) => row.map(csvCell).join(",")).join("\r\n");
 
-  return new Response("\\uFEFF" + csv, {
+  return new Response("\uFEFF" + csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": 'attachment; filename="padda-withholding-schedule.csv"',
