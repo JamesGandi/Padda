@@ -57,7 +57,7 @@ export async function recordSupplierPaymentAction(formData: FormData): Promise<v
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/payables?error=forbidden");
     if (error instanceof Error && /already exists|unique/i.test(error.message)) redirect("/workspace/finance/payables?error=duplicate");
-    if (error instanceof Error && /supplier|bill|allocation|currency|amount|payment|date|outstanding/i.test(error.message)) redirect("/workspace/finance/payables?error=invalid");
+    if (error instanceof Error && /supplier|bill|allocation|currency|amount|payment|date|outstanding|withholding|tax code|tax rate/i.test(error.message)) redirect("/workspace/finance/payables?error=invalid");
     throw error;
   }
   revalidatePath("/workspace/finance/payables");
