@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import "server-only";
 
 import { FiscalYearStatus, JournalEntryStatus, Prisma } from "@prisma/client";
@@ -49,7 +50,7 @@ export async function createFiscalYearClosingDraft(
           organizationId: tenant.organizationId,
           journalNumber,
           sourceType: "FISCAL_YEAR_CLOSE",
-          sourceId: fiscalYear.id,
+          sourceId: fiscalYear.id + ":" + randomUUID(),
           description: "Fiscal year closing entries — " + fiscalYear.name,
           postingDate: fiscalYear.endDate,
           currency: preview.currency,
