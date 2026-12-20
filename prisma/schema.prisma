@@ -875,6 +875,11 @@ model SupplierBillLine {
   quantity              Decimal               @db.Decimal(18, 4)
   unitPrice             Decimal               @db.Decimal(18, 4)
   subtotal              Decimal               @db.Decimal(20, 4)
+  taxCodeId             String?
+  taxRate               Decimal               @default(0) @db.Decimal(9, 4)
+  taxAmount             Decimal               @default(0) @db.Decimal(20, 4)
+  taxRecoverable        Boolean               @default(false)
+  taxCode               TaxCode?              @relation(fields: [organizationId, taxCodeId], references: [organizationId, id], onDelete: Restrict)
   bill                  SupplierBill          @relation(fields: [organizationId, billId], references: [organizationId, id], onDelete: Cascade)
   receiptLine           PurchaseOrderReceiptLine @relation(fields: [organizationId, receiptLineId], references: [organizationId, id], onDelete: Restrict)
   @@unique([organizationId, id])
