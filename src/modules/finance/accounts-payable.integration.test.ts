@@ -38,6 +38,10 @@ describe("accounts payable and GRNI clearing", () => {
     const warehouse = await prisma.warehouse.create({ data: { organizationId: organization.id, code: "MAIN", name: "Main warehouse" } });
     const tenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: user.id, membershipId: requesterMembership.id, permissions: new Set([PERMISSIONS.procurementManage, PERMISSIONS.approvalsManage, PERMISSIONS.approvalsSubmit, PERMISSIONS.stockReceive, PERMISSIONS.financeManage, PERMISSIONS.financeRead, PERMISSIONS.ledgerManage, PERMISSIONS.ledgerRead]) };
     await seedStarterChartOfAccounts(tenant);
+    await expect(createSupplierBillDraft(tenant, { supplierId: randomUUID(), billNumber: "BAD-DATE-1", supplierReference: "BAD-DATE-1", issueDate: "2026-02-30", dueDate: "2026-03-10", lines: [{ receiptLineId: randomUUID(), quantity: "1" }] })).rejects.toThrow("valid calendar date");
+    await expect(createSupplierBillDraft(tenant, { supplierId: randomUUID(), billNumber: "BAD-DATE-2", supplierReference: "BAD-DATE-2", issueDate: "2026-12-20", dueDate: "2026-12-19", lines: [{ receiptLineId: randomUUID(), quantity: "1" }] })).rejects.toThrow("cannot be before");
+    await expect(recordSupplierPayment(tenant, { supplierId: randomUUID(), paymentNumber: "BAD-PAY-DATE", amount: "1", paymentMethod: "BANK_TRANSFER", paidAt: "2026-02-30" })).rejects.toThrow("valid calendar date");
+    await expect(createWithholdingRemittance(tenant, { remittanceNumber: "BAD-REM-DATE", authority: "Tax authority", paidAt: "2026-02-30", allocations: [{ supplierPaymentId: randomUUID(), amount: "1" }] })).rejects.toThrow("valid calendar date");
     const workflow = await createApprovalWorkflow(tenant, { name: "AP purchase approval", subjectType: "PURCHASE_ORDER", steps: [{ name: "Finance approval", approverMembershipId: approverMembership.id }] });
     const order = await createPurchaseOrder(tenant, { supplierId: supplier.id, orderNumber: "PO-AP-1", lines: [{ productId: product.id, quantity: "5", unitCost: "1200" }] });
     await submitPurchaseOrderForApproval(tenant, order.id);
