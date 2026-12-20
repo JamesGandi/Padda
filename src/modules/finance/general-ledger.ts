@@ -39,16 +39,19 @@ export async function createLedgerAccount(tenant: TenantContext, input: CreateAc
   if (!/^[A-Z0-9][A-Z0-9._-]{1,19}$/.test(code)) throw new Error("Account code must be 2–20 letters, numbers, dots, underscores, or hyphens.");
   if (name.length < 2 || name.length > 120) throw new Error("Account name must be between 2 and 120 characters.");
   if (input.parentId === "") throw new Error("Parent account is invalid.");
-  if (input.parentId) {
-    const parent = await prisma.chartOfAccount.findFirst({ where: { id: input.parentId, organizationId: tenant.organizationId, isActive: true }, select: { id: true } });
-    if (!parent) throw new Error("Parent account not found in this organization.");
-  }
   try {
-    const account = await prisma.chartOfAccount.create({ data: { organizationId: tenant.organizationId, code, name, type: input.type, description: input.description?.trim() || null, parentId: input.parentId || null, isControl: Boolean(input.isControl) } });
-    await prisma.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.account_created", entityType: "ChartOfAccount", entityId: account.id, metadata: { code, type: input.type, parentId: input.parentId || null } } });
-    return account;
+    return await prisma.$transaction(async (tx) => {
+      if (input.parentId) {
+        const parent = await tx.chartOfAccount.findFirst({ where: { id: input.parentId, organizationId: tenant.organizationId, isActive: true }, select: { id: true } });
+        if (!parent) throw new Error("Parent account not found in this organization.");
+      }
+      const account = await tx.chartOfAccount.create({ data: { organizationId: tenant.organizationId, code, name, type: input.type, description: input.description?.trim() || null, parentId: input.parentId || null, isControl: Boolean(input.isControl) } });
+      await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.account_created", entityType: "ChartOfAccount", entityId: account.id, metadata: { code, type: input.type, parentId: input.parentId || null } } });
+      return account;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new Error("An account with this code already exists.");
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") throw new Error("Account creation conflicted with another update. Please retry.");
     throw error;
   }
 }
@@ -71,14 +74,17 @@ export async function createJournalEntry(tenant: TenantContext, input: CreateJou
   if (Boolean(input.sourceType) !== Boolean(input.sourceId)) throw new Error("Source type and source ID must be supplied together.");
   const lines = normalizedLines(input.lines);
   const accountIds = [...new Set(lines.map((line) => line.accountId))];
-  const accounts = await prisma.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, id: { in: accountIds }, isActive: true }, select: { id: true } });
-  if (accounts.length !== accountIds.length) throw new Error("Every journal account must be active and belong to this organization.");
   try {
-    const entry = await prisma.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber, sourceType: input.sourceType?.trim() || null, sourceId: input.sourceId?.trim() || null, description, postingDate, currency, createdByUserId: tenant.userId, lines: { create: lines.map((line) => ({ accountId: line.accountId, lineNumber: line.lineNumber, debit: line.debit, credit: line.credit, description: line.description })) } }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
-    await prisma.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_draft_created", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber, currency, lineCount: lines.length, sourceType: input.sourceType || null, sourceId: input.sourceId || null } } });
-    return entry;
+    return await prisma.$transaction(async (tx) => {
+      const accounts = await tx.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, id: { in: accountIds }, isActive: true }, select: { id: true } });
+      if (accounts.length !== accountIds.length) throw new Error("Every journal account must be active and belong to this organization.");
+      const entry = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber, sourceType: input.sourceType?.trim() || null, sourceId: input.sourceId?.trim() || null, description, postingDate, currency, createdByUserId: tenant.userId, lines: { create: lines.map((line) => ({ accountId: line.accountId, lineNumber: line.lineNumber, debit: line.debit, credit: line.credit, description: line.description })) } }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
+      await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_draft_created", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber, currency, lineCount: lines.length, sourceType: input.sourceType || null, sourceId: input.sourceId || null } } });
+      return entry;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") throw new Error("Journal number or source reference is already in use.");
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") throw new Error("Journal creation conflicted with another update. Please retry.");
     throw error;
   }
 }
