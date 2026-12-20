@@ -19,7 +19,7 @@ The banking workspace accepts up to 500 CSV-style rows per import, in this order
 
 `date,description,reference,amount,currency,direction`
 
-Direction is `DEBIT` or `CREDIT`. Each row must use the bank account currency. Statement references are unique per bank account and organisation; repeated rows with the same non-empty reference are skipped on import. Rows without a reference can be imported more than once, so users should provide stable statement references whenever possible.
+Direction is `DEBIT` or `CREDIT`. Each row must use a real calendar date in `YYYY-MM-DD` format and the bank account currency. Amounts are positive and limited to four decimal places. Statement references are unique per bank account and organisation; repeated rows with the same non-empty reference are skipped on import. Rows without a reference can be imported more than once, so users should provide stable statement references whenever possible.
 
 Imported rows are stored as `UNMATCHED`. They do not create or alter ledger journals. This is deliberate: statement import is not the same as reconciliation, and no bank transaction should be silently posted to the ledger.
 
