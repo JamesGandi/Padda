@@ -835,16 +835,21 @@ model SupplierPayment {
   organizationId String
   supplierId     String
   paymentNumber  String
-  amount         Decimal     @db.Decimal(20, 4)
-  currency       String
-  paymentMethod  String
-  reference      String?
-  paidAt         DateTime
-  notes          String?
-  createdAt      DateTime    @default(now())
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  supplier       Supplier    @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
-  allocations    SupplierPaymentAllocation[]
+  amount                  Decimal     @db.Decimal(20, 4)
+  withholdingBaseAmount  Decimal     @default(0) @db.Decimal(20, 4)
+  withholdingRate        Decimal     @default(0) @db.Decimal(9, 4)
+  withholdingAmount      Decimal     @default(0) @db.Decimal(20, 4)
+  withholdingTaxCodeId   String?
+  currency                String
+  paymentMethod           String
+  reference               String?
+  paidAt                  DateTime
+  notes                   String?
+  createdAt               DateTime    @default(now())
+  organization            Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplier                Supplier    @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
+  withholdingTaxCode      TaxCode?    @relation(fields: [organizationId, withholdingTaxCodeId], references: [organizationId, id], onDelete: Restrict)
+  allocations             SupplierPaymentAllocation[]
   @@unique([organizationId, id])
   @@unique([organizationId, paymentNumber])
   @@index([organizationId, supplierId, paidAt])
@@ -955,6 +960,7 @@ model PurchaseOrderReceiptLine {
   receiptId             String
   purchaseOrderLineId   String
   supplierBillLines SupplierBillLine[]
+  supplierPayments  SupplierPayment[]
   stockMovementId       String @unique
   quantity              Decimal @db.Decimal(18, 4)
   unitCost              Decimal @db.Decimal(18, 4)
