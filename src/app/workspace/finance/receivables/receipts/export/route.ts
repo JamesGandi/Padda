@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -26,7 +27,7 @@ export async function GET() {
     "Unapplied amount", "Invoice number", "Allocation amount",
   ]];
   for (const payment of payments) {
-    const allocated = payment.allocations.reduce((sum, allocation) => sum.plus(allocation.amount), new (await import("@prisma/client")).Prisma.Decimal(0));
+    const allocated = payment.allocations.reduce((sum, allocation) => sum.plus(allocation.amount), new Prisma.Decimal(0));
     const base = [
       payment.paymentNumber,
       payment.customer.code ?? "",
