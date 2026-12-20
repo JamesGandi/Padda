@@ -79,7 +79,7 @@ export async function dispatchSalesOrder(tenant: TenantContext, input: DispatchS
       if (method === InventoryCostingMethod.FIFO) {
         const layers = await tx.inventoryCostLayer.findMany({
           where: { organizationId: tenant.organizationId, productId: product.id, warehouseId, remainingQuantity: { gt: 0 } },
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          orderBy: [{ sourceMovement: { occurredAt: "asc" } }, { id: "asc" }],
           select: { id: true, remainingQuantity: true, unitCost: true },
         });
         const result = valueIssue({ method, layers, movingAverage: { quantity: new Prisma.Decimal(0), inventoryValue: new Prisma.Decimal(0) }, quantity: item.quantity });
