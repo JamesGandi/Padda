@@ -51,9 +51,9 @@ These capabilities could substantially reduce the amount of core ERP infrastruct
 
 ### 1. Database and runtime change
 
-Padda currently depends on PostgreSQL and Prisma. Frappe is a Python/JavaScript framework whose default database is MariaDB. Current Frappe documentation describes PostgreSQL support as beta in its framework introduction, while site configuration and newer bench commands expose PostgreSQL as a database option.
+Padda currently depends on PostgreSQL and Prisma. Frappe is a Python/JavaScript framework whose default database is MariaDB. The framework documentation describes PostgreSQL support as beta, even though newer bench/site configuration exposes PostgreSQL as an option. We must not treat that option as proof that every ERPNext accounting, stock, migration and report workflow is production-ready on PostgreSQL.
 
-We must validate the exact Frappe/ERPNext release and every required module against PostgreSQL before considering it. The safer initial pilot should use the officially recommended database configuration for the selected release rather than assume the existing Padda PostgreSQL database can be reused.
+**Pilot target: the supported Version 16 line, not the moving `develop` branch.** Frappe's supported-version guidance lists Version 16 with planned support through the end of 2029. At pilot setup, record the exact ERPNext and Frappe release tags and commit SHAs, then pin them. Use the recommended MariaDB configuration for the first proof unless a PostgreSQL compatibility test passes every required workflow. Keep the pilot database entirely separate from Padda's current PostgreSQL database.
 
 ### 2. Identity and workspace boundary
 
@@ -95,8 +95,10 @@ Before copying, modifying or distributing ERPNext code, obtain a product-specifi
 ## Pilot plan and acceptance gates
 
 ### Gate A — Reproducible environment
-- Pin one supported Frappe and ERPNext release/commit.
-- Build a disposable development environment using the supported deployment method.
+- Target the supported Version 16 line; do not build on `develop`.
+- At setup time, record and pin exact ERPNext and Frappe tags plus commit SHAs.
+- Use the official Frappe Docker deployment path or the documented supported installation method.
+- Start with MariaDB; evaluate PostgreSQL only as a separate compatibility experiment.
 - Install ERPNext and record required services, database engine, resource footprint and upgrade path.
 - Do not put production data or credentials in the pilot.
 
