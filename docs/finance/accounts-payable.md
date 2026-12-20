@@ -60,3 +60,8 @@ Finance readers can open an issued certificate from the withholding certificate 
 ### Withholding schedule export
 
 Finance readers can export a CSV schedule from the payables workspace for a required payment-date range. The endpoint rechecks session, active tenant context and `financeRead` permission, filters by the tenant and selected dates, and includes the supplier tax ID where recorded, payment date, tax jurisdiction/code, snapshotted base and rate, gross withholding, remitted amount, remaining amount, certificate number and remittance references. The CSV uses quoted cells, formula-injection protection, a UTF-8 BOM and private no-store response headers. It is intended for internal reconciliation and preparation; it does not calculate statutory returns, validate filing obligations or submit data to a tax authority.
+
+
+### Supplier withholding statements
+
+Finance readers can export an individual supplier statement from the payables workspace by selecting a supplier and payment-date range. The tenant-scoped endpoint includes each withholding payment, its tax code and jurisdiction, snapshotted base/rate/deduction, associated remittance allocations and references, current outstanding amount, and certificate number. It provides currency-separated totals for taxable base, deductions, remittances and outstanding liability; currencies are never combined into a misleading single total. Supplier details and payments are resolved within the active organization, and the endpoint applies the same session, `financeRead`, CSV quoting, formula-injection protection and private no-store controls as the consolidated schedule.
