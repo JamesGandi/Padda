@@ -11,11 +11,12 @@ Padda's accounts-receivable workspace tracks issued customer invoices, receipt a
 - Allocations cannot exceed the invoice's remaining balance or the amount received.
 - Duplicate invoice allocations within one receipt are rejected.
 - Any unallocated amount remains as customer advances / unapplied cash. It is not silently assigned to an invoice.
+- Previously unapplied funds can later be allocated to open invoices for the same customer and currency. Each application is checked against the receipt's remaining unapplied balance and the invoice's outstanding balance.
 - Receipt recording, invoice status updates, ledger posting and audit event creation occur in one serializable transaction.
 
 ## Ledger treatment
 
-A customer receipt debits the configured cash account. Allocated amounts credit accounts receivable; unallocated amounts credit customer advances. Operational journals are source-linked to the customer payment so retries do not create duplicate ledger entries.
+A customer receipt debits the configured cash account. Amounts allocated at receipt time credit accounts receivable; unallocated amounts credit customer advances. A later application debits customer advances and credits accounts receivable without recording another cash movement. Each application has its own source-linked operational journal and audit event.
 
 ## Balances and currency
 
@@ -25,7 +26,7 @@ Receivables summaries are grouped by currency. Balances in different currencies 
 
 ## Access
 
-Viewing invoices and receipts requires finance-read permission. Recording customer receipts requires finance-manage permission. All records are tenant-scoped.
+Viewing invoices and receipts requires finance-read permission. Recording and allocating customer receipts requires finance-manage permission. All records are tenant-scoped.
 
 ## Current limitations
 
