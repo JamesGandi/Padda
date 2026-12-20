@@ -258,6 +258,12 @@ export async function postOperationalJournal(
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Operational journal currency is invalid.");
   if (!input.sourceType.trim() || !input.sourceId.trim()) throw new Error("Operational journal source is required.");
   if (!Number.isFinite(input.postingDate.getTime())) throw new Error("Operational journal posting date is invalid.");
+  const existing = await tx.journalEntry.findFirst({ where: { organizationId: tenant.organizationId, sourceType: input.sourceType, sourceId: input.sourceId }, select: { id: true, status: true } });
+  if (existing) {
+    if (existing.status !== JournalEntryStatus.POSTED) throw new Error("An operational journal already exists but is not posted.");
+    return existing;
+  }
+  await assertPostingDateInOpenPeriod(tx, tenant.organizationId, input.postingDate);
   await assertPostingDateInOpenPeriod(tx, tenant.organizationId, input.postingDate);
   if (input.lines.length < 2 || input.lines.length > 200) throw new Error("Operational journal must contain between 2 and 200 lines.");
   const codes = [...new Set(input.lines.map((line) => line.accountCode.trim().toUpperCase()))];
@@ -274,11 +280,6 @@ export async function postOperationalJournal(
     return { accountId, lineNumber: index + 1, debit: line.debit ?? new Prisma.Decimal(0), credit: line.credit ?? new Prisma.Decimal(0), description: line.description ?? null };
   });
   assertBalanced(lines);
-  const existing = await tx.journalEntry.findFirst({ where: { organizationId: tenant.organizationId, sourceType: input.sourceType, sourceId: input.sourceId }, select: { id: true, status: true } });
-  if (existing) {
-    if (existing.status !== JournalEntryStatus.POSTED) throw new Error("An operational journal already exists but is not posted.");
-    return existing;
-  }
   const entry = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber: input.journalNumber.trim().toUpperCase(), sourceType: input.sourceType, sourceId: input.sourceId, description: input.description, postingDate: input.postingDate, currency, status: JournalEntryStatus.POSTED, createdByUserId: tenant.userId, postedAt: new Date(), lines: { create: lines } }, include: { lines: true } });
   await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.operational_journal_posted", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber: entry.journalNumber, sourceType: input.sourceType, sourceId: input.sourceId, currency, lineCount: lines.length } } });
   return entry;
