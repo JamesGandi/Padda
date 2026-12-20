@@ -146,6 +146,7 @@ describe("accounting period controls", () => {
     expect(reopenRequest.subjectId).toBe(resubmittedDraft.id);
     await expect(reverseJournalEntry(requesterTenant, resubmittedDraft.id, "FY-REOPEN-REV-001", new Date("2027-03-31T23:59:59.999Z"))).rejects.toThrow("approved fiscal-year reopening request");
     await decideApprovalRequest(approverTenant, reopenRequest.id, { decision: "APPROVE", comment: "Reopening is justified." });
+    await expect(requestFiscalYearReopening(requesterTenant, { fiscalYearId: generated.fiscalYear.id, reason: "Do not create a duplicate approved reopening request." })).rejects.toThrow("already pending or approved");
     const reversal = await reverseJournalEntry(requesterTenant, resubmittedDraft.id, "FY-REOPEN-REV-001", new Date("2027-03-31T23:59:59.999Z"));
     expect(reversal.reversalOfId).toBe(resubmittedDraft.id);
     expect(await prisma.fiscalYear.findFirstOrThrow({ where: { id: generated.fiscalYear.id } })).toMatchObject({ status: "OPEN", closingJournalEntryId: null });
