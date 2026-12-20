@@ -275,6 +275,23 @@ export async function decideApprovalRequest(
         },
       });
     }
+    if (request.subjectType === "FISCAL_YEAR_REOPEN" && nextStatus !== "PENDING") {
+      const fiscalYear = await tx.fiscalYear.findFirst({
+        where: { organizationId: tenant.organizationId, status: "CLOSED", closingJournalEntryId: request.subjectId },
+        select: { id: true },
+      });
+      if (!fiscalYear) throw new Error("The fiscal year linked to this reopening request is no longer closed.");
+      await tx.auditEvent.create({
+        data: {
+          organizationId: tenant.organizationId,
+          actorUserId: tenant.userId,
+          action: nextStatus === "APPROVED" ? "finance.fiscal_year.reopening_approved" : "finance.fiscal_year.reopening_rejected",
+          entityType: "FiscalYear",
+          entityId: fiscalYear.id,
+          metadata: { approvalRequestId: request.id, closingJournalEntryId: request.subjectId, comment },
+        },
+      });
+    }
     if (request.subjectType === "FISCAL_YEAR_CLOSE" && nextStatus === "REJECTED") {
       const fiscalYear = await tx.fiscalYear.findFirst({
         where: { id: request.subjectId, organizationId: tenant.organizationId, status: "CLOSING" },
