@@ -229,7 +229,6 @@ export async function findUnmatchedBankLedgerLines(tenant: TenantContext, reconc
       journalEntry: { select: { journalNumber: true, description: true, postingDate: true } },
     },
     orderBy: [{ journalEntry: { postingDate: "asc" } }, { lineNumber: "asc" }],
-    take: 200,
   });
   return lines.map((line) => ({
     id: line.id,
