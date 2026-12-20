@@ -44,10 +44,15 @@ describe("accounts payable and GRNI clearing", () => {
     await decideApprovalRequest({ ...tenant, userId: approver.id, membershipId: approverMembership.id, permissions: new Set([PERMISSIONS.approvalsDecide]) }, approval.id, { decision: "APPROVE" });
     const receipt = await receivePurchaseOrder(tenant, { purchaseOrderId: order.id, receiptNumber: "GRN-AP-1", warehouseId: warehouse.id, lines: [{ purchaseOrderLineId: order.lines[0].id, quantity: "5" }] });
     const receiptLine = receipt.lines[0];
-    const bill = await createSupplierBillDraft(tenant, { supplierId: supplier.id, billNumber: "BILL-AP-1", supplierReference: "INV-EXT-1", issueDate: "2026-12-19", dueDate: "2027-01-18", taxTotal: "900", lines: [{ receiptLineId: receiptLine.id, quantity: "5" }] });
+    const inputTax = await prisma.taxCode.create({ data: { organizationId: organization.id, code: "INPUT-VAT", name: "Recoverable input VAT", jurisdiction: "NG", taxType: "VAT", isRecoverable: true } });
+    await prisma.taxRate.create({ data: { organizationId: organization.id, taxCodeId: inputTax.id, rate: "15", effectiveFrom: new Date("2020-01-01T00:00:00.000Z") } });
+    const bill = await createSupplierBillDraft(tenant, { supplierId: supplier.id, billNumber: "BILL-AP-1", supplierReference: "INV-EXT-1", issueDate: "2026-12-19", dueDate: "2027-01-18", lines: [{ receiptLineId: receiptLine.id, quantity: "5", taxCodeId: inputTax.id }] });
     expect(bill.status).toBe("DRAFT");
     expect(bill.subtotal.toString()).toBe("6000");
     expect(bill.total.toString()).toBe("6900");
+    expect(bill.lines[0].taxRate.toString()).toBe("15");
+    expect(bill.lines[0].taxAmount.toString()).toBe("900");
+    expect(bill.lines[0].taxRecoverable).toBe(true);
     await expect(createSupplierBillDraft(tenant, { supplierId: supplier.id, billNumber: "BILL-AP-2", supplierReference: "INV-EXT-2", issueDate: "2026-12-19", lines: [{ receiptLineId: receiptLine.id, quantity: "0.1" }] })).rejects.toThrow("unbilled received quantity");
     await issueSupplierBill(tenant, bill.id);
     const journal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "SUPPLIER_BILL", sourceId: bill.id }, include: { lines: { include: { account: true } } } });
