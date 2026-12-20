@@ -284,7 +284,7 @@ export async function decideApprovalRequest(
         throw new Error("The fiscal year linked to this approval is no longer awaiting closure.");
       }
       const draft = await tx.journalEntry.findFirst({
-        where: { id: fiscalYear.closingJournalEntryId, organizationId: tenant.organizationId, status: "DRAFT", sourceType: "FISCAL_YEAR_CLOSE", sourceId: fiscalYear.id },
+        where: { id: fiscalYear.closingJournalEntryId, organizationId: tenant.organizationId, status: "DRAFT", sourceType: "FISCAL_YEAR_CLOSE" },
         select: { id: true },
       });
       if (!draft) throw new Error("The fiscal-year closing draft is no longer available.");
