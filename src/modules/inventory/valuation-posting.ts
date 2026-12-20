@@ -132,7 +132,7 @@ export async function postValuedStockMovement(
           warehouseId: warehouse.id,
           remainingQuantity: { gt: 0 },
         },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        orderBy: [{ sourceMovement: { occurredAt: "asc" } }, { id: "asc" }],
         select: { id: true, remainingQuantity: true, unitCost: true },
       });
       if (inbound) {
@@ -358,7 +358,7 @@ export async function postValuedStockTransfer(
           warehouseId: source.id,
           remainingQuantity: { gt: 0 },
         },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        orderBy: [{ sourceMovement: { occurredAt: "asc" } }, { id: "asc" }],
         select: { id: true, remainingQuantity: true, unitCost: true },
       });
       const result = valueIssue({
@@ -580,7 +580,7 @@ export async function postValuedStockReconciliation(
     if (method === InventoryCostingMethod.FIFO) {
       const layers = await tx.inventoryCostLayer.findMany({
         where: { organizationId: tenant.organizationId, productId: product.id, warehouseId: warehouse.id, remainingQuantity: { gt: 0 } },
-        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        orderBy: [{ sourceMovement: { occurredAt: "asc" } }, { id: "asc" }],
         select: { id: true, remainingQuantity: true, unitCost: true },
       });
       if (difference.isPositive()) {

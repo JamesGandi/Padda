@@ -131,6 +131,31 @@ describe("inventory valuation database integration", () => {
     expect(await prisma.inventoryValuationEntry.count({ where: { organizationId } })).toBe(0);
   });
 
+  it("consumes FIFO layers by stock movement date when receipts are entered out of order", async () => {
+    await seed(InventoryCostingMethod.FIFO);
+    await postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "5", unitCost: "20",
+      reference: "FIFO-LATER", occurredAt: new Date("2026-02-01T00:00:00.000Z"),
+    });
+    await postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "5", unitCost: "10",
+      reference: "FIFO-EARLIER", occurredAt: new Date("2026-01-01T00:00:00.000Z"),
+    });
+
+    await postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "ISSUE", quantity: "5",
+      occurredAt: new Date("2026-02-02T00:00:00.000Z"),
+    });
+
+    const allocations = await prisma.inventoryCostAllocation.findMany({
+      where: { organizationId },
+      include: { costLayer: { include: { sourceMovement: true } } },
+    });
+    expect(allocations).toHaveLength(1);
+    expect(allocations[0].unitCost.toString()).toBe("10");
+    expect(allocations[0].costLayer.sourceMovement.reference).toBe("FIFO-EARLIER");
+  });
+
   it("keeps weighted-average value consistent through receipt, transfer and issue", async () => {
     await seed(InventoryCostingMethod.WEIGHTED_AVERAGE);
     await postValuedStockMovement(tenant, {
