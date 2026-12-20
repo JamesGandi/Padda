@@ -39,6 +39,8 @@ describe("bank account and statement management", () => {
     expect(account.openingBalance.toString()).toBe("1000");
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.bank_account.created", entityId: account.id } })).toBe(1);
     await expect(createBankReconciliation(tenant, { bankAccountId: account.id, periodStart: "2026-11-20", periodEnd: "2026-11-21", openingBalance: "1000.00001", closingBalance: "1000" })).rejects.toThrow("four decimal places");
+    await expect(createBankReconciliation(tenant, { bankAccountId: account.id, periodStart: "2026-02-30", periodEnd: "2026-03-01", openingBalance: "1000", closingBalance: "1000" })).rejects.toThrow("real calendar dates");
+    await expect(createBankReconciliation(tenant, { bankAccountId: account.id, periodStart: "2026-12-03", periodEnd: "2026-12-02", openingBalance: "1000", closingBalance: "1000" })).rejects.toThrow("valid reconciliation date range");
     const rows = [
       { transactionDate: "2026-12-01", description: "Customer receipt", reference: "BANK-001", amount: "2500", currency: "NGN", direction: "CREDIT" as const },
       { transactionDate: "2026-12-02", description: "Office supplies", reference: "BANK-002", amount: "500", currency: "NGN", direction: "DEBIT" as const },
