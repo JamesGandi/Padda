@@ -72,6 +72,15 @@ export async function reopenAccountingPeriod(tenant: TenantContext, periodId: st
     const period = await tx.accountingPeriod.findFirst({ where: { id: periodId, organizationId: tenant.organizationId } });
     if (!period) throw new Error("Accounting period not found.");
     if (period.status !== AccountingPeriodStatus.CLOSED) throw new Error("Only a closed accounting period can be reopened.");
+    if (period.fiscalYearId) {
+      const fiscalYear = await tx.fiscalYear.findFirst({
+        where: { id: period.fiscalYearId, organizationId: tenant.organizationId },
+        select: { status: true },
+      });
+      if (fiscalYear && fiscalYear.status !== "OPEN") {
+        throw new Error("A monthly period cannot be reopened while its fiscal year is closing or closed.");
+      }
+    }
     const result = await tx.accountingPeriod.updateMany({ where: { id: period.id, organizationId: tenant.organizationId, status: AccountingPeriodStatus.CLOSED }, data: { status: AccountingPeriodStatus.OPEN, closedAt: null, closedByUserId: null } });
     if (result.count !== 1) throw new Error("Accounting period changed during reopening. Refresh and retry.");
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.accounting_period.reopened", entityType: "AccountingPeriod", entityId: period.id, metadata: { name: period.name } } });
