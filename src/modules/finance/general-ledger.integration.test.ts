@@ -46,13 +46,15 @@ describe("general ledger foundation", () => {
     expect(reversal.lines[0].credit.toString()).toBe("125000.5");
     await expect(reverseJournalEntry(tenant, journal.id, "JRN-REV-002")).rejects.toThrow("already been reversed");
     const starterChart = await seedStarterChartOfAccounts(tenant);
-    expect(starterChart).toHaveLength(16);
-    expect(await seedStarterChartOfAccounts(tenant)).toHaveLength(16);
+    expect(starterChart).toHaveLength(17);
+    expect(await seedStarterChartOfAccounts(tenant)).toHaveLength(17);
+    const seededWithholdingMapping = await prisma.ledgerAccountMapping.findFirst({ where: { organizationId: organization.id, key: "WITHHOLDING_TAX_PAYABLE" }, include: { account: true } });
+    expect(seededWithholdingMapping?.account.code).toBe("2500");
     const finalTrialBalance = await getTrialBalance(tenant);
     expect(finalTrialBalance.isBalanced).toBe(true);
     expect(finalTrialBalance.totals.debit.toString()).toBe("0");
     expect(finalTrialBalance.totals.credit.toString()).toBe("0");
-    expect(await listLedgerAccounts(tenant)).toHaveLength(16);
+    expect(await listLedgerAccounts(tenant)).toHaveLength(17);
     const customCash = await createLedgerAccount(tenant, { code: "1010", name: "Operating bank", type: "ASSET" });
     const withholdingPayable = await createLedgerAccount(tenant, { code: "2510", name: "Withholding tax payable", type: "LIABILITY" });
     const withholdingMapping = await setLedgerAccountMapping(tenant, "WITHHOLDING_TAX_PAYABLE", withholdingPayable.id);
