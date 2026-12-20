@@ -315,6 +315,14 @@ export async function issueWithholdingCertificate(tenant: TenantContext, input: 
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 }));
 }
 
+export async function getWithholdingCertificate(tenant: TenantContext, certificateId: string) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  if (!certificateId.trim()) return null;
+  return prisma.withholdingCertificate.findFirst({
+    where: { id: certificateId, organizationId: tenant.organizationId },
+  });
+}
+
 export async function listWithholdingCertificates(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.financeRead);
   return prisma.withholdingCertificate.findMany({
