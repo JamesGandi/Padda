@@ -35,6 +35,16 @@ describe("general ledger foundation", () => {
     const unbalanced = await createJournalEntry(tenant, { journalNumber: "JRN-001", postingDate: "2026-12-19", description: "Unbalanced draft", lines: [{ accountId: cash.id, debit: "100" }, { accountId: revenue.id, credit: "90" }] });
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_draft_created", entityId: unbalanced.id } })).toBe(1);
     await expect(postJournalEntry(tenant, unbalanced.id)).rejects.toThrow("not balanced");
+    const accountToDeactivate = await createLedgerAccount(tenant, { code: "6990", name: "Temporary posting account", type: "EXPENSE" });
+    const staleAccountDraft = await createJournalEntry(tenant, {
+      journalNumber: "JRN-INACTIVE-ACCOUNT",
+      postingDate: "2026-12-19",
+      description: "Account deactivated after draft creation",
+      lines: [{ accountId: cash.id, debit: "25" }, { accountId: accountToDeactivate.id, credit: "25" }],
+    });
+    await prisma.chartOfAccount.update({ where: { id: accountToDeactivate.id }, data: { isActive: false } });
+    await expect(postJournalEntry(tenant, staleAccountDraft.id)).rejects.toThrow("still be active");
+    expect((await prisma.journalEntry.findUniqueOrThrow({ where: { id: staleAccountDraft.id } })).status).toBe("DRAFT");
     const journal = await createJournalEntry(tenant, { journalNumber: "JRN-002", postingDate: "2026-12-19", description: "Initial capital contribution", lines: [{ accountId: cash.id, debit: "125000.50" }, { accountId: revenue.id, credit: "125000.50" }] });
     expect(journal.status).toBe("DRAFT");
     const posted = await postJournalEntry(tenant, journal.id);
