@@ -39,6 +39,14 @@ export async function postValuedStockMovement(
   tenant: TenantContext,
   input: PostValuedMovementInput,
 ) {
+  const allowedTypes = new Set<string>([
+    StockMovementType.RECEIPT,
+    StockMovementType.ISSUE,
+    StockMovementType.ADJUSTMENT_IN,
+    StockMovementType.ADJUSTMENT_OUT,
+  ]);
+  if (!allowedTypes.has(input.type)) throw new Error("Unsupported valued stock movement type.");
+
   const inbound = input.type === StockMovementType.RECEIPT || input.type === StockMovementType.ADJUSTMENT_IN;
   if (input.type === StockMovementType.RECEIPT) assertPermission(tenant, PERMISSIONS.stockReceive);
   else if (input.type === StockMovementType.ISSUE) assertPermission(tenant, PERMISSIONS.stockIssue);
@@ -51,9 +59,17 @@ export async function postValuedStockMovement(
   if (inbound && input.unitCost === undefined) {
     throw new Error("A unit cost is required for a valued stock receipt.");
   }
-  const unitCost = input.unitCost === undefined ? undefined : new Prisma.Decimal(input.unitCost);
-  if (unitCost && (!unitCost.isFinite() || unitCost.lt(0) || unitCost.decimalPlaces() > 4)) {
-    throw new Error("Unit cost must be non-negative and have no more than four decimal places.");
+  let unitCost: Prisma.Decimal | undefined;
+  if (input.unitCost !== undefined) {
+    try { unitCost = new Prisma.Decimal(input.unitCost); }
+    catch { throw new Error("Unit cost must be a valid decimal."); }
+    if (!unitCost.isFinite() || unitCost.lt(0) || unitCost.decimalPlaces() > 4) {
+      throw new Error("Unit cost must be non-negative and have no more than four decimal places.");
+    }
+  }
+  const occurredAt = input.occurredAt ?? new Date();
+  if (!(occurredAt instanceof Date) || !Number.isFinite(occurredAt.getTime())) {
+    throw new Error("Stock movement date must be a valid date.");
   }
 
   return withSerializableRetry(() => prisma.$transaction(async (tx) => {
@@ -76,7 +92,6 @@ export async function postValuedStockMovement(
     }
 
     const method = product.costingMethod ?? organization.defaultCostingMethod;
-    const occurredAt = input.occurredAt ?? new Date();
     const movement = await tx.stockMovement.create({
       data: {
         organizationId: tenant.organizationId,
