@@ -46,13 +46,13 @@ describe("general ledger foundation", () => {
     expect(reversal.lines[0].credit.toString()).toBe("125000.5");
     await expect(reverseJournalEntry(tenant, journal.id, "JRN-REV-002")).rejects.toThrow("already been reversed");
     const starterChart = await seedStarterChartOfAccounts(tenant);
-    expect(starterChart).toHaveLength(15);
-    expect(await seedStarterChartOfAccounts(tenant)).toHaveLength(15);
+    expect(starterChart).toHaveLength(16);
+    expect(await seedStarterChartOfAccounts(tenant)).toHaveLength(16);
     const finalTrialBalance = await getTrialBalance(tenant);
     expect(finalTrialBalance.isBalanced).toBe(true);
     expect(finalTrialBalance.totals.debit.toString()).toBe("0");
     expect(finalTrialBalance.totals.credit.toString()).toBe("0");
-    expect(await listLedgerAccounts(tenant)).toHaveLength(15);
+    expect(await listLedgerAccounts(tenant)).toHaveLength(16);
     const customCash = await createLedgerAccount(tenant, { code: "1010", name: "Operating bank", type: "ASSET" });
     const cashMapping = await setLedgerAccountMapping(tenant, "CASH", customCash.id);
     expect(cashMapping.account.code).toBe("1010");
