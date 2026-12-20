@@ -125,6 +125,8 @@ describe("accounting period controls", () => {
     expect(posted.status).toBe("POSTED");
     expect(await prisma.fiscalYear.findFirstOrThrow({ where: { id: generated.fiscalYear.id } })).toMatchObject({ status: "CLOSED", closingJournalEntryId: draft.id });
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.fiscal_year.closed", entityId: generated.fiscalYear.id } })).toBe(1);
+    const closedMonth = await prisma.accountingPeriod.findFirstOrThrow({ where: { organizationId: organization.id, fiscalYearId: generated.fiscalYear.id } });
+    await expect(reopenAccountingPeriod(requesterTenant, closedMonth.id)).rejects.toThrow("fiscal year is closing or closed");
   });
 
 });
