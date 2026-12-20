@@ -107,6 +107,33 @@ describe("financial statement reporting", () => {
       await postJournalEntry(tenant, draft.id);
     }
 
+    const otherOrganization = await prisma.organization.create({
+      data: { name: "Other financial report tenant", slug: "other-financial-report-" + suffix },
+    });
+    organizationIds.push(otherOrganization.id);
+    const otherTenant: TenantContext = {
+      organizationId: otherOrganization.id,
+      organizationName: otherOrganization.name,
+      organizationSlug: otherOrganization.slug,
+      userId: user.id,
+      membershipId: "other-financial-report-test",
+      permissions: new Set([PERMISSIONS.ledgerManage, PERMISSIONS.reportsRead]),
+    };
+    const otherCash = await createLedgerAccount(otherTenant, {
+      code: "1000", name: "Other tenant cash", type: "ASSET",
+    });
+    const otherRevenue = await createLedgerAccount(otherTenant, {
+      code: "4000", name: "Other tenant sales", type: "REVENUE",
+    });
+    const otherDraft = await createJournalEntry(otherTenant, {
+      journalNumber: "OTHER-TENANT-SALE-" + suffix,
+      postingDate: "2026-06-15",
+      description: "Other tenant revenue",
+      currency: "NGN",
+      lines: [{ accountId: otherCash.id, debit: "777" }, { accountId: otherRevenue.id, credit: "777" }],
+    });
+    await postJournalEntry(otherTenant, otherDraft.id);
+
     const report = await getFinancialStatements(tenant, {
       from: new Date("2026-01-01T00:00:00.000Z"),
       to: new Date("2026-12-31T23:59:59.999Z"),
