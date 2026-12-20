@@ -7,7 +7,7 @@ import { createPurchaseOrder, submitPurchaseOrderForApproval } from "@/modules/p
 import { createApprovalWorkflow, decideApprovalRequest } from "@/modules/approvals/approval-service";
 import { receivePurchaseOrder } from "@/modules/procurement/goods-receipts";
 import { seedStarterChartOfAccounts } from "./general-ledger";
-import { createSupplierBillDraft, issueSupplierBill, listAccountsPayable, recordSupplierPayment } from "./accounts-payable";
+import { createSupplierBillDraft, createWithholdingRemittance, issueSupplierBill, listAccountsPayable, listOutstandingWithholding, recordSupplierPayment } from "./accounts-payable";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -82,6 +82,16 @@ describe("accounts payable and GRNI clearing", () => {
     expect(withholdingJournal.lines.find((line) => line.account.code === "1000")?.credit.toString()).toBe("4410");
     expect(await listAccountsPayable(tenant)).toHaveLength(0);
     await expect(recordSupplierPayment(tenant, { supplierId: supplier.id, paymentNumber: "PAY-AP-WHT-2", amount: "4900", currency: "NGN", paymentMethod: "BANK_TRANSFER", paidAt: "2026-12-19", withholdingTaxCodeId: withholdingCode.id, allocations: [{ billId: bill.id, amount: "4900" }] })).rejects.toThrow("outstanding balance");
+    const partialRemittance = await createWithholdingRemittance(tenant, { remittanceNumber: "WHT-REM-1", authority: "Tax authority", currency: "NGN", paidAt: "2026-12-20", reference: "AUTH-001", allocations: [{ supplierPaymentId: withheldPayment.id, amount: "200" }] });
+    expect(partialRemittance.amount.toString()).toBe("200");
+    expect((await listOutstandingWithholding(tenant))[0].outstandingAmount.toString()).toBe("290");
+    const remittanceJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "WITHHOLDING_REMITTANCE", sourceId: partialRemittance.id }, include: { lines: { include: { account: true } } } });
+    expect(remittanceJournal.lines.find((line) => line.account.code === "2500")?.debit.toString()).toBe("200");
+    expect(remittanceJournal.lines.find((line) => line.account.code === "1000")?.credit.toString()).toBe("200");
+    await createWithholdingRemittance(tenant, { remittanceNumber: "WHT-REM-2", authority: "Tax authority", currency: "NGN", paidAt: "2026-12-21", allocations: [{ supplierPaymentId: withheldPayment.id, amount: "290" }] });
+    expect(await listOutstandingWithholding(tenant)).toHaveLength(0);
+    await expect(createWithholdingRemittance(tenant, { remittanceNumber: "WHT-REM-3", authority: "Tax authority", currency: "NGN", paidAt: "2026-12-22", allocations: [{ supplierPaymentId: withheldPayment.id, amount: "0.0001" }] })).rejects.toThrow("unremitted withholding balance");
+
     const advance = await recordSupplierPayment(tenant, { supplierId: supplier.id, paymentNumber: "PAY-AP-2", amount: "500", currency: "NGN", paymentMethod: "BANK_TRANSFER", paidAt: "2026-12-19" });
     const advanceJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "SUPPLIER_PAYMENT", sourceId: advance.id }, include: { lines: { include: { account: true } } } });
     expect(advanceJournal.lines.find((line) => line.account.code === "1400")?.debit.toString()).toBe("500");
