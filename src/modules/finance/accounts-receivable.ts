@@ -94,11 +94,12 @@ export async function allocateCustomerPayment(
     throw new Error("An invoice can appear only once in an allocation.");
   }
   const applicationId = input.applicationId;
+  const sourceId = input.paymentId + ":" + applicationId;
   const appliedAt = new Date();
   try {
     return await prisma.$transaction(async (tx) => {
       const existingJournal = await tx.journalEntry.findFirst({
-        where: { organizationId: tenant.organizationId, sourceType: "CUSTOMER_PAYMENT_ALLOCATION", sourceId: applicationId },
+        where: { organizationId: tenant.organizationId, sourceType: "CUSTOMER_PAYMENT_ALLOCATION", sourceId },
         select: { id: true, status: true },
       });
       if (existingJournal) {
@@ -167,9 +168,9 @@ export async function allocateCustomerPayment(
         });
       }
       await postOperationalJournal(tx, tenant, {
-        journalNumber: ("CPA-" + applicationId).slice(0, 64),
+        journalNumber: ("CPA-" + sourceId).slice(0, 64),
         sourceType: "CUSTOMER_PAYMENT_ALLOCATION",
-        sourceId: applicationId,
+        sourceId,
         description: "Apply customer receipt " + payment.paymentNumber,
         postingDate: appliedAt,
         currency: payment.currency,
