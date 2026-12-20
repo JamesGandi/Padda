@@ -36,3 +36,7 @@ The workspace supports recording and allocating receipts, but does not currently
 ## Aging export
 
 The receivables workspace provides a protected CSV export containing invoice/customer identifiers, issue and due dates, currency, invoice total, allocated receipts, outstanding amount, days overdue and aging bucket. The export uses the same tenant-scoped invoice and allocation calculations as the on-screen report. It is intended for operational analysis and does not combine balances across currencies.
+
+## Customer receipt export
+
+A protected CSV export is available for the customer receipt register. It includes receipt identifiers, customer, date, currency, payment method, reference, received amount, total allocated amount, unapplied amount, and invoice-level allocation rows. Receipts without allocations remain visible in the export. The export is tenant-scoped, requires finance-read permission, and applies spreadsheet formula-injection protection.
