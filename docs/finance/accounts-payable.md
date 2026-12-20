@@ -49,9 +49,14 @@ Organizations can configure mappings in the general-ledger workspace. Mapped acc
 
 - The current workspace creates a bill draft from one receipt line at a time. Multi-line supplier bills, price variances, non-PO expense bills and supplier credit notes remain planned work.
 - The workspace currently offers a single-bill allocation per payment form, although the service supports multiple allocations.
-- Withholding remittance, certificates and tax-return reporting are not yet implemented.
+- The workspace now provides an authenticated, tenant-scoped CSV withholding schedule for a selected payment-date range. It includes supplier identifiers, original deduction snapshots, remittance allocations and references, outstanding balances, and certificate numbers. It is an operational reconciliation schedule, not a statutory tax return or electronic filing integration.
 
 
 ### Printable withholding certificates
 
 Finance readers can open an issued certificate from the withholding certificate register at `/workspace/finance/payables/certificates/{certificateId}/print`. The page rechecks the signed-in session, active tenant membership and `financeRead` permission, and fetches the certificate by both its ID and organization ID. It renders the stored snapshot rather than current supplier or tax-code data. The print control invokes the browser's print dialog and uses an A4 print stylesheet; users may save to PDF through their browser. The document clearly states that its layout is an internal record and does not claim statutory acceptance. A certificate from another organization returns not found.
+
+
+### Withholding schedule export
+
+Finance readers can export a CSV schedule from the payables workspace for a required payment-date range. The endpoint rechecks session, active tenant context and `financeRead` permission, filters by the tenant and selected dates, and includes the supplier tax ID where recorded, payment date, tax jurisdiction/code, snapshotted base and rate, gross withholding, remitted amount, remaining amount, certificate number and remittance references. The CSV uses quoted cells, formula-injection protection, a UTF-8 BOM and private no-store response headers. It is intended for internal reconciliation and preparation; it does not calculate statutory returns, validate filing obligations or submit data to a tax authority.
