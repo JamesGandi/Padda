@@ -16,6 +16,14 @@ export type CreateSupplierBillInput = {
   lines: Array<{ receiptLineId: string; quantity: string; taxCodeId?: string }>;
 };
 
+function parseDateOnly(value: string, label: string): Date {
+  const date = new Date(value + "T00:00:00.000Z");
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+    throw new Error(label + " must be a valid calendar date in YYYY-MM-DD format.");
+  }
+  return date;
+}
+
 function positiveAmount(value: string, label: string, allowZero = false) {
   let amount: Prisma.Decimal;
   try { amount = new Prisma.Decimal(value); } catch { throw new Error(label + " must be a valid amount."); }
@@ -43,9 +51,9 @@ export async function createSupplierBillDraft(tenant: TenantContext, input: Crea
   if (!billNumber || billNumber.length > 64 || !supplierReference || supplierReference.length > 100) throw new Error("Bill number and supplier reference are required and must be within their length limits.");
   if (!Array.isArray(input.lines) || input.lines.length < 1 || input.lines.length > 100) throw new Error("A supplier bill must contain between 1 and 100 received-goods lines.");
   if (new Set(input.lines.map((line) => line.receiptLineId)).size !== input.lines.length) throw new Error("A receipt line may appear only once on a supplier bill.");
-  const issueDate = new Date(input.issueDate);
-  const dueDate = input.dueDate ? new Date(input.dueDate) : null;
-  if (!Number.isFinite(issueDate.getTime()) || (dueDate && !Number.isFinite(dueDate.getTime()))) throw new Error("Supplier bill dates are invalid.");
+  const issueDate = parseDateOnly(input.issueDate, "Supplier bill issue date");
+  const dueDate = input.dueDate ? parseDateOnly(input.dueDate, "Supplier bill due date") : null;
+  if (dueDate && dueDate < issueDate) throw new Error("Supplier bill due date cannot be before its issue date.");
   const taxTotal = positiveAmount(input.taxTotal ?? "0", "Input tax", true);
   const requested = input.lines.map((line) => ({ receiptLineId: line.receiptLineId, quantity: positiveAmount(line.quantity, "Bill quantity"), taxCodeId: line.taxCodeId?.trim() || undefined }));
   if (requested.some((line) => line.taxCodeId) && taxTotal.gt(0)) throw new Error("Use configured tax codes or a manual input-tax total, not both.");
@@ -141,9 +149,9 @@ export async function recordSupplierPayment(tenant: TenantContext, input: Record
   assertPermission(tenant, PERMISSIONS.financeManage);
   const paymentNumber = input.paymentNumber.trim().toUpperCase();
   const paymentMethod = input.paymentMethod.trim();
-  const paidAt = new Date(input.paidAt);
+  const paidAt = parseDateOnly(input.paidAt, "Supplier payment date");
   const amount = positiveAmount(input.amount, "Payment amount");
-  if (!paymentNumber || paymentNumber.length > 64 || !paymentMethod || paymentMethod.length > 40 || !Number.isFinite(paidAt.getTime())) throw new Error("Payment number, method and a valid payment date are required.");
+  if (!paymentNumber || paymentNumber.length > 64 || !paymentMethod || paymentMethod.length > 40) throw new Error("Payment number and method are required and must be within their length limits.");
   const allocations = input.allocations ?? [];
   if (allocations.length > 100 || new Set(allocations.map((item) => item.billId)).size !== allocations.length) throw new Error("A bill may be allocated only once per payment, with at most 100 allocations.");
   const requested = allocations.map((item) => ({ billId: item.billId, amount: positiveAmount(item.amount, "Allocation amount") }));
@@ -210,9 +218,9 @@ export async function createWithholdingRemittance(tenant: TenantContext, input: 
   assertPermission(tenant, PERMISSIONS.financeManage);
   const remittanceNumber = input.remittanceNumber.trim().toUpperCase();
   const authority = input.authority.trim();
-  const paidAt = new Date(input.paidAt);
-  if (!remittanceNumber || remittanceNumber.length > 64 || authority.length < 2 || authority.length > 160 || !Number.isFinite(paidAt.getTime())) {
-    throw new Error("A remittance number, tax authority and valid payment date are required.");
+  const paidAt = parseDateOnly(input.paidAt, "Withholding remittance date");
+  if (!remittanceNumber || remittanceNumber.length > 64 || authority.length < 2 || authority.length > 160) {
+    throw new Error("A remittance number and tax authority are required and must be within their length limits.");
   }
   if (!Array.isArray(input.allocations) || input.allocations.length < 1 || input.allocations.length > 100 ||
       new Set(input.allocations.map((item) => item.supplierPaymentId)).size !== input.allocations.length) {
