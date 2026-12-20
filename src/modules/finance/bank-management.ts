@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+import { postOperationalJournal } from "./general-ledger";
 
 function amount(value: string, allowZero = false) {
   let parsed: Prisma.Decimal;
@@ -17,6 +18,8 @@ export type CreateBankAccountInput = {
   accountNumberLast4: string;
   currency: string;
   openingBalance?: string;
+  openingBalanceDate?: string;
+  openingBalanceOffsetAccountId?: string;
 };
 
 export async function createBankAccount(tenant: TenantContext, input: CreateBankAccountInput) {
@@ -27,12 +30,40 @@ export async function createBankAccount(tenant: TenantContext, input: CreateBank
   const currency = input.currency.trim().toUpperCase();
   if (!name || name.length > 100 || !bankName || bankName.length > 100 || !/^\d{4}$/.test(accountNumberLast4) || !/^[A-Z]{3}$/.test(currency)) throw new Error("Enter a valid bank name, account name, final four account digits and ISO currency.");
   const openingBalance = amount(input.openingBalance ?? "0", true);
-  if (!openingBalance.isZero()) throw new Error("A non-zero opening balance cannot be saved until it can be posted to the general ledger with an explicit offset account and posting date. Enter 0 for now.");
+  const openingBalanceDateText = input.openingBalanceDate?.trim() ?? "";
+  let openingBalanceDate: Date | null = null;
+  if (!openingBalance.isZero()) {
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(openingBalanceDateText)) throw new Error("A non-zero opening balance requires a valid posting date.");
+    openingBalanceDate = new Date(openingBalanceDateText + "T00:00:00.000Z");
+    if (!Number.isFinite(openingBalanceDate.getTime()) || openingBalanceDate.toISOString().slice(0, 10) !== openingBalanceDateText) throw new Error("Opening balance posting date must be a real calendar date.");
+    if (!input.openingBalanceOffsetAccountId?.trim()) throw new Error("Select an explicit offset account for the opening balance.");
+    if (input.openingBalanceOffsetAccountId.trim() === input.accountId) throw new Error("The opening balance offset account must differ from the bank asset account.");
+  }
   return prisma.$transaction(async (tx) => {
     const account = await tx.chartOfAccount.findFirst({ where: { id: input.accountId, organizationId: tenant.organizationId, isActive: true, type: "ASSET" } });
     if (!account) throw new Error("Select an active asset ledger account.");
+    let offsetAccount: { id: string; code: string } | null = null;
+    if (!openingBalance.isZero()) {
+      offsetAccount = await tx.chartOfAccount.findFirst({ where: { id: input.openingBalanceOffsetAccountId!.trim(), organizationId: tenant.organizationId, isActive: true }, select: { id: true, code: true } });
+      if (!offsetAccount) throw new Error("Select an active offset account from this organization.");
+      if (offsetAccount.id === account.id) throw new Error("The opening balance offset account must differ from the bank asset account.");
+    }
     const bankAccount = await tx.bankAccount.create({ data: { organizationId: tenant.organizationId, accountId: account.id, name, bankName, accountNumberLast4, currency, openingBalance } });
-    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.bank_account.created", entityType: "BankAccount", entityId: bankAccount.id, metadata: { name, bankName, accountNumberLast4, currency, ledgerAccountCode: account.code } } });
+    if (!openingBalance.isZero() && openingBalanceDate && offsetAccount) {
+      await postOperationalJournal(tx, tenant, {
+        journalNumber: "BANK-OPEN-" + bankAccount.id,
+        sourceType: "BANK_ACCOUNT_OPENING",
+        sourceId: bankAccount.id,
+        description: "Opening balance for " + name,
+        postingDate: openingBalanceDate,
+        currency,
+        lines: [
+          { accountCode: account.code, debit: openingBalance, description: "Bank opening balance" },
+          { accountCode: offsetAccount.code, credit: openingBalance, description: "Opening balance offset" },
+        ],
+      });
+    }
+    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.bank_account.created", entityType: "BankAccount", entityId: bankAccount.id, metadata: { name, bankName, accountNumberLast4, currency, ledgerAccountCode: account.code, openingBalance: openingBalance.toString(), openingBalanceDate: openingBalanceDate?.toISOString() ?? null, offsetAccountCode: offsetAccount?.code ?? null } } });
     return bankAccount;
   });
 }
