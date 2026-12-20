@@ -5,7 +5,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { listCustomerPayments } from "@/modules/finance/accounts-receivable";
 
 function csvCell(value: string) {
-  const safe = /^[=+@\\-\\t\\r]/.test(value) ? "'" + value : value;
+  const safe = /^[=+\-@\t\r]/.test(value) ? "'" + value : value;
   return '"' + safe.replace(/"/g, '""') + '"';
 }
 
@@ -47,9 +47,9 @@ export async function GET() {
     ["Padda customer receipts", "", "", "", "", "", "", "", "", "", "", ""],
     ["Generated at", new Date().toISOString(), "", "", "", "", "", "", "", "", "", ""],
     ...rows,
-  ].map((row) => row.map(csvCell).join(",")).join("\\r\\n");
+  ].map((row) => row.map(csvCell).join(",")).join("\r\n");
 
-  return new Response("\\uFEFF" + csv, {
+  return new Response("\uFEFF" + csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": 'attachment; filename="padda-customer-receipts.csv"',
