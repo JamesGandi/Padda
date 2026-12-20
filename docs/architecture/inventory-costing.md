@@ -42,6 +42,7 @@ The schema is paired with transactional posting workflows for receipts, issues, 
 - Keep quantity posting and valuation posting atomic once the valuation engine is introduced.
 - The valued-movement service validates the runtime movement type, rejects malformed or over-precision unit costs, and requires a valid timestamp before opening its transaction. Invalid inputs must not create a stock movement, valuation entry or cost-layer change.
 - Valued movement, warehouse transfer and physical-count reconciliation inputs must parse quantities and costs as finite decimals with at most four fractional places. Transfers validate their movement timestamp before opening a transaction; malformed values must fail before stock or valuation records are written.
+- Goods receipts and sales dispatches currently create source-linked general-ledger entries in their source transactions. Generic stock movements and physical-count adjustments update the inventory valuation subledger but do not yet post an offsetting general-ledger journal; do not silently invent an offset account. Complete this integration only after explicit, tenant-configurable adjustment and opening-stock account mappings and their approval rules are defined. Warehouse-to-warehouse transfers preserve total carrying value and ordinarily have no net general-ledger effect within one legal entity.
 - Align accounting treatment and statutory reporting with the organization's applicable accounting framework and professional review.
 
 ## Implementation sequence
