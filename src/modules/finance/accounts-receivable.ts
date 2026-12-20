@@ -83,7 +83,7 @@ export async function listCustomerPayments(tenant: TenantContext) {
 
 export async function listAccountsReceivable(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.financeRead);
-  const invoices = await prisma.salesInvoice.findMany({ where: { organizationId: tenant.organizationId, status: { in: [SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID, SalesInvoiceStatus.PAID] } }, include: { customer: { select: { id: true, code: true, name: true } }, allocations: true }, orderBy: [{ dueDate: "asc" }, { issueDate: "asc" }], take: 500 });
+  const invoices = await prisma.salesInvoice.findMany({ where: { organizationId: tenant.organizationId, status: { in: [SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID, SalesInvoiceStatus.PAID] } }, include: { customer: { select: { id: true, code: true, name: true } }, allocations: true }, orderBy: [{ dueDate: "asc" }, { issueDate: "asc" }] });
   const asOf = new Date();
   return invoices.map((invoice) => {
     const paid = invoice.allocations.reduce((sum, allocation) => sum.plus(allocation.amount), new Prisma.Decimal(0));
