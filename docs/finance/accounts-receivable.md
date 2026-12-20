@@ -30,3 +30,8 @@ Viewing invoices and receipts requires finance-read permission. Recording custom
 ## Current limitations
 
 The workspace supports recording and allocating receipts, but does not currently provide a statutory debt-collection workflow, automated bank-feed matching, foreign-exchange revaluation, or customer statement delivery.
+
+
+## Aging export
+
+The receivables workspace provides a protected CSV export containing invoice/customer identifiers, issue and due dates, currency, invoice total, allocated receipts, outstanding amount, days overdue and aging bucket. The export uses the same tenant-scoped invoice and allocation calculations as the on-screen report. It is intended for operational analysis and does not combine balances across currencies.
