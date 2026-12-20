@@ -108,7 +108,7 @@ export async function createBankReconciliation(tenant: TenantContext, input: {
   const opening = new Prisma.Decimal(input.openingBalance);
   const closing = new Prisma.Decimal(input.closingBalance);
   if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start > end) throw new Error("Enter a valid reconciliation date range.");
-  if (!opening.isFinite() || !closing.isFinite() || opening.isNegative() || closing.isNegative()) throw new Error("Enter valid non-negative statement balances.");
+  if (!opening.isFinite() || !closing.isFinite() || opening.isNegative() || closing.isNegative() || opening.decimalPlaces() > 4 || closing.decimalPlaces() > 4) throw new Error("Enter valid non-negative statement balances with no more than four decimal places.");
   return prisma.$transaction(async (tx) => {
     const account = await tx.bankAccount.findFirst({ where: { id: input.bankAccountId, organizationId: tenant.organizationId, isActive: true } });
     if (!account) throw new Error("Active bank account not found.");
