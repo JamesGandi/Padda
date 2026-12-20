@@ -99,12 +99,21 @@ export async function matchBankTransactionToLedgerLine(tenant: TenantContext, ba
 }
 
 
+function parseCalendarDate(value: string, endOfDay = false) {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) throw new Error("Reconciliation dates must be real calendar dates in YYYY-MM-DD format.");
+  const parsed = new Date(value + (endOfDay ? "T23:59:59.999Z" : "T00:00:00.000Z"));
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
+    throw new Error("Reconciliation dates must be real calendar dates in YYYY-MM-DD format.");
+  }
+  return parsed;
+}
+
 export async function createBankReconciliation(tenant: TenantContext, input: {
   bankAccountId: string; periodStart: string; periodEnd: string; openingBalance: string; closingBalance: string;
 }) {
   assertPermission(tenant, PERMISSIONS.financeManage);
-  const start = new Date(input.periodStart + "T00:00:00.000Z");
-  const end = new Date(input.periodEnd + "T23:59:59.999Z");
+  const start = parseCalendarDate(input.periodStart);
+  const end = parseCalendarDate(input.periodEnd, true);
   const opening = new Prisma.Decimal(input.openingBalance);
   const closing = new Prisma.Decimal(input.closingBalance);
   if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || start > end) throw new Error("Enter a valid reconciliation date range.");
