@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { Prisma, SalesInvoiceStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
@@ -80,9 +79,10 @@ export async function recordCustomerPayment(tenant: TenantContext, input: Record
 /** Applies a previously received customer advance to issued invoices without recording cash again. */
 export async function allocateCustomerPayment(
   tenant: TenantContext,
-  input: { paymentId: string; allocations: Array<{ invoiceId: string; amount: string }> },
+  input: { paymentId: string; applicationId: string; allocations: Array<{ invoiceId: string; amount: string }> },
 ) {
   assertPermission(tenant, PERMISSIONS.financeManage);
+  if (!/^[a-zA-Z0-9_-]{16,80}$/.test(input.applicationId)) throw new Error("Application reference is invalid.");
   if (!Array.isArray(input.allocations) || input.allocations.length < 1 || input.allocations.length > 100) {
     throw new Error("Choose between 1 and 100 invoice allocations.");
   }
@@ -93,10 +93,24 @@ export async function allocateCustomerPayment(
   if (new Set(allocations.map((item) => item.invoiceId)).size !== allocations.length) {
     throw new Error("An invoice can appear only once in an allocation.");
   }
-  const applicationId = randomUUID();
+  const applicationId = input.applicationId;
   const appliedAt = new Date();
   try {
     return await prisma.$transaction(async (tx) => {
+      const existingJournal = await tx.journalEntry.findFirst({
+        where: { organizationId: tenant.organizationId, sourceType: "CUSTOMER_PAYMENT_ALLOCATION", sourceId: applicationId },
+        select: { id: true, status: true },
+      });
+      if (existingJournal) {
+        if (existingJournal.status !== "POSTED") throw new Error("This receipt application is already being processed. Refresh and retry.");
+        return tx.customerPayment.findFirstOrThrow({
+          where: { id: input.paymentId, organizationId: tenant.organizationId },
+          include: {
+            customer: { select: { id: true, code: true, name: true } },
+            allocations: { include: { invoice: { select: { id: true, invoiceNumber: true, total: true, status: true } } } },
+          },
+        });
+      }
       const payment = await tx.customerPayment.findFirst({
         where: { id: input.paymentId, organizationId: tenant.organizationId },
         include: { allocations: { select: { amount: true } } },
