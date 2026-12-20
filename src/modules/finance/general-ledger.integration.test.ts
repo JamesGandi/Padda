@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { ForbiddenPermissionError, PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createJournalEntry, createLedgerAccount, getTrialBalance, listJournalEntries, listLedgerAccounts, postJournalEntry, reverseJournalEntry, seedStarterChartOfAccounts, setLedgerAccountMapping, listLedgerAccountMappings } from "./general-ledger";
+import { createJournalEntry, createLedgerAccount, getTrialBalance, listJournalEntries, listLedgerAccounts, postJournalEntry, reverseJournalEntry, seedStarterChartOfAccounts, setLedgerAccountMapping, listLedgerAccountMappings, postOperationalJournal } from "./general-ledger";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -68,5 +69,28 @@ describe("general ledger foundation", () => {
     await expect(listJournalEntries({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_posted", entityId: journal.id } })).toBe(1);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_reversed", entityId: journal.id } })).toBe(1);
+    await prisma.accountingPeriod.create({
+      data: {
+        organizationId: organization.id,
+        name: "Closed test period",
+        startDate: new Date("2026-12-01T00:00:00.000Z"),
+        endDate: new Date("2026-12-31T23:59:59.999Z"),
+        status: "CLOSED",
+        closedAt: new Date("2026-12-31T23:59:59.999Z"),
+        closedByUserId: user.id,
+      },
+    });
+    await expect(prisma.$transaction((tx) => postOperationalJournal(tx, tenant, {
+      journalNumber: "OP-CLOSED-001",
+      sourceType: "TEST_OPERATIONAL",
+      sourceId: randomUUID(),
+      description: "Must not post into a closed period",
+      postingDate: new Date("2026-12-19T12:00:00.000Z"),
+      currency: "NGN",
+      lines: [
+        { accountCode: "1000", debit: new Prisma.Decimal("10") },
+        { accountCode: "4000", credit: new (require("@prisma/client").Prisma.Decimal)("10") },
+      ],
+    }))).rejects.toThrow("closed accounting period");
   });
 });
