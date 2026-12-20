@@ -155,3 +155,15 @@ No current Padda module or database is deleted as part of this assessment.
 - Frappe custom apps: https://docs.frappe.io/framework/user/en/basics/apps
 - Frappe multi-tenant sites: https://docs.frappe.io/framework/user/en/basics/sites
 - Frappe license and trademark policy: https://docs.frappe.io/legal/others/license-and-trademark
+
+
+## Pilot preparation completed
+
+The isolated pilot preparation has now been added on the assessment branch:
+
+- `docs/erpnext-pilot/README.md`: host requirements, official deployment-repository workflow, isolation rules, business acceptance matrix, identity integration tests and result record.
+- `scripts/erpnext-pilot-preflight.sh`: read-only host check for Git plus Docker/Compose/Buildx or Podman.
+- No ERPNext source has been copied into Padda.
+- No existing Padda application code, schema, or production data has been changed.
+
+The preflight script passed a Bash syntax check in the available execution environment. The current execution environment has no Docker or Podman binary, so the ERPNext site itself has **not** been provisioned or tested here. The actual pilot must run on a Docker/Podman-capable host using the official Frappe Docker files for a reviewed Version 16 release.
