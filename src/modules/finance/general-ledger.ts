@@ -261,32 +261,54 @@ export async function postOperationalJournal(
   input: { journalNumber: string; sourceType: string; sourceId: string; description: string; postingDate: Date; currency: string; lines: Array<{ accountCode: string; mappingKey?: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> },
 ) {
   const currency = input.currency.trim().toUpperCase();
+  const journalNumber = input.journalNumber.trim().toUpperCase();
+  const sourceType = input.sourceType.trim();
+  const sourceId = input.sourceId.trim();
+  const description = input.description.trim();
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Operational journal currency is invalid.");
-  if (!input.sourceType.trim() || !input.sourceId.trim()) throw new Error("Operational journal source is required.");
+  if (!journalNumber || journalNumber.length > 64) throw new Error("Operational journal number must contain between 1 and 64 characters.");
+  if (!sourceType || sourceType.length > 64 || !sourceId || sourceId.length > 128) throw new Error("Operational journal source is invalid.");
+  if (!description || description.length > 500) throw new Error("Operational journal description must contain between 1 and 500 characters.");
   if (!Number.isFinite(input.postingDate.getTime())) throw new Error("Operational journal posting date is invalid.");
-  const existing = await tx.journalEntry.findFirst({ where: { organizationId: tenant.organizationId, sourceType: input.sourceType, sourceId: input.sourceId }, select: { id: true, status: true } });
+  if (!Array.isArray(input.lines) || input.lines.length < 2 || input.lines.length > 200) throw new Error("Operational journal must contain between 2 and 200 lines.");
+  const existing = await tx.journalEntry.findFirst({ where: { organizationId: tenant.organizationId, sourceType, sourceId }, select: { id: true, status: true } });
   if (existing) {
     if (existing.status !== JournalEntryStatus.POSTED) throw new Error("An operational journal already exists but is not posted.");
     return existing;
   }
   await assertPostingDateInOpenPeriod(tx, tenant.organizationId, input.postingDate);
-  if (input.lines.length < 2 || input.lines.length > 200) throw new Error("Operational journal must contain between 2 and 200 lines.");
-  const codes = [...new Set(input.lines.map((line) => line.accountCode.trim().toUpperCase()))];
-  const mappingKeys = [...new Set(input.lines.flatMap((line) => line.mappingKey ? [line.mappingKey] : []))];
+  const normalizedInput = input.lines.map((line) => {
+    const accountCode = line.accountCode.trim().toUpperCase();
+    const mappingKey = line.mappingKey?.trim().toUpperCase();
+    if (!accountCode || (line.mappingKey !== undefined && !mappingKey)) throw new Error("Operational journal account reference is invalid.");
+    const debit = line.debit ?? new Prisma.Decimal(0);
+    const credit = line.credit ?? new Prisma.Decimal(0);
+    if (!debit.isFinite() || !credit.isFinite() || debit.lt(0) || credit.lt(0) || debit.decimalPlaces() > 4 || credit.decimalPlaces() > 4) {
+      throw new Error("Operational journal amounts must be finite, non-negative and have no more than four decimal places.");
+    }
+    if (debit.isZero() === credit.isZero()) throw new Error("Each operational journal line must contain either a debit or a credit, but not both.");
+    return { accountCode, mappingKey, debit, credit, description: line.description?.trim() || null };
+  });
+  const codes = [...new Set(normalizedInput.map((line) => line.accountCode))];
+  const mappingKeys = [...new Set(normalizedInput.flatMap((line) => line.mappingKey ? [line.mappingKey] : []))];
   const [accounts, mappings] = await Promise.all([
     tx.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, code: { in: codes }, isActive: true }, select: { id: true, code: true } }),
-    tx.ledgerAccountMapping.findMany({ where: { organizationId: tenant.organizationId, key: { in: mappingKeys }, account: { isActive: true } }, select: { key: true, accountId: true } }),
+    tx.ledgerAccountMapping.findMany({ where: { organizationId: tenant.organizationId, key: { in: mappingKeys }, account: { isActive: true } }, select: { key: true, accountId: true, account: { select: { type: true } } } }),
   ]);
   const accountByCode = new Map(accounts.map((account) => [account.code, account.id]));
-  const accountByMapping = new Map(mappings.map((mapping) => [mapping.key, mapping.accountId]));
-  const lines = input.lines.map((line, index) => {
-    const accountId = (line.mappingKey ? accountByMapping.get(line.mappingKey) : undefined) ?? accountByCode.get(line.accountCode.trim().toUpperCase());
+  const accountByMapping = new Map(mappings.map((mapping) => [mapping.key, mapping]));
+  const lines = normalizedInput.map((line, index) => {
+    const mapping = line.mappingKey ? accountByMapping.get(line.mappingKey) : undefined;
+    if (mapping && OPERATIONAL_ACCOUNT_MAPPING_TYPES[line.mappingKey!] !== mapping.account.type) {
+      throw new Error("A configured operational account mapping has the wrong account type. Correct the mapping before posting.");
+    }
+    const accountId = mapping?.accountId ?? accountByCode.get(line.accountCode);
     if (!accountId) throw new Error("A required general-ledger account is missing, inactive, or unmapped. Configure the ledger account mappings and starter chart.");
-    return { accountId, lineNumber: index + 1, debit: line.debit ?? new Prisma.Decimal(0), credit: line.credit ?? new Prisma.Decimal(0), description: line.description ?? null };
+    return { accountId, lineNumber: index + 1, debit: line.debit, credit: line.credit, description: line.description };
   });
   assertBalanced(lines);
-  const entry = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber: input.journalNumber.trim().toUpperCase(), sourceType: input.sourceType, sourceId: input.sourceId, description: input.description, postingDate: input.postingDate, currency, status: JournalEntryStatus.POSTED, createdByUserId: tenant.userId, postedAt: new Date(), lines: { create: lines } }, include: { lines: true } });
-  await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.operational_journal_posted", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber: entry.journalNumber, sourceType: input.sourceType, sourceId: input.sourceId, currency, lineCount: lines.length } } });
+  const entry = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber, sourceType, sourceId, description, postingDate: input.postingDate, currency, status: JournalEntryStatus.POSTED, createdByUserId: tenant.userId, postedAt: new Date(), lines: { create: lines } }, include: { lines: true } });
+  await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.operational_journal_posted", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber: entry.journalNumber, sourceType, sourceId, currency, lineCount: lines.length } } });
   return entry;
 }
 export const OPERATIONAL_ACCOUNT_MAPPING_TYPES: Record<string, AccountType> = {
