@@ -181,6 +181,9 @@ describe("financial statement reporting", () => {
     expect(trialBalance.currency).toBe("USD");
     expect(trialBalance.totals.debit.toFixed(2)).toBe("250.00");
     expect(trialBalance.totals.credit.toFixed(2)).toBe("250.00");
+    const explicitCurrencyTrialBalance = await getTrialBalance(tenant, undefined, "NGN");
+    expect(explicitCurrencyTrialBalance.currency).toBe("NGN");
+    expect(explicitCurrencyTrialBalance.totals.debit.toFixed(2)).toBe("0.00");
 
     const report = await getFinancialStatements(tenant, {
       from: new Date("2026-01-01T00:00:00.000Z"),
