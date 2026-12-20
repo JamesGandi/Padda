@@ -51,6 +51,7 @@ export async function recordSupplierPaymentAction(formData: FormData): Promise<v
       paymentMethod: String(formData.get("paymentMethod") ?? ""),
       reference: String(formData.get("reference") ?? "") || undefined,
       paidAt: String(formData.get("paidAt") ?? ""),
+      withholdingTaxCodeId: String(formData.get("withholdingTaxCodeId") ?? "") || undefined,
       allocations: String(formData.get("billId") ?? "") ? [{ billId: String(formData.get("billId")), amount: String(formData.get("allocationAmount") ?? "") }] : [],
     });
   } catch (error) {
