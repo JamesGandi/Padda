@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { listAccountsPayable, listSupplierBills } from "@/modules/finance/accounts-payable";
+import { listTaxCodes } from "@/modules/finance/tax-management";
 import { createSupplierBillDraftAction, issueSupplierBillAction, recordSupplierPaymentAction } from "./actions";
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; issued?: string }> };
@@ -17,13 +18,14 @@ export default async function PayablesPage({ searchParams }: Props) {
   const params = await searchParams;
   const canRead = hasPermission(tenant, PERMISSIONS.financeRead);
   const canManage = hasPermission(tenant, PERMISSIONS.financeManage);
-  const [organization, bills, payables, receiptLines, suppliers, payments] = await Promise.all([
+  const [organization, bills, payables, receiptLines, suppliers, payments, taxCodes] = await Promise.all([
     prisma.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } }),
     canRead ? listSupplierBills(tenant) : Promise.resolve([]),
     canRead ? listAccountsPayable(tenant) : Promise.resolve([]),
     canManage ? prisma.purchaseOrderReceiptLine.findMany({ where: { organizationId: tenant.organizationId }, include: { receipt: { include: { purchaseOrder: { include: { supplier: true } } } }, supplierBillLines: { include: { bill: { select: { status: true } } } } }, orderBy: { receipt: { receivedAt: "desc" } }, take: 300 }) : Promise.resolve([]),
     canManage ? prisma.supplier.findMany({ where: { organizationId: tenant.organizationId, isActive: true }, orderBy: { name: "asc" }, take: 300 }) : Promise.resolve([]),
     canRead ? (await import("@/modules/finance/accounts-payable")).listSupplierPayments(tenant) : Promise.resolve([]),
+    canRead ? listTaxCodes(tenant) : Promise.resolve([]),
   ]);
   const availableLines = receiptLines.map((line) => {
     const billed = line.supplierBillLines.filter((item) => item.bill.status !== "VOID").reduce((sum, item) => sum + Number(item.quantity), 0);
@@ -54,7 +56,7 @@ export default async function PayablesPage({ searchParams }: Props) {
             <label className="text-xs text-slate-600">Internal bill no.<input name="billNumber" required maxLength={64} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
             <label className="text-xs text-slate-600">Supplier invoice ref<input name="supplierReference" required maxLength={100} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
             <label className="text-xs text-slate-600">Quantity<input name="quantity" required type="number" min="0.0001" max={line.remaining} step="0.0001" defaultValue={line.remaining.toString()} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
-            <div className="grid grid-cols-2 gap-2"><label className="text-xs text-slate-600">Bill date<input name="issueDate" required type="date" className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label><label className="text-xs text-slate-600">Due date<input name="dueDate" type="date" className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label><label className="col-span-2 text-xs text-slate-600">Input tax amount<input name="taxTotal" type="number" min="0" step="0.0001" defaultValue="0" className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label><button className="col-span-2 rounded-lg bg-emerald-800 px-3 py-2 text-sm font-semibold text-white">Create draft</button></div>
+            <div className="grid grid-cols-2 gap-2"><label className="text-xs text-slate-600">Bill date<input name="issueDate" required type="date" className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label><label className="text-xs text-slate-600">Due date<input name="dueDate" type="date" className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label><label className="col-span-2 text-xs text-slate-600">Input tax code<select name="taxCodeId" className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm"><option value="">No configured tax</option>{taxCodes.filter((code) => code.isActive).map((code) => <option key={code.id} value={code.id}>{code.code} · {code.name} · {code.isRecoverable ? "recoverable" : "non-recoverable"}</option>)}</select></label><button className="col-span-2 rounded-lg bg-emerald-800 px-3 py-2 text-sm font-semibold text-white">Create draft</button></div>
           </form>)}</div>}
         </section>}
         {canManage && <section className="mb-9"><h2 className="mb-2 text-lg font-semibold">Record supplier payment</h2><p className="mb-3 text-sm text-slate-500">Allocate to one issued bill or leave unallocated as a supplier advance. Payments post to the ledger immediately.</p>
