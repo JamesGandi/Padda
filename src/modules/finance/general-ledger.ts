@@ -98,6 +98,14 @@ export async function postJournalEntry(tenant: TenantContext, journalEntryId: st
     if (!entry) throw new Error("Journal entry not found.");
     if (entry.status !== JournalEntryStatus.DRAFT) throw new Error("Only draft journals can be posted.");
     assertBalanced(entry.lines);
+    const accountIds = [...new Set(entry.lines.map((line) => line.accountId))];
+    const activeAccounts = await tx.chartOfAccount.findMany({
+      where: { organizationId: tenant.organizationId, id: { in: accountIds }, isActive: true },
+      select: { id: true },
+    });
+    if (activeAccounts.length !== accountIds.length) {
+      throw new Error("Every journal account must still be active and belong to this organization at posting time.");
+    }
     let closingFiscalYear: { id: string; name: string } | null = null;
     if (entry.sourceType === "FISCAL_YEAR_CLOSE") {
       const fiscalYear = await tx.fiscalYear.findFirst({
