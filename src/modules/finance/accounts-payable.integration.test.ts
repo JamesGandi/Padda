@@ -7,7 +7,7 @@ import { createPurchaseOrder, submitPurchaseOrderForApproval } from "@/modules/p
 import { createApprovalWorkflow, decideApprovalRequest } from "@/modules/approvals/approval-service";
 import { receivePurchaseOrder } from "@/modules/procurement/goods-receipts";
 import { seedStarterChartOfAccounts } from "./general-ledger";
-import { createSupplierBillDraft, createWithholdingRemittance, issueSupplierBill, issueWithholdingCertificate, listAccountsPayable, listOutstandingWithholding, listWithholdingCertificates, recordSupplierPayment } from "./accounts-payable";
+import { createSupplierBillDraft, createWithholdingRemittance, getWithholdingCertificate, issueSupplierBill, issueWithholdingCertificate, listAccountsPayable, listOutstandingWithholding, listWithholdingCertificates, recordSupplierPayment } from "./accounts-payable";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -83,6 +83,8 @@ describe("accounts payable and GRNI clearing", () => {
     expect(certificate.withholdingRate.toString()).toBe("10");
     expect(certificate.withholdingAmount.toString()).toBe("490");
     expect(await listWithholdingCertificates(tenant)).toHaveLength(1);
+    expect((await getWithholdingCertificate(tenant, certificate.id))?.id).toBe(certificate.id);
+    expect(await getWithholdingCertificate({ ...tenant, organizationId: randomUUID() }, certificate.id)).toBeNull();
     await expect(issueWithholdingCertificate(tenant, { supplierPaymentId: withheldPayment.id, certificateNumber: "WHT-CERT-AP-2" })).rejects.toThrow();
     const withholdingJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "SUPPLIER_PAYMENT", sourceId: withheldPayment.id }, include: { lines: { include: { account: true } } } });
     expect(withholdingJournal.lines.find((line) => line.account.code === "2000")?.debit.toString()).toBe("4900");
