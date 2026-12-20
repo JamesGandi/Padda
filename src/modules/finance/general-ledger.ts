@@ -133,17 +133,16 @@ export async function reverseJournalEntry(tenant: TenantContext, journalEntryId:
       const original = await tx.journalEntry.findFirst({ where: { id: journalEntryId, organizationId: tenant.organizationId }, include: { lines: true } });
       if (!original) throw new Error("Journal entry not found.");
       if (original.status !== JournalEntryStatus.POSTED) throw new Error("Only posted journals can be reversed.");
-      await assertPostingDateInOpenPeriod(tx, tenant.organizationId, postingDate);
       if (await tx.journalEntry.findFirst({ where: { organizationId: tenant.organizationId, reversalOfId: original.id }, select: { id: true } })) throw new Error("This journal has already been reversed.");
-      let reopeningFiscalYear: { id: string; name: string; endDate: Date } | null = null;
+      let reopeningFiscalYear: { id: string; name: string; startDate: Date; endDate: Date } | null = null;
       if (original.sourceType === "FISCAL_YEAR_CLOSE") {
         const fiscalYear = await tx.fiscalYear.findFirst({
           where: { organizationId: tenant.organizationId, status: FiscalYearStatus.CLOSED, closingJournalEntryId: original.id },
-          select: { id: true, name: true, endDate: true },
+          select: { id: true, name: true, startDate: true, endDate: true },
         });
         if (!fiscalYear) throw new Error("This closing journal is not the active close for a closed fiscal year.");
-        if (postingDate.getTime() <= fiscalYear.endDate.getTime()) {
-          throw new Error("A fiscal-year closing journal must be reversed in a later open accounting period.");
+        if (postingDate.getTime() < fiscalYear.startDate.getTime() || postingDate.getTime() > fiscalYear.endDate.getTime()) {
+          throw new Error("A fiscal-year closing journal must be reversed inside the fiscal year being reopened.");
         }
         const approval = await tx.approvalRequest.findFirst({
           where: { organizationId: tenant.organizationId, subjectType: "FISCAL_YEAR_REOPEN", subjectId: original.id, status: "APPROVED" },
@@ -151,6 +150,8 @@ export async function reverseJournalEntry(tenant: TenantContext, journalEntryId:
         });
         if (!approval) throw new Error("An approved fiscal-year reopening request is required before reversing its closing journal.");
         reopeningFiscalYear = fiscalYear;
+      } else {
+        await assertPostingDateInOpenPeriod(tx, tenant.organizationId, postingDate);
       }
       const reversal = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber: number, description: "Reversal: " + original.description, postingDate, currency: original.currency, status: JournalEntryStatus.POSTED, reversalOfId: original.id, createdByUserId: tenant.userId, postedAt: new Date(), lines: { create: original.lines.map((line) => ({ accountId: line.accountId, lineNumber: line.lineNumber, debit: line.credit, credit: line.debit, description: line.description })) } }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
       if (reopeningFiscalYear) {
