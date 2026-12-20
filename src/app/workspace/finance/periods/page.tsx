@@ -26,7 +26,8 @@ export default async function AccountingPeriodsPage({ searchParams }: Props) {
   const readinessByPeriod = new Map(readiness.map((item) => [item.periodId, item]));
   return <main className="mx-auto min-h-screen max-w-5xl px-5 py-10">
     <header className="mb-8 border-b border-slate-200 pb-6"><Link href="/workspace/finance/ledger" className="text-sm font-medium text-emerald-800">← General ledger</Link><h1 className="mt-2 text-2xl font-bold">Accounting periods</h1><p className="mt-1 text-sm text-slate-500">Define posting windows and control when ledger periods can be closed or reopened.</p></header>
-    {params.generated && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Fiscal year record and twelve linked monthly periods created.</p>}\n    {params.closingDraft && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Closing journal draft created and routed to the configured approval workflow.</p>}
+    {params.generated && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Fiscal year record and twelve linked monthly periods created.</p>}
+    {params.closingDraft && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Closing journal draft created and routed to the configured approval workflow.</p>}
     {params.created && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Accounting period created.</p>}
     {params.closed && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Accounting period closed. New journal postings in its date range are blocked.</p>}
     {params.reopened && <p role="status" className="mb-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Accounting period reopened.</p>}
