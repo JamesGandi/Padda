@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
-import { createSupplierBillDraft, createWithholdingRemittance, issueSupplierBill, recordSupplierPayment } from "@/modules/finance/accounts-payable";
+import { createSupplierBillDraft, createWithholdingRemittance, issueSupplierBill, issueWithholdingCertificate, recordSupplierPayment } from "@/modules/finance/accounts-payable";
 
 export async function createSupplierBillDraftAction(formData: FormData): Promise<void> {
   try {
@@ -84,4 +84,20 @@ export async function createWithholdingRemittanceAction(formData: FormData): Pro
   revalidatePath("/workspace/finance/payables");
   revalidatePath("/workspace/finance/ledger");
   redirect("/workspace/finance/payables?remitted=1");
+}
+
+export async function issueWithholdingCertificateAction(formData: FormData): Promise<void> {
+  try {
+    await issueWithholdingCertificate(await requireTenantContext(), {
+      supplierPaymentId: String(formData.get("supplierPaymentId") ?? ""),
+      certificateNumber: String(formData.get("certificateNumber") ?? ""),
+    });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/payables?error=forbidden");
+    if (error instanceof Error && /already exists|unique/i.test(error.message)) redirect("/workspace/finance/payables?error=duplicate");
+    if (error instanceof Error && /certificate|withholding|payment/i.test(error.message)) redirect("/workspace/finance/payables?error=invalid");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/payables");
+  redirect("/workspace/finance/payables?certified=1");
 }
