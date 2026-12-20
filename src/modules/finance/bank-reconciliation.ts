@@ -100,7 +100,7 @@ export async function matchBankTransactionToLedgerLine(tenant: TenantContext, ba
 
 
 function parseCalendarDate(value: string, endOfDay = false) {
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) throw new Error("Reconciliation dates must be real calendar dates in YYYY-MM-DD format.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("Reconciliation dates must be real calendar dates in YYYY-MM-DD format.");
   const parsed = new Date(value + (endOfDay ? "T23:59:59.999Z" : "T00:00:00.000Z"));
   if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value) {
     throw new Error("Reconciliation dates must be real calendar dates in YYYY-MM-DD format.");
