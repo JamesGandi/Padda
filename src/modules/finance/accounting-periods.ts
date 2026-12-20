@@ -284,7 +284,7 @@ export async function getFiscalYearClosingPreview(tenant: TenantContext, input: 
     totalDebits = totalDebits.plus(debit);
     totalCredits = totalCredits.plus(credit);
   }
-  const netProfit = totalCredits.minus(totalDebits);
+  const netProfit = totalDebits.minus(totalCredits);
   if (mapping && !netProfit.isZero()) {
     const debit = netProfit.lt(0) ? netProfit.abs() : new Prisma.Decimal(0);
     const credit = netProfit.gt(0) ? netProfit : new Prisma.Decimal(0);
