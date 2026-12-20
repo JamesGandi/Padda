@@ -19,7 +19,7 @@ export async function createBankAccountAction(formData: FormData): Promise<void>
     });
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/banking?error=forbidden");
-    if (error instanceof Error && /valid|select|amount/i.test(error.message)) redirect("/workspace/finance/banking?error=invalid");
+    if (error instanceof Error && /valid|select|amount|opening balance/i.test(error.message)) redirect("/workspace/finance/banking?error=invalid");
     throw error;
   }
   revalidatePath("/workspace/finance/banking");
