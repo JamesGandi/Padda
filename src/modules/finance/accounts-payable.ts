@@ -194,6 +194,107 @@ export async function recordSupplierPayment(tenant: TenantContext, input: Record
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 }));
 }
 
+
+export type CreateWithholdingRemittanceInput = {
+  remittanceNumber: string;
+  authority: string;
+  currency?: string;
+  paidAt: string;
+  reference?: string;
+  notes?: string;
+  allocations: Array<{ supplierPaymentId: string; amount: string }>;
+};
+
+/** Remits previously withheld supplier tax and reduces the withholding liability atomically. */
+export async function createWithholdingRemittance(tenant: TenantContext, input: CreateWithholdingRemittanceInput) {
+  assertPermission(tenant, PERMISSIONS.financeManage);
+  const remittanceNumber = input.remittanceNumber.trim().toUpperCase();
+  const authority = input.authority.trim();
+  const paidAt = new Date(input.paidAt);
+  if (!remittanceNumber || remittanceNumber.length > 64 || authority.length < 2 || authority.length > 160 || !Number.isFinite(paidAt.getTime())) {
+    throw new Error("A remittance number, tax authority and valid payment date are required.");
+  }
+  if (!Array.isArray(input.allocations) || input.allocations.length < 1 || input.allocations.length > 100 ||
+      new Set(input.allocations.map((item) => item.supplierPaymentId)).size !== input.allocations.length) {
+    throw new Error("A remittance must allocate to between 1 and 100 distinct withholding payments.");
+  }
+  const requested = input.allocations.map((item) => ({
+    supplierPaymentId: item.supplierPaymentId,
+    amount: positiveAmount(item.amount, "Remittance allocation"),
+  }));
+  const total = requested.reduce((sum, item) => sum.plus(item.amount), new Prisma.Decimal(0));
+  return withRetry(() => prisma.$transaction(async (tx) => {
+    const organization = await tx.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } });
+    if (!organization) throw new Error("Organization not found.");
+    const currency = (input.currency ?? organization.currency).trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must be a three-letter ISO currency code.");
+    const remittance = await tx.withholdingRemittance.create({
+      data: { organizationId: tenant.organizationId, remittanceNumber, authority, amount: total, currency, paidAt, reference: input.reference?.trim() || null, notes: input.notes?.trim() || null },
+    });
+    for (const item of requested) {
+      const payment = await tx.supplierPayment.findFirst({
+        where: { id: item.supplierPaymentId, organizationId: tenant.organizationId },
+        select: { id: true, currency: true, withholdingAmount: true, paymentNumber: true },
+      });
+      if (!payment || payment.withholdingAmount.lte(0)) throw new Error("Every allocation must target a supplier payment with a withholding deduction in this organization.");
+      if (payment.currency !== currency) throw new Error("Remittance and withholding payment currencies must match.");
+      const prior = await tx.withholdingRemittanceAllocation.aggregate({
+        where: { organizationId: tenant.organizationId, supplierPaymentId: payment.id },
+        _sum: { amount: true },
+      });
+      const outstanding = payment.withholdingAmount.minus(prior._sum.amount ?? new Prisma.Decimal(0));
+      if (item.amount.gt(outstanding)) throw new Error("Remittance allocation exceeds the unremitted withholding balance for " + payment.paymentNumber + ".");
+      await tx.withholdingRemittanceAllocation.create({
+        data: { organizationId: tenant.organizationId, remittanceId: remittance.id, supplierPaymentId: payment.id, amount: item.amount },
+      });
+    }
+    await postOperationalJournal(tx, tenant, {
+      journalNumber: ("WHT-" + remittance.id).slice(0, 64),
+      sourceType: "WITHHOLDING_REMITTANCE",
+      sourceId: remittance.id,
+      description: "Withholding tax remittance " + remittance.remittanceNumber + " to " + authority,
+      postingDate: paidAt,
+      currency,
+      lines: [
+        { accountCode: "2500", mappingKey: "WITHHOLDING_TAX_PAYABLE", debit: total, description: "Settle withholding tax liability" },
+        { accountCode: "1000", mappingKey: "CASH", credit: total, description: "Withholding tax remitted to authority" },
+      ],
+    });
+    await tx.auditEvent.create({
+      data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.withholding.remittance_created", entityType: "WithholdingRemittance", entityId: remittance.id,
+        metadata: { remittanceNumber, authority, amount: total.toString(), currency, allocationCount: requested.length, reference: input.reference?.trim() || null } },
+    });
+    return tx.withholdingRemittance.findFirstOrThrow({
+      where: { id: remittance.id, organizationId: tenant.organizationId },
+      include: { allocations: { include: { supplierPayment: { select: { id: true, paymentNumber: true, supplier: { select: { name: true } } } } } } },
+    });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 }));
+}
+
+export async function listWithholdingRemittances(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  return prisma.withholdingRemittance.findMany({
+    where: { organizationId: tenant.organizationId },
+    include: { allocations: { include: { supplierPayment: { select: { paymentNumber: true, supplier: { select: { name: true } } } } } } },
+    orderBy: [{ paidAt: "desc" }, { remittanceNumber: "asc" }],
+    take: 200,
+  });
+}
+
+export async function listOutstandingWithholding(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  const payments = await prisma.supplierPayment.findMany({
+    where: { organizationId: tenant.organizationId, withholdingAmount: { gt: 0 } },
+    include: { supplier: { select: { id: true, code: true, name: true } }, withholdingTaxCode: { select: { code: true, name: true } }, withholdingRemittanceAllocations: { select: { amount: true } } },
+    orderBy: [{ paidAt: "asc" }, { paymentNumber: "asc" }],
+    take: 500,
+  });
+  return payments.map((payment) => {
+    const remitted = payment.withholdingRemittanceAllocations.reduce((sum, allocation) => sum.plus(allocation.amount), new Prisma.Decimal(0));
+    return { ...payment, remittedAmount: remitted, outstandingAmount: payment.withholdingAmount.minus(remitted) };
+  }).filter((payment) => payment.outstandingAmount.gt(0));
+}
+
 export async function listSupplierPayments(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.financeRead);
   return prisma.supplierPayment.findMany({ where: { organizationId: tenant.organizationId }, include: { supplier: { select: { id: true, code: true, name: true } }, allocations: true }, orderBy: [{ paidAt: "desc" }, { paymentNumber: "asc" }], take: 200 });
