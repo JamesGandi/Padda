@@ -15,8 +15,8 @@ export async function createSupplierBillDraftAction(formData: FormData): Promise
       currency: String(formData.get("currency") ?? ""),
       issueDate: String(formData.get("issueDate") ?? ""),
       dueDate: String(formData.get("dueDate") ?? "") || undefined,
-      taxTotal: String(formData.get("taxTotal") ?? "0"),
-      lines: [{ receiptLineId: String(formData.get("receiptLineId") ?? ""), quantity: String(formData.get("quantity") ?? "") }],
+      taxTotal: "0",
+      lines: [{ receiptLineId: String(formData.get("receiptLineId") ?? ""), quantity: String(formData.get("quantity") ?? ""), taxCodeId: String(formData.get("taxCodeId") ?? "") || undefined }],
     });
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/payables?error=forbidden");
