@@ -7,6 +7,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { listAccountsPayable, listOutstandingWithholding, listSupplierBills, listWithholdingCertificates, listWithholdingRemittances } from "@/modules/finance/accounts-payable";
 import { listTaxCodes } from "@/modules/finance/tax-management";
 import { getWithholdingLiabilityReconciliation } from "@/modules/finance/withholding-reconciliation";
+import { calculatePayableAging, summarizePayablesAging } from "@/modules/finance/accounts-payable-aging";
 import { createSupplierBillDraftAction, createWithholdingRemittanceAction, issueSupplierBillAction, issueWithholdingCertificateAction, recordSupplierPaymentAction } from "./actions";
 
 type Props = { searchParams: Promise<{ error?: string; created?: string; issued?: string; remitted?: string; certified?: string; from?: string; to?: string; currency?: string }> };
@@ -44,8 +45,10 @@ export default async function PayablesPage({ searchParams }: Props) {
     const billed = line.supplierBillLines.filter((item) => item.bill.status !== "VOID").reduce((sum, item) => sum + Number(item.quantity), 0);
     return { ...line, remaining: Number(line.quantity) - billed };
   }).filter((line) => line.remaining > 0.0000001);
-  const totalOutstanding = payables.reduce((sum, bill) => sum + Number(bill.outstandingAmount), 0);
-  const overdue = payables.filter((bill) => bill.isOverdue);
+  const asOf = new Date();
+  const agedPayables = payables.map((bill) => { const aging = calculatePayableAging({ outstandingAmount: bill.outstandingAmount, dueDate: bill.dueDate, asOf }); return { ...bill, daysPastDue: aging.daysPastDue, agingBucket: aging.bucket }; });
+  const payableAging = summarizePayablesAging(agedPayables);
+  const overdue = agedPayables.filter((bill) => bill.agingBucket !== "CURRENT" && bill.agingBucket !== "SETTLED");
   const messages: Record<string, string> = { forbidden: "Your role does not allow that operation.", duplicate: "That bill number, supplier reference or certificate number is already in use.", invalid: "The bill could not be saved or issued. Check the receipt quantity, supplier, currency and ledger mappings." };
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-5 py-10">
@@ -61,9 +64,10 @@ export default async function PayablesPage({ searchParams }: Props) {
       {!canRead ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">You do not have permission to view payables.</p> : <>
         <section className="mb-8 grid gap-4 sm:grid-cols-3">
           <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Issued bills</p><p className="mt-2 text-3xl font-semibold tabular-nums">{payables.length}</p></article>
-          <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Outstanding payable</p><p className="mt-2 text-3xl font-semibold tabular-nums">{payables[0]?.currency ?? "NGN"} {totalOutstanding.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p></article>
+          <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Outstanding payable</p><div className="mt-2 space-y-1">{payableAging.length === 0 ? <p className="text-2xl font-semibold tabular-nums">0.00</p> : payableAging.map((summary) => <p key={summary.currency} className="text-lg font-semibold tabular-nums">{summary.currency} {summary.totalOutstanding.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>)}</div></article>
           <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Overdue bills</p><p className="mt-2 text-3xl font-semibold tabular-nums">{overdue.length}</p></article>
         </section>
+        <section className="mb-9"><h2 className="mb-2 text-lg font-semibold">Payables aging</h2><p className="mb-3 text-sm text-slate-500">Outstanding supplier bills grouped by days past due. Currency totals remain separate.</p>{payableAging.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-4 text-sm text-slate-500">No outstanding bills to age.</p> : payableAging.map((summary) => <div key={summary.currency} className="mb-3 overflow-x-auto rounded-xl border border-slate-200 bg-white"><div className="border-b border-slate-100 px-4 py-3 text-sm font-semibold">{summary.currency} · Total outstanding {summary.totalOutstanding.toFixed(2)}</div><table className="w-full text-left text-sm"><thead className="bg-slate-50 text-xs text-slate-500"><tr><th className="px-3 py-2">Current</th><th className="px-3 py-2">1–30 days</th><th className="px-3 py-2">31–60 days</th><th className="px-3 py-2">61–90 days</th><th className="px-3 py-2">Over 90 days</th></tr></thead><tbody><tr><td className="px-3 py-3 tabular-nums">{summary.current.toFixed(2)}</td><td className="px-3 py-3 tabular-nums">{summary.days1To30.toFixed(2)}</td><td className="px-3 py-3 tabular-nums">{summary.days31To60.toFixed(2)}</td><td className="px-3 py-3 tabular-nums">{summary.days61To90.toFixed(2)}</td><td className="px-3 py-3 tabular-nums">{summary.over90Days.toFixed(2)}</td></tr></tbody></table></div>)}</section>}
         {canManage && <section className="mb-9"><h2 className="mb-2 text-lg font-semibold">Create supplier bill draft</h2><p className="mb-3 text-sm text-slate-500">Choose a received purchase-order line. The bill uses its received unit cost, preventing the GRNI clearing amount from drifting from inventory receipt valuation. Enter input tax separately.</p>
           {availableLines.length === 0 ? <p className="rounded-xl border border-dashed border-slate-300 p-5 text-sm text-slate-500">No unbilled received goods are available. Record a purchase-order goods receipt first.</p> : <div className="grid gap-3">{availableLines.map((line) => <form action={createSupplierBillDraftAction} key={line.id} className="grid gap-2 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-6">
             <input type="hidden" name="supplierId" value={line.receipt.purchaseOrder.supplierId} /><input type="hidden" name="receiptLineId" value={line.id} /><input type="hidden" name="currency" value={line.receipt.purchaseOrder.currency} />
