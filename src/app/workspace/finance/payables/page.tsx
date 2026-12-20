@@ -46,7 +46,7 @@ export default async function PayablesPage({ searchParams }: Props) {
     return { ...line, remaining: Number(line.quantity) - billed };
   }).filter((line) => line.remaining > 0.0000001);
   const asOf = new Date();
-  const agedPayables = payables.map((bill) => ({ ...bill, ...calculatePayableAging({ outstandingAmount: bill.outstandingAmount, dueDate: bill.dueDate, asOf }) }));
+  const agedPayables = payables.map((bill) => { const aging = calculatePayableAging({ outstandingAmount: bill.outstandingAmount, dueDate: bill.dueDate, asOf }); return { ...bill, daysPastDue: aging.daysPastDue, agingBucket: aging.bucket }; });
   const payableAging = summarizePayablesAging(agedPayables);
   const overdue = payables.filter((bill) => bill.isOverdue);
   const messages: Record<string, string> = { forbidden: "Your role does not allow that operation.", duplicate: "That bill number, supplier reference or certificate number is already in use.", invalid: "The bill could not be saved or issued. Check the receipt quantity, supplier, currency and ledger mappings." };
