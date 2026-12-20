@@ -4,6 +4,7 @@ import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { prisma } from "@/lib/prisma";
+import { PrintCertificateButton } from "./print-button";
 
 type Props = { params: Promise<{ certificateId: string }> };
 
@@ -29,7 +30,7 @@ export default async function PrintWithholdingCertificatePage({ params }: Props)
     <main className="mx-auto max-w-3xl px-6 py-10 text-slate-900 print:max-w-none print:px-0 print:py-0">
       <nav className="mb-6 flex items-center justify-between print:hidden">
         <Link href="/workspace/finance/payables" className="text-sm font-medium text-emerald-800">← Accounts payable</Link>
-        <button type="button" onClick="window.print()" className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Print certificate</button>
+        <PrintCertificateButton />
       </nav>
       <article className="border border-slate-300 bg-white p-8 print:border-0 print:p-0">
         <header className="border-b-2 border-slate-800 pb-5 text-center">
