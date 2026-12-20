@@ -133,6 +133,26 @@ describe("bank account and statement management", () => {
     ]);
     expect(aroundPeriod).toEqual({ imported: 2, skipped: 0 });
 
+    // The banking workspace must not silently hide statement rows after 500.
+    const largeImport = Array.from({ length: 500 }, (_, index) => ({
+      transactionDate: "2026-12-20",
+      description: "Bulk statement row " + index,
+      reference: "BANK-BULK-" + suffix.slice(0, 8) + "-" + index,
+      amount: "1",
+      currency: "NGN",
+      direction: "CREDIT" as const,
+    }));
+    expect(await importBankTransactions(tenant, account.id, largeImport)).toEqual({ imported: 500, skipped: 0 });
+    expect(await importBankTransactions(tenant, account.id, [{
+      transactionDate: "2026-12-20",
+      description: "Statement row beyond first page",
+      reference: "BANK-BULK-LAST-" + suffix.slice(0, 8),
+      amount: "1",
+      currency: "NGN",
+      direction: "CREDIT",
+    }])).toEqual({ imported: 1, skipped: 0 });
+    expect(await listBankTransactions(tenant, account.id)).toHaveLength(507);
+
     expect(await listBankAccounts(tenant)).toHaveLength(1);
     await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], transactionDate: "2026-12-03", currency: "USD", reference: "WRONG-CURRENCY" }])).rejects.toThrow("currency");
     await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], transactionDate: "2026-02-30", reference: "INVALID-DATE" }])).rejects.toThrow("real calendar date");
