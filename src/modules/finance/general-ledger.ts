@@ -146,7 +146,7 @@ export async function reverseJournalEntry(tenant: TenantContext, journalEntryId:
           throw new Error("A fiscal-year closing journal must be reversed in a later open accounting period.");
         }
         const approval = await tx.approvalRequest.findFirst({
-          where: { organizationId: tenant.organizationId, subjectType: "FISCAL_YEAR_REOPEN", subjectId: fiscalYear.id, status: "APPROVED" },
+          where: { organizationId: tenant.organizationId, subjectType: "FISCAL_YEAR_REOPEN", subjectId: original.id, status: "APPROVED" },
           select: { id: true },
         });
         if (!approval) throw new Error("An approved fiscal-year reopening request is required before reversing its closing journal.");
