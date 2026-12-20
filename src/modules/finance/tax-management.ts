@@ -12,11 +12,12 @@ export type CreateTaxCodeInput = {
   isRecoverable?: boolean;
 };
 
-function validDate(value: string, label: string) {
+function validDate(value: string, label: string, endOfDay = false) {
   const date = new Date(value + "T00:00:00.000Z");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
     throw new Error(label + " must be a valid YYYY-MM-DD date.");
   }
+  if (endOfDay) date.setUTCHours(23, 59, 59, 999);
   return date;
 }
 
@@ -53,7 +54,7 @@ export async function addTaxRate(tenant: TenantContext, input: { taxCodeId: stri
   assertPermission(tenant, PERMISSIONS.financeManage);
   const rate = validRate(input.rate);
   const effectiveFrom = validDate(input.effectiveFrom, "Effective-from date");
-  const effectiveTo = input.effectiveTo ? validDate(input.effectiveTo, "Effective-to date") : null;
+  const effectiveTo = input.effectiveTo ? validDate(input.effectiveTo, "Effective-to date", true) : null;
   if (effectiveTo && effectiveTo < effectiveFrom) throw new Error("Effective-to date cannot be before effective-from date.");
   return prisma.$transaction(async (tx) => {
     const taxCode = await tx.taxCode.findFirst({ where: { id: input.taxCodeId, organizationId: tenant.organizationId, isActive: true }, select: { id: true, code: true } });
