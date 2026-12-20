@@ -54,6 +54,9 @@ describe("general ledger foundation", () => {
     expect(finalTrialBalance.totals.credit.toString()).toBe("0");
     expect(await listLedgerAccounts(tenant)).toHaveLength(16);
     const customCash = await createLedgerAccount(tenant, { code: "1010", name: "Operating bank", type: "ASSET" });
+    const withholdingPayable = await createLedgerAccount(tenant, { code: "2510", name: "Withholding tax payable", type: "LIABILITY" });
+    const withholdingMapping = await setLedgerAccountMapping(tenant, "WITHHOLDING_TAX_PAYABLE", withholdingPayable.id);
+    expect(withholdingMapping.account.code).toBe("2510");
     const cashMapping = await setLedgerAccountMapping(tenant, "CASH", customCash.id);
     expect(cashMapping.account.code).toBe("1010");
     expect((await listLedgerAccountMappings(tenant)).find((mapping) => mapping.key === "CASH")?.account.id).toBe(customCash.id);
