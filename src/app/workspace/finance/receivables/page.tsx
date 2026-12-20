@@ -68,7 +68,7 @@ export default async function ReceivablesPage({ searchParams }: Props) {
                 <label className="text-xs font-medium text-slate-600">Open invoice</label>
                 <select name="invoiceId" required className="w-full rounded border border-slate-300 px-2 py-2 text-sm">{eligibleInvoices.map((invoice) => <option key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} · due {invoice.outstandingAmount.toFixed(2)} {invoice.currency}</option>)}</select>
                 <label className="text-xs font-medium text-slate-600">Amount to apply</label>
-                <input name="amount" required type="number" min="0.0001" max={unapplied.toFixed(4)} step="0.0001" defaultValue={Math.min(unapplied, Number(eligibleInvoices[0].outstandingAmount)).toFixed(4)} className="w-full rounded border border-slate-300 px-2 py-2 text-sm" />
+                <input name="amount" required type="number" min="0.0001" max={Math.min(unapplied, Number(eligibleInvoices[0].outstandingAmount)).toFixed(4)} step="0.0001" defaultValue={Math.min(unapplied, Number(eligibleInvoices[0].outstandingAmount)).toFixed(4)} className="w-full rounded border border-slate-300 px-2 py-2 text-sm" />
                 <button className="rounded bg-emerald-800 px-3 py-2 text-sm font-semibold text-white">Apply receipt</button>
               </form> : <p className="mt-2 text-xs text-slate-500">You do not have permission to allocate receipts.</p>}
             </article>;
