@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import { postValuedStockMovement, postValuedStockReconciliation, postValuedStockTransfer } from "./valuation-posting";
 import { listInventoryValuationSummary } from "./valuation-report";
+import { seedStarterChartOfAccounts } from "@/modules/finance/general-ledger";
 import type { TenantContext } from "@/lib/tenant";
 
 const organizationIds: string[] = [];
@@ -154,5 +155,32 @@ describe("inventory valuation database integration", () => {
     const report = await listInventoryValuationSummary(tenant);
     expect(report.rows).toHaveLength(2);
     expect(report.rows.reduce((sum, row) => sum.plus(row.carryingValue ?? 0), new Prisma.Decimal(0)).toString()).toBe("270");
+  });
+
+  it("posts inventory adjustments and physical count variances to the general ledger", async () => {
+    await seed(InventoryCostingMethod.WEIGHTED_AVERAGE);
+    await seedStarterChartOfAccounts(tenant);
+    await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "10", unitCost: "10" });
+    await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "ADJUSTMENT_IN", quantity: "2", unitCost: "10" });
+    await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "ADJUSTMENT_OUT", quantity: "1" });
+    await postValuedStockReconciliation(tenant, { productId, warehouseId: sourceWarehouseId, countedQuantity: "10" });
+    const journals = await prisma.journalEntry.findMany({
+      where: { organizationId, status: "POSTED", sourceType: { in: ["STOCK_ADJUSTMENT", "STOCK_RECONCILIATION"] } },
+      include: { lines: { include: { account: true } } },
+    });
+    expect(journals).toHaveLength(3);
+    const balances = new Map<string, Prisma.Decimal>();
+    for (const journal of journals) {
+      const debit = journal.lines.reduce((sum, line) => sum.plus(line.debit), new Prisma.Decimal(0));
+      const credit = journal.lines.reduce((sum, line) => sum.plus(line.credit), new Prisma.Decimal(0));
+      expect(debit.equals(credit)).toBe(true);
+      for (const line of journal.lines) {
+        const previous = balances.get(line.account.code) ?? new Prisma.Decimal(0);
+        balances.set(line.account.code, previous.plus(line.debit).minus(line.credit));
+      }
+    }
+    expect(balances.get("1200")?.toString()).toBe("0");
+    expect(balances.get("4100")?.toString()).toBe("-20");
+    expect(balances.get("5100")?.toString()).toBe("20");
   });
 });
