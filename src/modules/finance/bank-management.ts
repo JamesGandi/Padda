@@ -26,10 +26,12 @@ export async function createBankAccount(tenant: TenantContext, input: CreateBank
   const accountNumberLast4 = input.accountNumberLast4.trim();
   const currency = input.currency.trim().toUpperCase();
   if (!name || name.length > 100 || !bankName || bankName.length > 100 || !/^\d{4}$/.test(accountNumberLast4) || !/^[A-Z]{3}$/.test(currency)) throw new Error("Enter a valid bank name, account name, final four account digits and ISO currency.");
+  const openingBalance = amount(input.openingBalance ?? "0", true);
+  if (!openingBalance.isZero()) throw new Error("A non-zero opening balance cannot be saved until it can be posted to the general ledger with an explicit offset account and posting date. Enter 0 for now.");
   return prisma.$transaction(async (tx) => {
     const account = await tx.chartOfAccount.findFirst({ where: { id: input.accountId, organizationId: tenant.organizationId, isActive: true, type: "ASSET" } });
     if (!account) throw new Error("Select an active asset ledger account.");
-    const bankAccount = await tx.bankAccount.create({ data: { organizationId: tenant.organizationId, accountId: account.id, name, bankName, accountNumberLast4, currency, openingBalance: amount(input.openingBalance ?? "0", true) } });
+    const bankAccount = await tx.bankAccount.create({ data: { organizationId: tenant.organizationId, accountId: account.id, name, bankName, accountNumberLast4, currency, openingBalance } });
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.bank_account.created", entityType: "BankAccount", entityId: bankAccount.id, metadata: { name, bankName, accountNumberLast4, currency, ledgerAccountCode: account.code } } });
     return bankAccount;
   });
