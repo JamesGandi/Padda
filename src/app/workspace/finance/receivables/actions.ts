@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
-import { recordCustomerPayment } from "@/modules/finance/accounts-receivable";
+import { allocateCustomerPayment, recordCustomerPayment } from "@/modules/finance/accounts-receivable";
 
 export async function recordCustomerPaymentAction(formData: FormData): Promise<void> {
   const customerId = String(formData.get("customerId") ?? "").trim();
@@ -24,4 +24,25 @@ export async function recordCustomerPaymentAction(formData: FormData): Promise<v
   revalidatePath("/workspace/finance/receivables");
   revalidatePath("/workspace/sales");
   redirect("/workspace/finance/receivables?recorded=1");
+}
+
+export async function allocateCustomerPaymentAction(formData: FormData): Promise<void> {
+  const paymentId = String(formData.get("paymentId") ?? "").trim();
+  const invoiceId = String(formData.get("invoiceId") ?? "").trim();
+  const amount = String(formData.get("amount") ?? "");
+  try {
+    await allocateCustomerPayment(await requireTenantContext(), {
+      paymentId,
+      allocations: [{ invoiceId, amount }],
+    });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/receivables?error=forbidden");
+    if (error instanceof Error && /receipt|invoice|allocation|amount|currency/i.test(error.message)) {
+      redirect("/workspace/finance/receivables?error=allocation");
+    }
+    throw error;
+  }
+  revalidatePath("/workspace/finance/receivables");
+  revalidatePath("/workspace/sales");
+  redirect("/workspace/finance/receivables?allocated=1");
 }
