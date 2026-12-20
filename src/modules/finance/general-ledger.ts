@@ -195,6 +195,7 @@ const STARTER_ACCOUNTS: Array<{ code: string; name: string; type: AccountType; d
   { code: "2100", name: "Output tax payable", type: "LIABILITY", description: "Indirect taxes payable, where applicable." },
   { code: "2200", name: "Goods received not invoiced", type: "LIABILITY", description: "Supplier goods received pending supplier invoice." },
   { code: "2300", name: "Customer advances and unapplied receipts", type: "LIABILITY", description: "Customer funds received but not yet allocated to invoices." },
+  { code: "2500", name: "Withholding tax payable", type: "LIABILITY", description: "Supplier withholding deductions pending remittance to the relevant authority." },
   { code: "3000", name: "Owner capital", type: "EQUITY", description: "Capital introduced by owners." },
   { code: "3100", name: "Retained earnings", type: "EQUITY", description: "Accumulated retained earnings." },
   { code: "4000", name: "Sales revenue", type: "REVENUE", description: "Revenue from goods and services." },
