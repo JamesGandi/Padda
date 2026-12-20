@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { postOperationalJournal } from "@/modules/finance/general-ledger";
+import { calculateTax } from "@/modules/finance/tax-calculations";
 
 export type CreateSupplierBillInput = {
   supplierId: string;
@@ -12,7 +13,7 @@ export type CreateSupplierBillInput = {
   issueDate: string;
   dueDate?: string;
   taxTotal?: string;
-  lines: Array<{ receiptLineId: string; quantity: string }>;
+  lines: Array<{ receiptLineId: string; quantity: string; taxCodeId?: string }>;
 };
 
 function positiveAmount(value: string, label: string, allowZero = false) {
@@ -46,7 +47,8 @@ export async function createSupplierBillDraft(tenant: TenantContext, input: Crea
   const dueDate = input.dueDate ? new Date(input.dueDate) : null;
   if (!Number.isFinite(issueDate.getTime()) || (dueDate && !Number.isFinite(dueDate.getTime()))) throw new Error("Supplier bill dates are invalid.");
   const taxTotal = positiveAmount(input.taxTotal ?? "0", "Input tax", true);
-  const requested = input.lines.map((line) => ({ receiptLineId: line.receiptLineId, quantity: positiveAmount(line.quantity, "Bill quantity") }));
+  const requested = input.lines.map((line) => ({ receiptLineId: line.receiptLineId, quantity: positiveAmount(line.quantity, "Bill quantity"), taxCodeId: line.taxCodeId?.trim() || undefined }));
+  if (requested.some((line) => line.taxCodeId) && taxTotal.gt(0)) throw new Error("Use configured tax codes or a manual input-tax total, not both.");
   return withRetry(() => prisma.$transaction(async (tx) => {
     const [supplier, organization, receiptLines] = await Promise.all([
       tx.supplier.findFirst({ where: { id: input.supplierId, organizationId: tenant.organizationId, isActive: true } }),
@@ -69,9 +71,24 @@ export async function createSupplierBillDraft(tenant: TenantContext, input: Crea
       if (item.quantity.gt(remaining)) throw new Error("Supplier bill quantity exceeds the unbilled received quantity.");
       const lineSubtotal = item.quantity.mul(receiptLine.unitCost);
       subtotal = subtotal.plus(lineSubtotal);
-      billLines.push({ organizationId: tenant.organizationId, receiptLineId: receiptLine.id, description: "Received goods", quantity: item.quantity, unitPrice: receiptLine.unitCost, subtotal: lineSubtotal });
+      let taxRate = new Prisma.Decimal(0);
+      let taxAmount = new Prisma.Decimal(0);
+      let taxRecoverable = false;
+      if (item.taxCodeId) {
+        const code = await tx.taxCode.findFirst({ where: { id: item.taxCodeId, organizationId: tenant.organizationId, isActive: true }, select: { id: true, isRecoverable: true } });
+        if (!code) throw new Error("Active tax code not found in this organization.");
+        const rates = await tx.taxRate.findMany({ where: { organizationId: tenant.organizationId, taxCodeId: code.id, effectiveFrom: { lte: issueDate }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: issueDate } }] }, orderBy: { effectiveFrom: "desc" }, take: 2 });
+        if (rates.length !== 1) throw new Error(rates.length ? "Tax configuration contains overlapping effective rates." : "No tax rate is effective for the supplier bill date.");
+        const calculated = calculateTax({ amount: lineSubtotal.toString(), rate: rates[0].rate.toString() });
+        taxRate = rates[0].rate;
+        taxAmount = calculated.tax;
+        taxRecoverable = code.isRecoverable;
+      }
+      billLines.push({ organizationId: tenant.organizationId, receiptLineId: receiptLine.id, description: "Received goods", quantity: item.quantity, unitPrice: receiptLine.unitCost, subtotal: lineSubtotal, taxCodeId: item.taxCodeId ?? null, taxRate, taxAmount, taxRecoverable });
     }
-    const bill = await tx.supplierBill.create({ data: { organizationId: tenant.organizationId, supplierId: supplier.id, billNumber, supplierReference, currency, issueDate, dueDate, subtotal, taxTotal, total: subtotal.plus(taxTotal) } });
+    const configuredTaxTotal = billLines.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
+    const effectiveTaxTotal = taxTotal.plus(configuredTaxTotal);
+    const bill = await tx.supplierBill.create({ data: { organizationId: tenant.organizationId, supplierId: supplier.id, billNumber, supplierReference, currency, issueDate, dueDate, subtotal, taxTotal: effectiveTaxTotal, total: subtotal.plus(effectiveTaxTotal) } });
     await tx.supplierBillLine.createMany({ data: billLines.map((line) => ({ ...line, billId: bill.id })) });
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.supplier_bill.draft_created", entityType: "SupplierBill", entityId: bill.id, metadata: { billNumber, supplierId: supplier.id, supplierReference, subtotal: subtotal.toString(), taxTotal: taxTotal.toString(), currency } } });
     return tx.supplierBill.findUniqueOrThrow({ where: { id: bill.id }, include: { lines: true } });
@@ -89,9 +106,13 @@ export async function issueSupplierBill(tenant: TenantContext, billId: string) {
     if (!matchedValue.equals(bill.subtotal)) throw new Error("Supplier bill lines do not reconcile to the bill subtotal.");
     const issuedAt = new Date();
     const updated = await tx.supplierBill.update({ where: { id: bill.id }, data: { status: SupplierBillStatus.ISSUED, issuedAt } });
+    const configuredLineTax = bill.lines.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
+    const recoverableConfiguredTax = bill.lines.reduce((sum, line) => sum.plus(line.taxRecoverable ? line.taxAmount : 0), new Prisma.Decimal(0));
+    const nonrecoverableConfiguredTax = bill.lines.reduce((sum, line) => sum.plus(line.taxRecoverable ? 0 : line.taxAmount), new Prisma.Decimal(0));
+    const recoverableTax = recoverableConfiguredTax.plus(bill.taxTotal.minus(configuredLineTax));
     const journalLines = [
-      { accountCode: "2200", mappingKey: "GOODS_RECEIVED_NOT_INVOICED", debit: bill.subtotal, description: "Clear goods received not invoiced" },
-      ...(bill.taxTotal.gt(0) ? [{ accountCode: "1300", mappingKey: "INPUT_TAX_RECOVERABLE", debit: bill.taxTotal, description: "Recoverable input tax" }] : []),
+      { accountCode: "2200", mappingKey: "GOODS_RECEIVED_NOT_INVOICED", debit: bill.subtotal.plus(nonrecoverableConfiguredTax), description: "Clear received goods including non-recoverable tax" },
+      ...(recoverableTax.gt(0) ? [{ accountCode: "1300", mappingKey: "INPUT_TAX_RECOVERABLE", debit: recoverableTax, description: "Recoverable input tax" }] : []),
       { accountCode: "2000", mappingKey: "ACCOUNTS_PAYABLE", credit: bill.total, description: "Supplier payable" },
     ];
     await postOperationalJournal(tx, tenant, { journalNumber: ("SB-" + bill.id).slice(0, 64), sourceType: "SUPPLIER_BILL", sourceId: bill.id, description: "Supplier bill " + bill.billNumber + " — " + bill.supplier.name, postingDate: bill.issueDate ?? issuedAt, currency: bill.currency, lines: journalLines });
