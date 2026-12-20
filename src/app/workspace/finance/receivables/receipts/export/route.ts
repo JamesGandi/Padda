@@ -41,7 +41,10 @@ export async function GET() {
       payment.amount.minus(allocated).toFixed(2),
     ];
     if (payment.allocations.length === 0) rows.push([...base, "", ""]);
-    else for (const allocation of payment.allocations) rows.push([...base, allocation.invoice.invoiceNumber, allocation.amount.toFixed(2)]);
+    else payment.allocations.forEach((allocation, index) => {
+      const receiptColumns = index === 0 ? base : [...base.slice(0, 7), "", "", ""];
+      rows.push([...receiptColumns, allocation.invoice.invoiceNumber, allocation.amount.toFixed(2)]);
+    });
   }
   const csv = [
     ["Padda customer receipts", "", "", "", "", "", "", "", "", "", "", ""],
