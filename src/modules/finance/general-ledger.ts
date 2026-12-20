@@ -202,7 +202,6 @@ const STARTER_ACCOUNTS: Array<{ code: string; name: string; type: AccountType; d
   { code: "5000", name: "Cost of goods sold", type: "EXPENSE", description: "Cost recognized for inventory dispatched." },
   { code: "6000", name: "Operating expenses", type: "EXPENSE", description: "General operating expenditure." },
   { code: "2400", name: "Employee reimbursements payable", type: "LIABILITY", description: "Approved employee expense claims awaiting reimbursement." },
-  { code: "2500", name: "Withholding tax payable", type: "LIABILITY", description: "Supplier withholding deductions due for remittance to the relevant authority." },
 ];
 
 export async function seedStarterChartOfAccounts(tenant: TenantContext) {
