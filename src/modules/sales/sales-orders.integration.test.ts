@@ -143,5 +143,54 @@ describe("sales order foundation", () => {
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "sales.order.confirmed" } })).toBe(2);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "sales.order.draft_created", entityId: order.id } })).toBe(1);
     await expect(listSalesOrders({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
+    it("consumes FIFO layers by receipt movement date during sales dispatch", async () => {
+    const suffix = randomUUID();
+    const user = await prisma.user.create({ data: { email: "fifo-dispatch-" + suffix + "@example.invalid" } });
+    userIds.push(user.id);
+    const organization = await prisma.organization.create({ data: { name: "FIFO dispatch tenant", slug: "fifo-dispatch-" + suffix } });
+    organizationIds.push(organization.id);
+    const tenant: TenantContext = {
+      organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug,
+      userId: user.id, membershipId: "test-membership",
+      permissions: new Set([PERMISSIONS.salesRead, PERMISSIONS.salesManage, PERMISSIONS.stockRead, PERMISSIONS.stockIssue, PERMISSIONS.invoicesRead, PERMISSIONS.invoicesManage, PERMISSIONS.financeRead, PERMISSIONS.financeManage, PERMISSIONS.ledgerManage]),
+    };
+    await seedStarterChartOfAccounts(tenant);
+    const customer = await prisma.customer.create({ data: { organizationId: organization.id, code: "FIFO-CUS", name: "FIFO Customer" } });
+    const product = await prisma.product.create({ data: { organizationId: organization.id, sku: "FIFO-SKU", name: "FIFO Product", costingMethod: "FIFO" } });
+    const warehouse = await prisma.warehouse.create({ data: { organizationId: organization.id, code: "FIFO-WH", name: "FIFO Warehouse" } });
+    const later = await prisma.stockMovement.create({ data: {
+      organizationId: organization.id, productId: product.id, warehouseId: warehouse.id, type: "RECEIPT",
+      quantity: "5", unitCost: "20", reference: "FIFO-LATER", occurredAt: new Date("2026-02-01T00:00:00.000Z"),
+    } });
+    await prisma.inventoryCostLayer.create({ data: {
+      organizationId: organization.id, productId: product.id, warehouseId: warehouse.id, sourceMovementId: later.id,
+      originalQuantity: "5", remainingQuantity: "5", unitCost: "20",
+    } });
+    const earlier = await prisma.stockMovement.create({ data: {
+      organizationId: organization.id, productId: product.id, warehouseId: warehouse.id, type: "RECEIPT",
+      quantity: "5", unitCost: "10", reference: "FIFO-EARLIER", occurredAt: new Date("2026-01-01T00:00:00.000Z"),
+    } });
+    await prisma.inventoryCostLayer.create({ data: {
+      organizationId: organization.id, productId: product.id, warehouseId: warehouse.id, sourceMovementId: earlier.id,
+      originalQuantity: "5", remainingQuantity: "5", unitCost: "10",
+    } });
+    const order = await createSalesOrder(tenant, {
+      customerId: customer.id, orderNumber: "FIFO-SO-001",
+      lines: [{ productId: product.id, quantity: "5", unitPrice: "30" }],
+    });
+    const confirmed = await confirmSalesOrder(tenant, order.id, warehouse.id);
+    const dispatch = await dispatchSalesOrder(tenant, {
+      salesOrderId: order.id, dispatchNumber: "FIFO-DN-001",
+      lines: [{ salesOrderLineId: confirmed.lines[0].id, quantity: "5" }],
+    });
+    const allocation = await prisma.inventoryCostAllocation.findFirstOrThrow({
+      where: { organizationId: organization.id, valuationEntryId: dispatch.lines[0].stockMovement.valuationEntry!.id },
+      include: { costLayer: { include: { sourceMovement: true } } },
+    });
+    expect(allocation.unitCost.toString()).toBe("10");
+    expect(allocation.costLayer.sourceMovement.reference).toBe("FIFO-EARLIER");
+    expect(dispatch.lines[0].stockMovement.valuationEntry?.valueDelta.toString()).toBe("-50");
   });
+
+});
 });
