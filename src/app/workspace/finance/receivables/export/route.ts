@@ -28,7 +28,7 @@ export async function GET() {
       invoice.invoiceNumber,
       invoice.customer.code ?? "",
       invoice.customer.name,
-      invoice.issueDate.toISOString().slice(0, 10),
+      invoice.issueDate?.toISOString().slice(0, 10) ?? "",
       invoice.dueDate?.toISOString().slice(0, 10) ?? "",
       invoice.currency,
       invoice.total.toFixed(2),
