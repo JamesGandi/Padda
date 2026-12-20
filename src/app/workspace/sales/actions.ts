@@ -57,7 +57,7 @@ export async function dispatchSalesOrderAction(formData: FormData): Promise<void
   const dispatchNumber = String(formData.get("dispatchNumber") ?? "");
   const lineIds = formData.getAll("salesOrderLineId").map((value) => String(value).trim());
   const lines = lineIds.map((salesOrderLineId) => ({ salesOrderLineId, quantity: String(formData.get(`quantity_${salesOrderLineId}`) ?? "") }));
-  try { await dispatchSalesOrder(await requireTenantContext(), { salesOrderId, dispatchNumber, lines: lines.map((line) => line.taxCodeId ? { dispatchLineId: line.dispatchLineId, quantity: line.quantity, taxCodeId: line.taxCodeId } : line) }); }
+  try { await dispatchSalesOrder(await requireTenantContext(), { salesOrderId, dispatchNumber, lines }); }
   catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/sales?error=forbidden");
     if (error instanceof Error && /dispatch|confirmed|reserved|reservation|quantity|warehouse|order|stock/i.test(error.message)) redirect("/workspace/sales?error=dispatch");
@@ -74,7 +74,7 @@ export async function createSalesInvoiceAction(formData: FormData): Promise<void
   const dueDate = String(formData.get("dueDate") ?? "").trim();
   const dispatchLineIds = formData.getAll("dispatchLineId").map((value) => String(value).trim());
   const lines = dispatchLineIds.map((dispatchLineId) => ({ dispatchLineId, quantity: String(formData.get("invoiceQuantity_" + dispatchLineId) ?? ""), taxCodeId: String(formData.get("taxCodeId_" + dispatchLineId) ?? "").trim() || undefined, taxRate: String(formData.get("taxRate_" + dispatchLineId) ?? "0") }));
-  try { await createSalesInvoiceDraft(await requireTenantContext(), { salesOrderId, invoiceNumber, dueDate: dueDate || undefined, lines: lines.map((line) => line.taxCodeId ? { dispatchLineId: line.dispatchLineId, quantity: line.quantity, taxCodeId: line.taxCodeId } : line) }); }
+  try { await createSalesInvoiceDraft(await requireTenantContext(), { salesOrderId, invoiceNumber, dueDate: dueDate || undefined, lines: lines.map((line) => line.taxCodeId ? { dispatchLineId: line.dispatchLineId, quantity: line.quantity, taxCodeId: line.taxCodeId } : { dispatchLineId: line.dispatchLineId, quantity: line.quantity, taxRate: line.taxRate }) }); }
   catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/sales?error=forbidden");
     if (error instanceof Error && /invoice number.*use/i.test(error.message)) redirect("/workspace/sales?error=invoice_duplicate");
