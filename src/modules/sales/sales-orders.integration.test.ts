@@ -115,9 +115,10 @@ describe("sales order foundation", () => {
     const unappliedPayment = await recordCustomerPayment(tenant, { customerId: customer.id, paymentNumber: "RCPT-UNAPPLIED", amount: "4", paymentMethod: "BANK_TRANSFER", allocations: [] });
     const unappliedJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "CUSTOMER_PAYMENT", sourceId: unappliedPayment.id }, include: { lines: { include: { account: true } } } });
     expect(unappliedJournal.lines.find((line) => line.account.code === "2300")?.credit.toString()).toBe("4");
-    await expect(allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, allocations: [{ invoiceId: balanceInvoice.id, amount: "4.01" }] })).rejects.toThrow("unapplied receipt balance");
-    await allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, allocations: [{ invoiceId: balanceInvoice.id, amount: "2" }] });
-    const appliedPayment = await allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, allocations: [{ invoiceId: balanceInvoice.id, amount: "2" }] });
+    await expect(allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, applicationId: "receipt-application-invalid-0001", allocations: [{ invoiceId: balanceInvoice.id, amount: "4.01" }] })).rejects.toThrow("unapplied receipt balance");
+    await allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, applicationId: "receipt-application-first-0001", allocations: [{ invoiceId: balanceInvoice.id, amount: "2" }] });
+    await allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, applicationId: "receipt-application-first-0001", allocations: [{ invoiceId: balanceInvoice.id, amount: "2" }] });
+    const appliedPayment = await allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, applicationId: "receipt-application-second-0001", allocations: [{ invoiceId: balanceInvoice.id, amount: "2" }] });
     expect(appliedPayment.allocations.reduce((sum, allocation) => sum + Number(allocation.amount), 0)).toBe(4);
     const applicationJournals = await prisma.journalEntry.findMany({ where: { organizationId: organization.id, sourceType: "CUSTOMER_PAYMENT_ALLOCATION" }, include: { lines: { include: { account: true } } } });
     expect(applicationJournals).toHaveLength(2);
