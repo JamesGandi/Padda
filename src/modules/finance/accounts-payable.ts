@@ -271,6 +271,59 @@ export async function createWithholdingRemittance(tenant: TenantContext, input: 
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 }));
 }
 
+export type IssueWithholdingCertificateInput = { supplierPaymentId: string; certificateNumber: string };
+
+/** Issues one immutable, tenant-scoped certificate for an existing supplier withholding deduction. */
+export async function issueWithholdingCertificate(tenant: TenantContext, input: IssueWithholdingCertificateInput) {
+  assertPermission(tenant, PERMISSIONS.financeManage);
+  const certificateNumber = input.certificateNumber.trim().toUpperCase();
+  if (!certificateNumber || certificateNumber.length > 64) throw new Error("A certificate number of at most 64 characters is required.");
+  return withRetry(() => prisma.$transaction(async (tx) => {
+    const payment = await tx.supplierPayment.findFirst({
+      where: { id: input.supplierPaymentId, organizationId: tenant.organizationId },
+      include: { supplier: true, withholdingTaxCode: true },
+    });
+    if (!payment || payment.withholdingAmount.lte(0) || !payment.withholdingTaxCode || payment.withholdingTaxCode.taxType !== "WITHHOLDING") {
+      throw new Error("A certificate can only be issued for a supplier payment with a configured withholding deduction.");
+    }
+    const organization = await tx.organization.findUnique({ where: { id: tenant.organizationId }, select: { name: true } });
+    if (!organization) throw new Error("Organization not found.");
+    const certificate = await tx.withholdingCertificate.create({
+      data: {
+        organizationId: tenant.organizationId,
+        supplierPaymentId: payment.id,
+        certificateNumber,
+        organizationName: organization.name,
+        supplierName: payment.supplier.name,
+        supplierTaxId: payment.supplier.taxId,
+        supplierAddress: payment.supplier.address,
+        paymentNumber: payment.paymentNumber,
+        paymentDate: payment.paidAt,
+        taxCode: payment.withholdingTaxCode.code,
+        taxName: payment.withholdingTaxCode.name,
+        currency: payment.currency,
+        withholdingBase: payment.withholdingBaseAmount,
+        withholdingRate: payment.withholdingRate,
+        withholdingAmount: payment.withholdingAmount,
+      },
+    });
+    await tx.auditEvent.create({
+      data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.withholding.certificate_issued", entityType: "WithholdingCertificate", entityId: certificate.id,
+        metadata: { certificateNumber, supplierPaymentId: payment.id, paymentNumber: payment.paymentNumber, supplierId: payment.supplierId, amount: payment.withholdingAmount.toString(), currency: payment.currency } },
+    });
+    return certificate;
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 }));
+}
+
+export async function listWithholdingCertificates(tenant: TenantContext) {
+  assertPermission(tenant, PERMISSIONS.financeRead);
+  return prisma.withholdingCertificate.findMany({
+    where: { organizationId: tenant.organizationId },
+    orderBy: [{ issuedAt: "desc" }, { certificateNumber: "asc" }],
+    take: 300,
+  });
+}
+
 export async function listWithholdingRemittances(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.financeRead);
   return prisma.withholdingRemittance.findMany({
@@ -297,7 +350,7 @@ export async function listOutstandingWithholding(tenant: TenantContext) {
 
 export async function listSupplierPayments(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.financeRead);
-  return prisma.supplierPayment.findMany({ where: { organizationId: tenant.organizationId }, include: { supplier: { select: { id: true, code: true, name: true } }, allocations: true }, orderBy: [{ paidAt: "desc" }, { paymentNumber: "asc" }], take: 200 });
+  return prisma.supplierPayment.findMany({ where: { organizationId: tenant.organizationId }, include: { supplier: { select: { id: true, code: true, name: true } }, allocations: true, withholdingCertificate: true }, orderBy: [{ paidAt: "desc" }, { paymentNumber: "asc" }], take: 200 });
 }
 
 export async function listSupplierBills(tenant: TenantContext) {
