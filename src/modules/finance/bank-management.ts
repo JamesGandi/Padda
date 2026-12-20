@@ -44,8 +44,9 @@ export async function createBankAccount(tenant: TenantContext, input: CreateBank
     if (!account) throw new Error("Select an active asset ledger account.");
     let offsetAccount: { id: string; code: string } | null = null;
     if (!openingBalance.isZero()) {
-      offsetAccount = await tx.chartOfAccount.findFirst({ where: { id: input.openingBalanceOffsetAccountId!.trim(), organizationId: tenant.organizationId, isActive: true }, select: { id: true, code: true } });
+      offsetAccount = await tx.chartOfAccount.findFirst({ where: { id: input.openingBalanceOffsetAccountId!.trim(), organizationId: tenant.organizationId, isActive: true }, select: { id: true, code: true, type: true } });
       if (!offsetAccount) throw new Error("Select an active offset account from this organization.");
+      if (offsetAccount.type === "REVENUE" || offsetAccount.type === "EXPENSE") throw new Error("Opening balance offsets must use a balance-sheet account, not revenue or expense.");
       if (offsetAccount.id === account.id) throw new Error("The opening balance offset account must differ from the bank asset account.");
     }
     const bankAccount = await tx.bankAccount.create({ data: { organizationId: tenant.organizationId, accountId: account.id, name, bankName, accountNumberLast4, currency, openingBalance } });
