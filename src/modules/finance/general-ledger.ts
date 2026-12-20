@@ -135,6 +135,7 @@ export async function reverseJournalEntry(tenant: TenantContext, journalEntryId:
       if (original.status !== JournalEntryStatus.POSTED) throw new Error("Only posted journals can be reversed.");
       if (await tx.journalEntry.findFirst({ where: { organizationId: tenant.organizationId, reversalOfId: original.id }, select: { id: true } })) throw new Error("This journal has already been reversed.");
       let reopeningFiscalYear: { id: string; name: string; startDate: Date; endDate: Date } | null = null;
+      let reopeningApprovalRequestId: string | null = null;
       if (original.sourceType === "FISCAL_YEAR_CLOSE") {
         const fiscalYear = await tx.fiscalYear.findFirst({
           where: { organizationId: tenant.organizationId, status: FiscalYearStatus.CLOSED, closingJournalEntryId: original.id },
@@ -149,6 +150,7 @@ export async function reverseJournalEntry(tenant: TenantContext, journalEntryId:
           select: { id: true },
         });
         if (!approval) throw new Error("An approved fiscal-year reopening request is required before reversing its closing journal.");
+        reopeningApprovalRequestId = approval.id;
         reopeningFiscalYear = fiscalYear;
       } else {
         await assertPostingDateInOpenPeriod(tx, tenant.organizationId, postingDate);
@@ -165,7 +167,7 @@ export async function reverseJournalEntry(tenant: TenantContext, journalEntryId:
         });
         if (reopened.count !== 1) throw new Error("Fiscal year state changed during reopening. Refresh and retry.");
         await tx.auditEvent.create({
-          data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.fiscal_year.reopened", entityType: "FiscalYear", entityId: reopeningFiscalYear.id, metadata: { approvalRequestId: "approved-workflow", originalClosingJournalId: original.id, reversalEntryId: reversal.id, reversalPostingDate: postingDate.toISOString() } },
+          data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.fiscal_year.reopened", entityType: "FiscalYear", entityId: reopeningFiscalYear.id, metadata: { approvalRequestId: reopeningApprovalRequestId, originalClosingJournalId: original.id, reversalEntryId: reversal.id, reversalPostingDate: postingDate.toISOString() } },
         });
       }
       await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_reversed", entityType: "JournalEntry", entityId: original.id, metadata: { reversalEntryId: reversal.id, reversalNumber: number } } });
