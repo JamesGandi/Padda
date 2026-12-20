@@ -13,6 +13,8 @@ Padda's general ledger is the accounting system of record. It is tenant-scoped a
 ## Journal lifecycle
 
 - Journal drafts contain 2–200 lines. Each line has either a positive debit or a positive credit, never both; amounts support up to four decimal places.
+- Manually entered journal posting dates must be real calendar dates in `YYYY-MM-DD` form; impossible dates and locale-dependent formats are rejected.
+- Chart-account creation and manual journal-draft creation commit their records and audit events atomically. Account and parent-account checks run inside the same serializable transaction as account creation; journal account checks, draft creation and audit logging likewise share a serializable transaction. A failed audit write therefore rolls back the associated ledger record.
 - A journal has one currency. Posting requires total debits to equal total credits and be greater than zero.
 - Posting is a guarded DRAFT-to-POSTED transition. Posted journals are not edited or deleted through the service API.
 - Corrections use a new posted reversal journal that swaps every debit and credit and links to the original. An original journal can be reversed only once.
