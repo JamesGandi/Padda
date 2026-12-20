@@ -74,7 +74,7 @@ export async function createSalesInvoiceAction(formData: FormData): Promise<void
   const dueDate = String(formData.get("dueDate") ?? "").trim();
   const dispatchLineIds = formData.getAll("dispatchLineId").map((value) => String(value).trim());
   const lines = dispatchLineIds.map((dispatchLineId) => ({ dispatchLineId, quantity: String(formData.get("invoiceQuantity_" + dispatchLineId) ?? ""), taxCodeId: String(formData.get("taxCodeId_" + dispatchLineId) ?? "").trim() || undefined, taxRate: String(formData.get("taxRate_" + dispatchLineId) ?? "0") }));
-  try { await createSalesInvoiceDraft(await requireTenantContext(), { salesOrderId, invoiceNumber, dueDate: dueDate || undefined, lines }); }
+  try { await createSalesInvoiceDraft(await requireTenantContext(), { salesOrderId, invoiceNumber, dueDate: dueDate || undefined, lines: lines.map((line) => line.taxCodeId ? { dispatchLineId: line.dispatchLineId, quantity: line.quantity, taxCodeId: line.taxCodeId } : line) }); }
   catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/sales?error=forbidden");
     if (error instanceof Error && /invoice number.*use/i.test(error.message)) redirect("/workspace/sales?error=invoice_duplicate");
