@@ -143,7 +143,9 @@ describe("sales order foundation", () => {
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "sales.order.confirmed" } })).toBe(2);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "sales.order.draft_created", entityId: order.id } })).toBe(1);
     await expect(listSalesOrders({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
-    it("consumes FIFO layers by receipt movement date during sales dispatch", async () => {
+  });
+
+  it("consumes FIFO layers by receipt movement date during sales dispatch", async () => {
     const suffix = randomUUID();
     const user = await prisma.user.create({ data: { email: "fifo-dispatch-" + suffix + "@example.invalid" } });
     userIds.push(user.id);
@@ -191,6 +193,4 @@ describe("sales order foundation", () => {
     expect(allocation.costLayer.sourceMovement.reference).toBe("FIFO-EARLIER");
     expect(dispatch.lines[0].stockMovement.valuationEntry?.valueDelta.toString()).toBe("-50");
   });
-
-});
 });
