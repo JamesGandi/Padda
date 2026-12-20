@@ -250,26 +250,52 @@ export async function seedStarterChartOfAccounts(tenant: TenantContext) {
 export async function getTrialBalance(tenant: TenantContext, asOf?: Date, currency?: string) {
   assertPermission(tenant, PERMISSIONS.ledgerRead);
   if (asOf && !Number.isFinite(asOf.getTime())) throw new Error("Trial balance date is invalid.");
-  const organization = await prisma.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } });
-  if (!organization) throw new Error("Organization not found.");
-  const normalizedCurrency = (currency ?? organization.currency).trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(normalizedCurrency)) throw new Error("Trial balance currency must be a three-letter ISO currency code.");
-  const accounts = await prisma.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, isActive: true }, orderBy: [{ code: "asc" }] });
-  const lines = await prisma.journalEntryLine.findMany({ where: { organizationId: tenant.organizationId, journalEntry: { organizationId: tenant.organizationId, status: JournalEntryStatus.POSTED, currency: normalizedCurrency, ...(asOf ? { postingDate: { lte: asOf } } : {}) } }, select: { accountId: true, debit: true, credit: true } });
-  const balances = new Map<string, { debit: Prisma.Decimal; credit: Prisma.Decimal }>();
-  for (const line of lines) {
-    const balance = balances.get(line.accountId) ?? { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) };
-    balance.debit = balance.debit.plus(line.debit);
-    balance.credit = balance.credit.plus(line.credit);
-    balances.set(line.accountId, balance);
-  }
-  const rows = accounts.map((account) => {
-    const balance = balances.get(account.id) ?? { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) };
-    const net = balance.debit.minus(balance.credit);
-    return { accountId: account.id, code: account.code, name: account.name, type: account.type, debit: net.gt(0) ? net : new Prisma.Decimal(0), credit: net.lt(0) ? net.abs() : new Prisma.Decimal(0) };
-  });
-  const totals = rows.reduce((sum, row) => ({ debit: sum.debit.plus(row.debit), credit: sum.credit.plus(row.credit) }), { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) });
-  return { asOf: asOf ?? new Date(), currency: normalizedCurrency, rows, totals, isBalanced: totals.debit.equals(totals.credit) };
+
+  // Organization currency, chart of accounts and posted lines must come from
+  // one database snapshot so concurrent postings cannot produce mixed totals.
+  return prisma.$transaction(async (tx) => {
+    const organization = await tx.organization.findUnique({
+      where: { id: tenant.organizationId },
+      select: { currency: true },
+    });
+    if (!organization) throw new Error("Organization not found.");
+    const normalizedCurrency = (currency ?? organization.currency).trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(normalizedCurrency)) throw new Error("Trial balance currency must be a three-letter ISO currency code.");
+
+    const [accounts, lines] = await Promise.all([
+      tx.chartOfAccount.findMany({
+        where: { organizationId: tenant.organizationId, isActive: true },
+        orderBy: [{ code: "asc" }],
+      }),
+      tx.journalEntryLine.findMany({
+        where: {
+          organizationId: tenant.organizationId,
+          journalEntry: {
+            organizationId: tenant.organizationId,
+            status: JournalEntryStatus.POSTED,
+            currency: normalizedCurrency,
+            ...(asOf ? { postingDate: { lte: asOf } } : {}),
+          },
+        },
+        select: { accountId: true, debit: true, credit: true },
+      }),
+    ]);
+
+    const balances = new Map<string, { debit: Prisma.Decimal; credit: Prisma.Decimal }>();
+    for (const line of lines) {
+      const balance = balances.get(line.accountId) ?? { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) };
+      balance.debit = balance.debit.plus(line.debit);
+      balance.credit = balance.credit.plus(line.credit);
+      balances.set(line.accountId, balance);
+    }
+    const rows = accounts.map((account) => {
+      const balance = balances.get(account.id) ?? { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) };
+      const net = balance.debit.minus(balance.credit);
+      return { accountId: account.id, code: account.code, name: account.name, type: account.type, debit: net.gt(0) ? net : new Prisma.Decimal(0), credit: net.lt(0) ? net.abs() : new Prisma.Decimal(0) };
+    });
+    const totals = rows.reduce((sum, row) => ({ debit: sum.debit.plus(row.debit), credit: sum.credit.plus(row.credit) }), { debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(0) });
+    return { asOf: asOf ?? new Date(), currency: normalizedCurrency, rows, totals, isBalanced: totals.debit.equals(totals.credit) };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
 }
 /** Posts a source-linked operational journal inside the caller's transaction.
  * The source unique key makes retries safe; callers must update their source state
