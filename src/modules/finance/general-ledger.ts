@@ -264,7 +264,6 @@ export async function postOperationalJournal(
     return existing;
   }
   await assertPostingDateInOpenPeriod(tx, tenant.organizationId, input.postingDate);
-  await assertPostingDateInOpenPeriod(tx, tenant.organizationId, input.postingDate);
   if (input.lines.length < 2 || input.lines.length > 200) throw new Error("Operational journal must contain between 2 and 200 lines.");
   const codes = [...new Set(input.lines.map((line) => line.accountCode.trim().toUpperCase()))];
   const mappingKeys = [...new Set(input.lines.flatMap((line) => line.mappingKey ? [line.mappingKey] : []))];
