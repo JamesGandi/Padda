@@ -6,6 +6,26 @@ import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { valueIssue, valueReceipt } from "./valuation-calculations";
 
 
+function parseInventoryDecimal(value: string, label: string): Prisma.Decimal {
+  try {
+    return new Prisma.Decimal(value);
+  } catch {
+    throw new Error(`${label} must be a valid decimal.`);
+  }
+}
+
+function assertInventoryQuantity(value: Prisma.Decimal, label: string, allowZero = false) {
+  if (!value.isFinite() || (allowZero ? value.lt(0) : value.lte(0)) || value.decimalPlaces() > 4) {
+    throw new Error(`${label} must be ${allowZero ? "non-negative" : "positive"} and have no more than four decimal places.`);
+  }
+}
+
+function assertValidMovementDate(value: Date) {
+  if (!(value instanceof Date) || !Number.isFinite(value.getTime())) {
+    throw new Error("Stock movement date must be a valid date.");
+  }
+}
+
 async function withSerializableRetry<T>(operation: () => Promise<T>, maxAttempts = 3): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
     try {
@@ -52,25 +72,20 @@ export async function postValuedStockMovement(
   else if (input.type === StockMovementType.ISSUE) assertPermission(tenant, PERMISSIONS.stockIssue);
   else assertPermission(tenant, PERMISSIONS.stockAdjust);
 
-  const quantity = new Prisma.Decimal(input.quantity);
-  if (!quantity.isFinite() || quantity.lte(0) || quantity.decimalPlaces() > 4) {
-    throw new Error("Quantity must be positive and have no more than four decimal places.");
-  }
+  const quantity = parseInventoryDecimal(input.quantity, "Quantity");
+  assertInventoryQuantity(quantity, "Quantity");
   if (inbound && input.unitCost === undefined) {
     throw new Error("A unit cost is required for a valued stock receipt.");
   }
   let unitCost: Prisma.Decimal | undefined;
   if (input.unitCost !== undefined) {
-    try { unitCost = new Prisma.Decimal(input.unitCost); }
-    catch { throw new Error("Unit cost must be a valid decimal."); }
+    unitCost = parseInventoryDecimal(input.unitCost, "Unit cost");
     if (!unitCost.isFinite() || unitCost.lt(0) || unitCost.decimalPlaces() > 4) {
       throw new Error("Unit cost must be non-negative and have no more than four decimal places.");
     }
   }
   const occurredAt = input.occurredAt ?? new Date();
-  if (!(occurredAt instanceof Date) || !Number.isFinite(occurredAt.getTime())) {
-    throw new Error("Stock movement date must be a valid date.");
-  }
+  assertValidMovementDate(occurredAt);
 
   return withSerializableRetry(() => prisma.$transaction(async (tx) => {
     const [product, warehouse, organization] = await Promise.all([
@@ -289,10 +304,10 @@ export async function postValuedStockTransfer(
   if (input.sourceWarehouseId === input.destinationWarehouseId) {
     throw new Error("Source and destination warehouses must be different.");
   }
-  const quantity = new Prisma.Decimal(input.quantity);
-  if (!quantity.isFinite() || quantity.lte(0) || quantity.decimalPlaces() > 4) {
-    throw new Error("Quantity must be positive and have no more than four decimal places.");
-  }
+  const quantity = parseInventoryDecimal(input.quantity, "Transfer quantity");
+  assertInventoryQuantity(quantity, "Transfer quantity");
+  const occurredAt = input.occurredAt ?? new Date();
+  assertValidMovementDate(occurredAt);
 
   return withSerializableRetry(() => prisma.$transaction(async (tx) => {
     const [product, source, destination, organization] = await Promise.all([
@@ -317,7 +332,6 @@ export async function postValuedStockTransfer(
       throw new Error("Product, warehouse, or organization was not found.");
     }
     const method = product.costingMethod ?? organization.defaultCostingMethod;
-    const occurredAt = input.occurredAt ?? new Date();
     const reference = input.reference?.trim() || `TRF-${randomUUID()}`;
     const common = {
       organizationId: tenant.organizationId,
@@ -494,15 +508,12 @@ export async function postValuedStockReconciliation(
   input: PostValuedReconciliationInput,
 ) {
   assertPermission(tenant, PERMISSIONS.stockAdjust);
-  const countedQuantity = new Prisma.Decimal(input.countedQuantity);
-  if (!countedQuantity.isFinite() || countedQuantity.lt(0) || countedQuantity.decimalPlaces() > 4) {
-    throw new Error("Counted quantity must be non-negative and have no more than four decimal places.");
-  }
-  const surplusUnitCost = input.surplusUnitCost === undefined || input.surplusUnitCost.trim() === ""
-    ? undefined
-    : new Prisma.Decimal(input.surplusUnitCost);
-  if (surplusUnitCost && (!surplusUnitCost.isFinite() || surplusUnitCost.lt(0) || surplusUnitCost.decimalPlaces() > 4)) {
-    throw new Error("Surplus unit cost must be non-negative and have no more than four decimal places.");
+  const countedQuantity = parseInventoryDecimal(input.countedQuantity, "Counted quantity");
+  assertInventoryQuantity(countedQuantity, "Counted quantity", true);
+  let surplusUnitCost: Prisma.Decimal | undefined;
+  if (input.surplusUnitCost !== undefined && input.surplusUnitCost.trim() !== "") {
+    surplusUnitCost = parseInventoryDecimal(input.surplusUnitCost, "Surplus unit cost");
+    assertInventoryQuantity(surplusUnitCost, "Surplus unit cost", true);
   }
 
   return withSerializableRetry(() => prisma.$transaction(async (tx) => {
