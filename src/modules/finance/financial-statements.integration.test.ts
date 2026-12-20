@@ -178,8 +178,8 @@ describe("financial statement reporting", () => {
 
     const trialBalance = await getTrialBalance(tenant);
     expect(trialBalance.currency).toBe("USD");
-    expect(trialBalance.totalDebits.toFixed(2)).toBe("250.00");
-    expect(trialBalance.totalCredits.toFixed(2)).toBe("250.00");
+    expect(trialBalance.totals.debit.toFixed(2)).toBe("250.00");
+    expect(trialBalance.totals.credit.toFixed(2)).toBe("250.00");
 
     const report = await getFinancialStatements(tenant, {
       from: new Date("2026-01-01T00:00:00.000Z"),
