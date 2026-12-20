@@ -89,7 +89,7 @@ describe("general ledger foundation", () => {
       currency: "NGN",
       lines: [
         { accountCode: "1000", debit: new Prisma.Decimal("10") },
-        { accountCode: "4000", credit: new (require("@prisma/client").Prisma.Decimal)("10") },
+        { accountCode: "4000", credit: new Prisma.Decimal("10") },
       ],
     }))).rejects.toThrow("closed accounting period");
   });
