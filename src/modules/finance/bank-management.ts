@@ -33,7 +33,7 @@ export async function createBankAccount(tenant: TenantContext, input: CreateBank
   const openingBalanceDateText = input.openingBalanceDate?.trim() ?? "";
   let openingBalanceDate: Date | null = null;
   if (!openingBalance.isZero()) {
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(openingBalanceDateText)) throw new Error("A non-zero opening balance requires a valid posting date.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(openingBalanceDateText)) throw new Error("A non-zero opening balance requires a valid posting date.");
     openingBalanceDate = new Date(openingBalanceDateText + "T00:00:00.000Z");
     if (!Number.isFinite(openingBalanceDate.getTime()) || openingBalanceDate.toISOString().slice(0, 10) !== openingBalanceDateText) throw new Error("Opening balance posting date must be a real calendar date.");
     if (!input.openingBalanceOffsetAccountId?.trim()) throw new Error("Select an explicit offset account for the opening balance.");
