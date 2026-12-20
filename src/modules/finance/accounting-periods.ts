@@ -225,7 +225,7 @@ export async function getFiscalYearCloseReadiness(tenant: TenantContext, fiscalY
     { key: "open_reconciliations", label: "Open bank reconciliations overlapping this fiscal year", count: openReconciliations, passed: openReconciliations === 0 },
     { key: "unmatched_bank_transactions", label: "Unmatched bank statement transactions", count: unmatchedBankTransactions, passed: unmatchedBankTransactions === 0 },
   ];
-  return { fiscalYearId: fiscalYear.id, fiscalYearName: fiscalYear.name, checks, ready: checks.every((check) => check.passed) };
+  return { fiscalYearId: fiscalYear.id, fiscalYearName: fiscalYear.name, status: fiscalYear.status, checks, ready: fiscalYear.status === "OPEN" && checks.every((check) => check.passed) };
 }
 
 
@@ -308,7 +308,7 @@ export async function getFiscalYearClosingPreview(tenant: TenantContext, input: 
     totalCredits,
     balanced,
     readiness,
-    canCreateClosingDraft: readiness.ready && Boolean(mapping) && balanced,
+    canCreateClosingDraft: fiscalYear.status === "OPEN" && readiness.ready && Boolean(mapping) && balanced,
   };
 }
 
