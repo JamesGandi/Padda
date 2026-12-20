@@ -9,9 +9,9 @@ Users with finance management permission can register a bank account with:
 - Only the final four account digits (the full account number is not stored).
 - ISO currency.
 - An active asset ledger account.
-- Opening balance.
+- Opening balance is currently restricted to zero. A non-zero value is rejected rather than stored as metadata that could be mistaken for a posted ledger balance.
 
-The bank account is linked to the selected asset account in the organisation's chart of accounts. Account details are tenant-scoped and bank account creation is audited.
+The bank account is linked to the selected asset account in the organisation's chart of accounts. Account details are tenant-scoped and bank account creation is audited. Non-zero opening balances remain a release gap until a controlled posting flow requires an explicit offset account and effective posting date, validates the open accounting period, posts a balanced journal atomically with bank-account setup, and records the audit event. Do not work around this restriction by entering an opening balance only in the bank register.
 
 ## Statement import
 
