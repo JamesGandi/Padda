@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentSession } from "@/lib/session";
@@ -65,6 +66,7 @@ export default async function ReceivablesPage({ searchParams }: Props) {
               <p className="mt-1 text-sm text-slate-500">{payment.currency} {unapplied.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} unapplied</p>
               {canManage ? <form action={allocateCustomerPaymentAction} className="mt-3 grid gap-2">
                 <input type="hidden" name="paymentId" value={payment.id} />
+                <input type="hidden" name="applicationId" value={randomUUID()} />
                 <label className="text-xs font-medium text-slate-600">Open invoice</label>
                 <select name="invoiceId" required className="w-full rounded border border-slate-300 px-2 py-2 text-sm">{eligibleInvoices.map((invoice) => <option key={invoice.id} value={invoice.id}>{invoice.invoiceNumber} · due {invoice.outstandingAmount.toFixed(2)} {invoice.currency}</option>)}</select>
                 <label className="text-xs font-medium text-slate-600">Amount to apply</label>
