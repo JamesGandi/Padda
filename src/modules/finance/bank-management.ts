@@ -106,5 +106,5 @@ export async function listBankTransactions(tenant: TenantContext, bankAccountId:
   assertPermission(tenant, PERMISSIONS.financeRead);
   const account = await prisma.bankAccount.findFirst({ where: { id: bankAccountId, organizationId: tenant.organizationId } });
   if (!account) throw new Error("Bank account not found.");
-  return prisma.bankTransaction.findMany({ where: { organizationId: tenant.organizationId, bankAccountId }, orderBy: [{ transactionDate: "desc" }, { createdAt: "desc" }], take: 500 });
+  return prisma.bankTransaction.findMany({ where: { organizationId: tenant.organizationId, bankAccountId }, orderBy: [{ transactionDate: "desc" }, { createdAt: "desc" }] });
 }
