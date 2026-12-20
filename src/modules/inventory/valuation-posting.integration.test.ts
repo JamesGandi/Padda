@@ -84,6 +84,30 @@ describe("inventory valuation database integration", () => {
     expect(report.rows.reduce((sum, row) => sum.plus(row.carryingValue ?? 0), new Prisma.Decimal(0)).toString()).toBe("112.5");
   });
 
+
+  it("rejects invalid movement types, unit costs and timestamps before writing stock", async () => {
+    await seed(InventoryCostingMethod.FIFO);
+    const before = await prisma.stockMovement.count({ where: { organizationId } });
+
+    await expect(postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "UNKNOWN" as "RECEIPT",
+      quantity: "1", unitCost: "10",
+    })).rejects.toThrow("Unsupported valued stock movement type.");
+
+    await expect(postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT",
+      quantity: "1", unitCost: "not-a-number",
+    })).rejects.toThrow("Unit cost must be a valid decimal.");
+
+    await expect(postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT",
+      quantity: "1", unitCost: "10", occurredAt: new Date("invalid"),
+    })).rejects.toThrow("Stock movement date must be a valid date.");
+
+    expect(await prisma.stockMovement.count({ where: { organizationId } })).toBe(before);
+    expect(await prisma.inventoryValuationEntry.count({ where: { organizationId } })).toBe(0);
+  });
+
   it("keeps weighted-average value consistent through receipt, transfer and issue", async () => {
     await seed(InventoryCostingMethod.WEIGHTED_AVERAGE);
     await postValuedStockMovement(tenant, {
