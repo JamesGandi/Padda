@@ -133,6 +133,7 @@ export type RecordSupplierPaymentInput = {
   paidAt: string;
   notes?: string;
   allocations?: Array<{ billId: string; amount: string }>;
+  withholdingTaxCodeId?: string;
 };
 
 /** Records a supplier payment, allocates it to issued bills and posts AP/cash/advance entries atomically. */
@@ -147,8 +148,10 @@ export async function recordSupplierPayment(tenant: TenantContext, input: Record
   if (allocations.length > 100 || new Set(allocations.map((item) => item.billId)).size !== allocations.length) throw new Error("A bill may be allocated only once per payment, with at most 100 allocations.");
   const requested = allocations.map((item) => ({ billId: item.billId, amount: positiveAmount(item.amount, "Allocation amount") }));
   const allocatedTotal = requested.reduce((sum, item) => sum.plus(item.amount), new Prisma.Decimal(0));
-  if (allocatedTotal.gt(amount)) throw new Error("Allocations cannot exceed the payment amount.");
-  const unallocated = amount.minus(allocatedTotal);
+  const withholdingTaxCodeId = input.withholdingTaxCodeId?.trim() || undefined;
+  if (!withholdingTaxCodeId && allocatedTotal.gt(amount)) throw new Error("Allocations cannot exceed the payment amount.");
+  if (withholdingTaxCodeId && (allocatedTotal.isZero() || requested.length === 0)) throw new Error("Withholding can only be deducted from a payment allocated to supplier bills.");
+  const unallocated = withholdingTaxCodeId ? new Prisma.Decimal(0) : amount.minus(allocatedTotal);
   return withRetry(() => prisma.$transaction(async (tx) => {
     const [supplier, organization] = await Promise.all([
       tx.supplier.findFirst({ where: { id: input.supplierId, organizationId: tenant.organizationId, isActive: true } }),
@@ -157,7 +160,19 @@ export async function recordSupplierPayment(tenant: TenantContext, input: Record
     if (!supplier || !organization) throw new Error("Active supplier or organization not found.");
     const currency = (input.currency ?? organization.currency).trim().toUpperCase();
     if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must be a three-letter ISO currency code.");
-    const payment = await tx.supplierPayment.create({ data: { organizationId: tenant.organizationId, supplierId: supplier.id, paymentNumber, amount, currency, paymentMethod, reference: input.reference?.trim() || null, paidAt, notes: input.notes?.trim() || null } });
+    let withholdingRate = new Prisma.Decimal(0);
+    let withholdingAmount = new Prisma.Decimal(0);
+    if (withholdingTaxCodeId) {
+      const code = await tx.taxCode.findFirst({ where: { id: withholdingTaxCodeId, organizationId: tenant.organizationId, isActive: true }, select: { id: true, taxType: true } });
+      if (!code || code.taxType !== "WITHHOLDING") throw new Error("Select an active withholding tax code belonging to this organization.");
+      const rates = await tx.taxRate.findMany({ where: { organizationId: tenant.organizationId, taxCodeId: code.id, effectiveFrom: { lte: paidAt }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: paidAt } }] }, orderBy: { effectiveFrom: "desc" }, take: 2 });
+      if (rates.length !== 1) throw new Error(rates.length ? "Withholding configuration contains overlapping effective rates." : "No withholding rate is effective for the payment date.");
+      withholdingRate = rates[0].rate;
+      withholdingAmount = calculateTax({ amount: allocatedTotal.toString(), rate: withholdingRate.toString() }).tax;
+      const expectedCashPayment = allocatedTotal.minus(withholdingAmount);
+      if (!amount.equals(expectedCashPayment)) throw new Error("Cash payment must equal the allocated bill amount less withholding (" + expectedCashPayment.toFixed(4) + ").");
+    }
+    const payment = await tx.supplierPayment.create({ data: { organizationId: tenant.organizationId, supplierId: supplier.id, paymentNumber, amount, currency, paymentMethod, reference: input.reference?.trim() || null, paidAt, notes: input.notes?.trim() || null, withholdingTaxCodeId: withholdingTaxCodeId ?? null, withholdingBaseAmount: withholdingTaxCodeId ? allocatedTotal : new Prisma.Decimal(0), withholdingRate, withholdingAmount } });
     for (const item of requested) {
       const bill = await tx.supplierBill.findFirst({ where: { id: item.billId, organizationId: tenant.organizationId, supplierId: supplier.id, status: SupplierBillStatus.ISSUED } });
       if (!bill) throw new Error("Every allocation must target an issued bill belonging to this supplier.");
@@ -170,10 +185,11 @@ export async function recordSupplierPayment(tenant: TenantContext, input: Record
     const journalLines = [
       ...(allocatedTotal.gt(0) ? [{ accountCode: "2000", mappingKey: "ACCOUNTS_PAYABLE", debit: allocatedTotal, description: "Settle supplier bills" }] : []),
       ...(unallocated.gt(0) ? [{ accountCode: "1400", mappingKey: "SUPPLIER_ADVANCES", debit: unallocated, description: "Unallocated supplier advance" }] : []),
-      { accountCode: "1000", mappingKey: "CASH", credit: amount, description: "Supplier payment from cash or bank" },
+      ...(withholdingAmount.gt(0) ? [{ accountCode: "2500", mappingKey: "WITHHOLDING_TAX_PAYABLE", credit: withholdingAmount, description: "Supplier withholding tax payable" }] : []),
+      { accountCode: "1000", mappingKey: "CASH", credit: amount, description: "Net supplier payment from cash or bank" },
     ];
     await postOperationalJournal(tx, tenant, { journalNumber: ("SP-" + payment.id).slice(0, 64), sourceType: "SUPPLIER_PAYMENT", sourceId: payment.id, description: "Supplier payment " + payment.paymentNumber + " — " + supplier.name, postingDate: paidAt, currency, lines: journalLines });
-    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.supplier_payment.recorded", entityType: "SupplierPayment", entityId: payment.id, metadata: { paymentNumber, supplierId: supplier.id, amount: amount.toString(), allocated: allocatedTotal.toString(), unallocated: unallocated.toString(), currency } } });
+    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.supplier_payment.recorded", entityType: "SupplierPayment", entityId: payment.id, metadata: { paymentNumber, supplierId: supplier.id, amount: amount.toString(), allocated: allocatedTotal.toString(), unallocated: unallocated.toString(), withholdingTaxCodeId: withholdingTaxCodeId ?? null, withholdingBaseAmount: allocatedTotal.toString(), withholdingRate: withholdingRate.toString(), withholdingAmount: withholdingAmount.toString(), currency } } });
     return tx.supplierPayment.findUniqueOrThrow({ where: { id: payment.id }, include: { allocations: true } });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10000, timeout: 20000 }));
 }
