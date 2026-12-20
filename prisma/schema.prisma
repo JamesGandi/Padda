@@ -174,6 +174,7 @@ model Organization {
   fiscalYears       FiscalYear[]
   taxCodes          TaxCode[]
   taxRates          TaxRate[]
+  withholdingRemittances WithholdingRemittance[]
 
   @@index([createdAt])
 }
@@ -850,9 +851,44 @@ model SupplierPayment {
   supplier                Supplier    @relation(fields: [organizationId, supplierId], references: [organizationId, id], onDelete: Restrict)
   withholdingTaxCode      TaxCode?    @relation(fields: [organizationId, withholdingTaxCodeId], references: [organizationId, id], onDelete: Restrict)
   allocations             SupplierPaymentAllocation[]
+  withholdingRemittanceAllocations WithholdingRemittanceAllocation[]
   @@unique([organizationId, id])
   @@unique([organizationId, paymentNumber])
   @@index([organizationId, supplierId, paidAt])
+}
+
+
+/// A remittance of previously withheld supplier tax to a tax authority.
+model WithholdingRemittance {
+  id               String   @id @default(cuid())
+  organizationId   String
+  remittanceNumber String
+  authority        String
+  amount           Decimal  @db.Decimal(20, 4)
+  currency         String
+  paidAt           DateTime
+  reference        String?
+  notes            String?
+  createdAt        DateTime @default(now())
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  allocations      WithholdingRemittanceAllocation[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, remittanceNumber])
+  @@index([organizationId, paidAt])
+}
+
+/// Links a remittance to the original withholding deductions; supports partial remittance.
+model WithholdingRemittanceAllocation {
+  id             String   @id @default(cuid())
+  organizationId String
+  remittanceId   String
+  supplierPaymentId String
+  amount         Decimal  @db.Decimal(20, 4)
+  remittance     WithholdingRemittance @relation(fields: [organizationId, remittanceId], references: [organizationId, id], onDelete: Cascade)
+  supplierPayment SupplierPayment @relation(fields: [organizationId, supplierPaymentId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([organizationId, id])
+  @@unique([organizationId, remittanceId, supplierPaymentId])
+  @@index([organizationId, supplierPaymentId])
 }
 
 /// Applies a supplier payment to an issued supplier bill.
