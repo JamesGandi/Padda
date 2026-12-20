@@ -40,6 +40,7 @@ The schema is paired with transactional posting workflows for receipts, issues, 
 - Backdated postings must either be rejected after a closed valuation period or trigger a controlled recalculation/reposting process.
 - Negative stock must have an explicit organization policy. FIFO and moving average cannot reliably produce final issue costs when stock is negative without a defined provisional-cost and revaluation policy.
 - Keep quantity posting and valuation posting atomic once the valuation engine is introduced.
+- The valued-movement service validates the runtime movement type, rejects malformed or over-precision unit costs, and requires a valid timestamp before opening its transaction. Invalid inputs must not create a stock movement, valuation entry or cost-layer change.
 - Align accounting treatment and statutory reporting with the organization's applicable accounting framework and professional review.
 
 ## Implementation sequence
