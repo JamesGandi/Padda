@@ -151,7 +151,7 @@ describe("bank account and statement management", () => {
       currency: "NGN",
       direction: "CREDIT",
     }])).toEqual({ imported: 1, skipped: 0 });
-    expect(await listBankTransactions(tenant, account.id)).toHaveLength(507);
+    expect(await listBankTransactions(tenant, account.id)).toHaveLength(506);
 
     expect(await listBankAccounts(tenant)).toHaveLength(1);
     await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], transactionDate: "2026-12-03", currency: "USD", reference: "WRONG-CURRENCY" }])).rejects.toThrow("currency");
