@@ -134,7 +134,7 @@ export async function allocateCustomerPayment(
           },
         });
         if (!invoice) throw new Error("Invoice not found for this customer and organization.");
-        if (![SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID].includes(invoice.status)) {
+        if (invoice.status !== SalesInvoiceStatus.ISSUED && invoice.status !== SalesInvoiceStatus.PARTIALLY_PAID) {
           throw new Error("Only issued or partially paid invoices can receive allocations.");
         }
         if (invoice.currency !== payment.currency) throw new Error("Receipt and invoice currencies must match.");
