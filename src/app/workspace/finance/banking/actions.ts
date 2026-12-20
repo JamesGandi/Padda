@@ -110,7 +110,7 @@ export async function completeBankReconciliationAction(formData: FormData): Prom
     await completeBankReconciliation(await requireTenantContext(), String(formData.get("reconciliationId") ?? ""));
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/banking?error=forbidden");
-    if (error instanceof Error && /not found|already completed|must be matched|closing balance|changed/i.test(error.message)) redirect("/workspace/finance/banking?error=reconciliation");
+    if (error instanceof Error && /not found|already completed|must be matched|posted bank-ledger entries|closing balance|changed/i.test(error.message)) redirect("/workspace/finance/banking?error=reconciliation");
     throw error;
   }
   revalidatePath("/workspace/finance/banking");
