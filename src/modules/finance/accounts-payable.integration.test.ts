@@ -7,6 +7,7 @@ import { createPurchaseOrder, submitPurchaseOrderForApproval } from "@/modules/p
 import { createApprovalWorkflow, decideApprovalRequest } from "@/modules/approvals/approval-service";
 import { receivePurchaseOrder } from "@/modules/procurement/goods-receipts";
 import { seedStarterChartOfAccounts } from "./general-ledger";
+import { getWithholdingLiabilityReconciliation } from "./withholding-reconciliation";
 import { createSupplierBillDraft, createWithholdingRemittance, getWithholdingCertificate, issueSupplierBill, issueWithholdingCertificate, listAccountsPayable, listOutstandingWithholding, listWithholdingCertificates, recordSupplierPayment } from "./accounts-payable";
 
 const organizationIds: string[] = [];
@@ -100,6 +101,12 @@ describe("accounts payable and GRNI clearing", () => {
     expect(remittanceJournal.lines.find((line) => line.account.code === "1000")?.credit.toString()).toBe("200");
     await createWithholdingRemittance(tenant, { remittanceNumber: "WHT-REM-2", authority: "Tax authority", currency: "NGN", paidAt: "2026-12-21", allocations: [{ supplierPaymentId: withheldPayment.id, amount: "290" }] });
     expect(await listOutstandingWithholding(tenant)).toHaveLength(0);
+    const withholdingReconciliation = await getWithholdingLiabilityReconciliation(tenant, { from: new Date("2026-12-01T00:00:00.000Z"), to: new Date("2026-12-31T00:00:00.000Z"), currency: "NGN" });
+    expect(withholdingReconciliation.ledgerDeductions.toString()).toBe("490");
+    expect(withholdingReconciliation.ledgerRemittances.toString()).toBe("490");
+    expect(withholdingReconciliation.movementVariance.toString()).toBe("0");
+    expect(withholdingReconciliation.closingBalanceVariance.toString()).toBe("0");
+    expect(withholdingReconciliation.isReconciled).toBe(true);
     await expect(createWithholdingRemittance(tenant, { remittanceNumber: "WHT-REM-3", authority: "Tax authority", currency: "NGN", paidAt: "2026-12-22", allocations: [{ supplierPaymentId: withheldPayment.id, amount: "0.0001" }] })).rejects.toThrow("unremitted withholding balance");
 
     const advance = await recordSupplierPayment(tenant, { supplierId: supplier.id, paymentNumber: "PAY-AP-2", amount: "500", currency: "NGN", paymentMethod: "BANK_TRANSFER", paidAt: "2026-12-19" });
