@@ -71,15 +71,17 @@ export async function createJournalEntry(tenant: TenantContext, input: CreateJou
   if (!description || description.length > 500) throw new Error("Journal description must contain between 1 and 500 characters.");
   if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input.postingDate) || !Number.isFinite(postingDate.getTime()) || postingDate.toISOString().slice(0, 10) !== input.postingDate) throw new Error("Posting date must be a valid calendar date in YYYY-MM-DD format.");
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must be a three-letter ISO currency code.");
-  if (Boolean(input.sourceType) !== Boolean(input.sourceId)) throw new Error("Source type and source ID must be supplied together.");
+  const sourceType = input.sourceType?.trim() || null;
+  const sourceId = input.sourceId?.trim() || null;
+  if (Boolean(sourceType) !== Boolean(sourceId)) throw new Error("Source type and source ID must be supplied together.");
   const lines = normalizedLines(input.lines);
   const accountIds = [...new Set(lines.map((line) => line.accountId))];
   try {
     return await prisma.$transaction(async (tx) => {
       const accounts = await tx.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, id: { in: accountIds }, isActive: true }, select: { id: true } });
       if (accounts.length !== accountIds.length) throw new Error("Every journal account must be active and belong to this organization.");
-      const entry = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber, sourceType: input.sourceType?.trim() || null, sourceId: input.sourceId?.trim() || null, description, postingDate, currency, createdByUserId: tenant.userId, lines: { create: lines.map((line) => ({ accountId: line.accountId, lineNumber: line.lineNumber, debit: line.debit, credit: line.credit, description: line.description })) } }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
-      await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_draft_created", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber, currency, lineCount: lines.length, sourceType: input.sourceType || null, sourceId: input.sourceId || null } } });
+      const entry = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber, sourceType, sourceId, description, postingDate, currency, createdByUserId: tenant.userId, lines: { create: lines.map((line) => ({ accountId: line.accountId, lineNumber: line.lineNumber, debit: line.debit, credit: line.credit, description: line.description })) } }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
+      await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_draft_created", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber, currency, lineCount: lines.length, sourceType, sourceId } } });
       return entry;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   } catch (error) {
