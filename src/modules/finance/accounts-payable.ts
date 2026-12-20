@@ -18,7 +18,7 @@ export type CreateSupplierBillInput = {
 
 function parseDateOnly(value: string, label: string): Date {
   const date = new Date(value + "T00:00:00.000Z");
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
     throw new Error(label + " must be a valid calendar date in YYYY-MM-DD format.");
   }
   return date;
