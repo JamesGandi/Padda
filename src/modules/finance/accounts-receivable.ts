@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { postOperationalJournal } from "@/modules/finance/general-ledger";
+import { calculateReceivableAging } from "./receivables-aging";
 
 export type RecordCustomerPaymentInput = { customerId: string; paymentNumber: string; amount: string; currency?: string; paymentMethod: string; reference?: string; receivedAt?: string; notes?: string; allocations: Array<{ invoiceId: string; amount: string }> };
 
@@ -83,8 +84,11 @@ export async function listCustomerPayments(tenant: TenantContext) {
 export async function listAccountsReceivable(tenant: TenantContext) {
   assertPermission(tenant, PERMISSIONS.financeRead);
   const invoices = await prisma.salesInvoice.findMany({ where: { organizationId: tenant.organizationId, status: { in: [SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID, SalesInvoiceStatus.PAID] } }, include: { customer: { select: { id: true, code: true, name: true } }, allocations: true }, orderBy: [{ dueDate: "asc" }, { issueDate: "asc" }], take: 500 });
+  const asOf = new Date();
   return invoices.map((invoice) => {
     const paid = invoice.allocations.reduce((sum, allocation) => sum.plus(allocation.amount), new Prisma.Decimal(0));
-    return { ...invoice, paidAmount: paid, outstandingAmount: invoice.total.minus(paid), isOverdue: invoice.status !== SalesInvoiceStatus.PAID && Boolean(invoice.dueDate && invoice.dueDate.getTime() < Date.now()) };
+    const outstandingAmount = invoice.total.minus(paid);
+    const aging = calculateReceivableAging({ outstandingAmount, dueDate: invoice.dueDate, asOf });
+    return { ...invoice, paidAmount: paid, outstandingAmount, ...aging, isOverdue: aging.daysPastDue > 0 };
   });
 }
