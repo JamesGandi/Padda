@@ -28,11 +28,13 @@ export async function recordCustomerPaymentAction(formData: FormData): Promise<v
 
 export async function allocateCustomerPaymentAction(formData: FormData): Promise<void> {
   const paymentId = String(formData.get("paymentId") ?? "").trim();
+  const applicationId = String(formData.get("applicationId") ?? "").trim();
   const invoiceId = String(formData.get("invoiceId") ?? "").trim();
   const amount = String(formData.get("amount") ?? "");
   try {
     await allocateCustomerPayment(await requireTenantContext(), {
       paymentId,
+      applicationId,
       allocations: [{ invoiceId, amount }],
     });
   } catch (error) {
