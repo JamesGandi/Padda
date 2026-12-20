@@ -144,7 +144,7 @@ export async function completeBankReconciliation(tenant: TenantContext, reconcil
   return prisma.$transaction(async (tx) => {
     const session = await tx.bankReconciliation.findFirst({
       where: { id: reconciliationId, organizationId: tenant.organizationId },
-      include: { transactions: { select: { id: true, amount: true, direction: true, status: true } } },
+      include: { bankAccount: { select: { accountId: true, currency: true } }, transactions: { select: { id: true, amount: true, direction: true, status: true } } },
     });
     if (!session) throw new Error("Reconciliation session not found.");
     if (session.status !== "OPEN") throw new Error("Reconciliation session is already completed.");
