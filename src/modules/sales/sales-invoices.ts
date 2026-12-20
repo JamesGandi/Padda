@@ -105,10 +105,26 @@ export async function issueSalesInvoice(tenant: TenantContext, invoiceId: string
       if (line.quantity.gt(dispatchLine.quantity.minus(billed._sum.quantity ?? new Prisma.Decimal(0)))) throw new Error("Invoice quantity exceeds dispatched quantity not yet invoiced.");
     }
     const now = new Date();
-    const revenue = invoice.lines.reduce((sum, line) => sum.plus(line.subtotal), new Prisma.Decimal(0));
-    const tax = invoice.lines.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
+    const issuedLines = [];
+    for (const line of invoice.lines) {
+      if (!line.taxCodeId) { issuedLines.push(line); continue; }
+      const rates = await tx.taxRate.findMany({
+        where: { organizationId: tenant.organizationId, taxCodeId: line.taxCodeId, effectiveFrom: { lte: now }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: now } }] },
+        orderBy: { effectiveFrom: "desc" }, take: 2,
+      });
+      if (rates.length !== 1) throw new Error(rates.length ? "Configured tax code has overlapping effective rates on invoice issue date." : "Configured tax code has no effective rate on invoice issue date.");
+      const calculated = calculateTax({ amount: line.subtotal.toString(), rate: rates[0].rate.toString() });
+      issuedLines.push(await tx.salesInvoiceLine.update({
+        where: { id: line.id },
+        data: { taxRate: rates[0].rate, taxAmount: calculated.tax, total: line.subtotal.plus(calculated.tax) },
+      }));
+    }
+    const revenue = issuedLines.reduce((sum, line) => sum.plus(line.subtotal), new Prisma.Decimal(0));
+    const tax = issuedLines.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
+    const invoiceTotal = money(revenue.plus(tax));
+    await tx.salesInvoice.update({ where: { id: invoice.id }, data: { subtotal: money(revenue), taxTotal: money(tax), total: invoiceTotal } });
     const journalLines: Array<{ accountCode: string; mappingKey?: string; debit?: Prisma.Decimal; credit?: Prisma.Decimal; description?: string }> = [
-      { accountCode: "1100", mappingKey: "ACCOUNTS_RECEIVABLE", debit: invoice.total, description: "Customer receivable" },
+      { accountCode: "1100", mappingKey: "ACCOUNTS_RECEIVABLE", debit: invoiceTotal, description: "Customer receivable" },
       { accountCode: "4000", mappingKey: "SALES_REVENUE", credit: revenue, description: "Sales revenue" },
     ];
     if (tax.gt(0)) journalLines.push({ accountCode: "2100", mappingKey: "OUTPUT_TAX_PAYABLE", credit: tax, description: "Output tax payable" });
@@ -123,7 +139,7 @@ export async function issueSalesInvoice(tenant: TenantContext, invoiceId: string
     });
     const issued = await tx.salesInvoice.updateMany({ where: { id: invoice.id, organizationId: tenant.organizationId, status: SalesInvoiceStatus.DRAFT }, data: { status: SalesInvoiceStatus.ISSUED, issueDate: now, issuedAt: now } });
     if (issued.count !== 1) throw new Error("Invoice was changed by another request. Refresh and retry.");
-    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "sales.invoice.issued", entityType: "SalesInvoice", entityId: invoice.id, metadata: { invoiceNumber: invoice.invoiceNumber, customerId: invoice.customerId, total: invoice.total.toString(), currency: invoice.currency } } });
+    await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "sales.invoice.issued", entityType: "SalesInvoice", entityId: invoice.id, metadata: { invoiceNumber: invoice.invoiceNumber, customerId: invoice.customerId, total: invoiceTotal.toString(), currency: invoice.currency } } });
     return tx.salesInvoice.findFirstOrThrow({ where: { id: invoice.id, organizationId: tenant.organizationId }, include: { customer: true, lines: true } });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
 }
