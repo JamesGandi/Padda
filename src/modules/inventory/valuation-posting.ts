@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { valueIssue, valueReceipt } from "./valuation-calculations";
+import { postOperationalJournal } from "@/modules/finance/general-ledger";
 
 
 function parseInventoryDecimal(value: string, label: string): Prisma.Decimal {
@@ -198,6 +199,18 @@ export async function postValuedStockMovement(
             value: allocation.value,
           })),
         });
+        if (input.type === StockMovementType.ADJUSTMENT_OUT && !valueDelta.isZero()) {
+          const adjustmentValue = valueDelta.abs();
+          await postOperationalJournal(tx, tenant, {
+            journalNumber: ("IA-" + movement.id).slice(0, 64),
+            sourceType: "STOCK_ADJUSTMENT", sourceId: movement.id,
+            description: input.note?.trim() || "Inventory adjustment", postingDate: occurredAt, currency: organization.currency,
+            lines: [
+              { accountCode: "5100", mappingKey: "INVENTORY_ADJUSTMENT_LOSS", debit: adjustmentValue, description: "Inventory adjustment loss" },
+              { accountCode: "1200", mappingKey: "INVENTORY", credit: adjustmentValue, description: "Inventory adjustment decrease" },
+            ],
+          });
+        }
         await tx.auditEvent.create({
           data: {
             organizationId: tenant.organizationId,
@@ -270,6 +283,24 @@ export async function postValuedStockMovement(
         occurredAt,
       },
     });
+    if ((input.type === StockMovementType.ADJUSTMENT_IN || input.type === StockMovementType.ADJUSTMENT_OUT) && !valueDelta.isZero()) {
+      const adjustmentValue = valueDelta.abs();
+      await postOperationalJournal(tx, tenant, {
+        journalNumber: ("IA-" + movement.id).slice(0, 64),
+        sourceType: "STOCK_ADJUSTMENT", sourceId: movement.id,
+        description: input.note?.trim() || "Inventory adjustment", postingDate: occurredAt, currency: organization.currency,
+        lines: input.type === StockMovementType.ADJUSTMENT_IN
+          ? [
+              { accountCode: "1200", mappingKey: "INVENTORY", debit: adjustmentValue, description: "Inventory adjustment increase" },
+              { accountCode: "4100", mappingKey: "INVENTORY_ADJUSTMENT_GAIN", credit: adjustmentValue, description: "Inventory adjustment gain" },
+            ]
+          : [
+              { accountCode: "5100", mappingKey: "INVENTORY_ADJUSTMENT_LOSS", debit: adjustmentValue, description: "Inventory adjustment loss" },
+              { accountCode: "1200", mappingKey: "INVENTORY", credit: adjustmentValue, description: "Inventory adjustment decrease" },
+            ],
+      });
+    }
+
     await tx.auditEvent.create({
       data: {
         organizationId: tenant.organizationId,
@@ -652,6 +683,24 @@ export async function postValuedStockReconciliation(
         })),
       });
     }
+    if (!valueDelta.isZero()) {
+      const adjustmentValue = valueDelta.abs();
+      await postOperationalJournal(tx, tenant, {
+        journalNumber: ("IR-" + movement.id).slice(0, 64),
+        sourceType: "STOCK_RECONCILIATION", sourceId: movement.id,
+        description: input.note?.trim() || "Physical stock reconciliation", postingDate: occurredAt, currency: organization.currency,
+        lines: difference.isPositive()
+          ? [
+              { accountCode: "1200", mappingKey: "INVENTORY", debit: adjustmentValue, description: "Physical count surplus" },
+              { accountCode: "4100", mappingKey: "INVENTORY_ADJUSTMENT_GAIN", credit: adjustmentValue, description: "Inventory count gain" },
+            ]
+          : [
+              { accountCode: "5100", mappingKey: "INVENTORY_ADJUSTMENT_LOSS", debit: adjustmentValue, description: "Physical count shortage" },
+              { accountCode: "1200", mappingKey: "INVENTORY", credit: adjustmentValue, description: "Inventory count decrease" },
+            ],
+      });
+    }
+
     await tx.auditEvent.create({
       data: {
         organizationId: tenant.organizationId, actorUserId: tenant.userId,
