@@ -7,7 +7,6 @@ export function calculateReceivableAging(input: {
   dueDate: Date | null;
   asOf?: Date;
 }) {
-  const zero = new Prisma.Decimal(0);
   if (input.outstandingAmount.lte(0)) {
     return { daysPastDue: 0, bucket: "SETTLED" as const };
   }
