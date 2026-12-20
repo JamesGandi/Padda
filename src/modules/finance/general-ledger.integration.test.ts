@@ -70,7 +70,37 @@ describe("general ledger foundation", () => {
     expect((await listLedgerAccountMappings(tenant)).find((mapping) => mapping.key === "CASH")?.account.id).toBe(customCash.id);
     await expect(setLedgerAccountMapping(tenant, "CASH", revenue.id)).rejects.toThrow("wrong account type");
     await expect(setLedgerAccountMapping(tenant, "UNKNOWN_MAPPING", customCash.id)).rejects.toThrow("Unsupported");
-    expect(await listJournalEntries(tenant)).toHaveLength(3);
+    const operationalSourceId = randomUUID();
+    const operationalInput = {
+      journalNumber: "OP-VALID-001",
+      sourceType: "TEST_OPERATIONAL",
+      sourceId: operationalSourceId,
+      description: "Validated operational posting",
+      postingDate: new Date("2026-12-19T12:00:00.000Z"),
+      currency: "NGN",
+      lines: [
+        { accountCode: "1000", debit: new Prisma.Decimal("10.1234") },
+        { accountCode: "4000", credit: new Prisma.Decimal("10.1234") },
+      ],
+    };
+    const operationalJournal = await prisma.$transaction((tx) => postOperationalJournal(tx, tenant, operationalInput));
+    expect(operationalJournal.status).toBe("POSTED");
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.operational_journal_posted", entityId: operationalJournal.id } })).toBe(1);
+    const retriedOperationalJournal = await prisma.$transaction((tx) => postOperationalJournal(tx, tenant, operationalInput));
+    expect(retriedOperationalJournal.id).toBe(operationalJournal.id);
+    await expect(prisma.$transaction((tx) => postOperationalJournal(tx, tenant, {
+      ...operationalInput, journalNumber: "OP-NEGATIVE", sourceId: randomUUID(),
+      lines: [{ accountCode: "1000", debit: new Prisma.Decimal("-1") }, { accountCode: "4000", credit: new Prisma.Decimal("-1") }],
+    }))).rejects.toThrow("finite, non-negative");
+    await expect(prisma.$transaction((tx) => postOperationalJournal(tx, tenant, {
+      ...operationalInput, journalNumber: "OP-BOTH-SIDES", sourceId: randomUUID(),
+      lines: [{ accountCode: "1000", debit: new Prisma.Decimal("10"), credit: new Prisma.Decimal("1") }, { accountCode: "4000", credit: new Prisma.Decimal("9") }],
+    }))).rejects.toThrow("either a debit or a credit");
+    await expect(prisma.$transaction((tx) => postOperationalJournal(tx, tenant, {
+      ...operationalInput, journalNumber: "OP-PRECISION", sourceId: randomUUID(),
+      lines: [{ accountCode: "1000", debit: new Prisma.Decimal("10.00001") }, { accountCode: "4000", credit: new Prisma.Decimal("10.00001") }],
+    }))).rejects.toThrow("four decimal places");
+    expect(await listJournalEntries(tenant)).toHaveLength(4);
     await expect(listJournalEntries({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_posted", entityId: journal.id } })).toBe(1);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_reversed", entityId: journal.id } })).toBe(1);
