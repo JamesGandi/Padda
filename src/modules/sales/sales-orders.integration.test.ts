@@ -82,7 +82,9 @@ describe("sales order foundation", () => {
     expect(endingBalance.inventoryValue.toString()).toBe("100");
     await expect(dispatchSalesOrder(tenant, { salesOrderId: second.id, dispatchNumber: "DN-003", lines: [{ salesOrderLineId: confirmedSecond.lines[0].id, quantity: "1" }] })).rejects.toThrow("Only confirmed sales orders can be dispatched.");
     const dispatchLine = finalDispatch.lines[0];
-    const firstInvoice = await createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-001", dueDate: "2027-01-15", lines: [{ dispatchLineId: dispatchLine.id, quantity: "1", taxRate: "7.5" }] });
+    const taxCode = await prisma.taxCode.create({ data: { organizationId: organization.id, code: "VAT-TEST", name: "Test VAT", jurisdiction: "Test jurisdiction", taxType: "VAT" } });
+    await prisma.taxRate.create({ data: { organizationId: organization.id, taxCodeId: taxCode.id, rate: "7.5", effectiveFrom: new Date("2020-01-01T00:00:00.000Z") } });
+    const firstInvoice = await createSalesInvoiceDraft(tenant, { salesOrderId: second.id, invoiceNumber: "INV-001", dueDate: "2027-01-15", lines: [{ dispatchLineId: dispatchLine.id, quantity: "1", taxCodeId: taxCode.id }] });
     expect(firstInvoice.status).toBe("DRAFT");
     expect(firstInvoice.subtotal.toString()).toBe("10");
     expect(firstInvoice.taxTotal.toString()).toBe("0.75");
