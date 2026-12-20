@@ -16,6 +16,8 @@ export async function createBankAccountAction(formData: FormData): Promise<void>
       currency: String(formData.get("currency") ?? "NGN"),
       accountId: String(formData.get("accountId") ?? ""),
       openingBalance: String(formData.get("openingBalance") ?? "0"),
+      openingBalanceDate: String(formData.get("openingBalanceDate") ?? ""),
+      openingBalanceOffsetAccountId: String(formData.get("openingBalanceOffsetAccountId") ?? ""),
     });
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/banking?error=forbidden");
