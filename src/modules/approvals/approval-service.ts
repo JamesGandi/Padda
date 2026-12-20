@@ -275,6 +275,35 @@ export async function decideApprovalRequest(
         },
       });
     }
+    if (request.subjectType === "FISCAL_YEAR_CLOSE" && nextStatus === "REJECTED") {
+      const fiscalYear = await tx.fiscalYear.findFirst({
+        where: { id: request.subjectId, organizationId: tenant.organizationId, status: "CLOSING" },
+        select: { id: true, name: true, closingJournalEntryId: true },
+      });
+      if (!fiscalYear || !fiscalYear.closingJournalEntryId) {
+        throw new Error("The fiscal year linked to this approval is no longer awaiting closure.");
+      }
+      const draft = await tx.journalEntry.findFirst({
+        where: { id: fiscalYear.closingJournalEntryId, organizationId: tenant.organizationId, status: "DRAFT", sourceType: "FISCAL_YEAR_CLOSE", sourceId: fiscalYear.id },
+        select: { id: true },
+      });
+      if (!draft) throw new Error("The fiscal-year closing draft is no longer available.");
+      await tx.journalEntry.delete({ where: { organizationId_id: { organizationId: tenant.organizationId, id: draft.id } } });
+      await tx.fiscalYear.update({
+        where: { organizationId_id: { organizationId: tenant.organizationId, id: fiscalYear.id } },
+        data: { status: "OPEN", closingJournalEntryId: null, closedAt: null, closedByUserId: null },
+      });
+      await tx.auditEvent.create({
+        data: {
+          organizationId: tenant.organizationId,
+          actorUserId: tenant.userId,
+          action: "finance.fiscal_year.closing_rejected",
+          entityType: "FiscalYear",
+          entityId: fiscalYear.id,
+          metadata: { approvalRequestId: request.id, deletedDraftJournalId: draft.id },
+        },
+      });
+    }
     if (request.subjectType === "EXPENSE" && nextStatus !== "PENDING") {
       const expenseStatus = nextStatus === "APPROVED" ? "APPROVED" : "REJECTED";
       const expense = await tx.expense.findFirst({
