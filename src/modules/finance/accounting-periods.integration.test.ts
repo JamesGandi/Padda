@@ -5,6 +5,8 @@ import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { createAccountingPeriod, closeAccountingPeriod, reopenAccountingPeriod, generateFiscalYearPeriods, getAccountingPeriodCloseReadiness, getFiscalYearCloseReadiness, getFiscalYearClosingPreview, listFiscalYears } from "./accounting-periods";
 import { createJournalEntry, createLedgerAccount, postJournalEntry, setLedgerAccountMapping } from "./general-ledger";
+import { createFiscalYearClosingDraft } from "./fiscal-year-closing";
+import { decideApprovalRequest } from "@/modules/approvals/approval-service";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -78,4 +80,51 @@ describe("accounting period controls", () => {
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.accounting_period.closed", entityId: period.id } })).toBe(1);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.accounting_period.reopened", entityId: period.id } })).toBe(1);
   });
+  it("routes a fiscal-year closing draft through approval and closes atomically on posting", async () => {
+    const suffix = randomUUID();
+    const requester = await prisma.user.create({ data: { email: "fy-requester-" + suffix + "@example.invalid" } });
+    const approver = await prisma.user.create({ data: { email: "fy-approver-" + suffix + "@example.invalid" } });
+    userIds.push(requester.id, approver.id);
+    const organization = await prisma.organization.create({ data: { name: "Fiscal close tenant", slug: "fy-close-" + suffix } });
+    organizationIds.push(organization.id);
+    const requesterMembership = await prisma.membership.create({ data: { organizationId: organization.id, userId: requester.id, status: "ACTIVE" } });
+    const approverMembership = await prisma.membership.create({ data: { organizationId: organization.id, userId: approver.id, status: "ACTIVE" } });
+    const requesterTenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: requester.id, membershipId: requesterMembership.id, permissions: new Set([PERMISSIONS.ledgerRead, PERMISSIONS.ledgerManage]) };
+    const approverTenant: TenantContext = { organizationId: organization.id, organizationName: organization.name, organizationSlug: organization.slug, userId: approver.id, membershipId: approverMembership.id, permissions: new Set([PERMISSIONS.approvalsDecide]) };
+
+    const generated = await generateFiscalYearPeriods(requesterTenant, { fiscalYearName: "FY Close Test", startDate: "2026-04-01" });
+    const cash = await createLedgerAccount(requesterTenant, { code: "1000", name: "Cash", type: "ASSET" });
+    const revenue = await createLedgerAccount(requesterTenant, { code: "4100", name: "Revenue", type: "REVENUE" });
+    const expense = await createLedgerAccount(requesterTenant, { code: "6100", name: "Expense", type: "EXPENSE" });
+    const retained = await createLedgerAccount(requesterTenant, { code: "3100", name: "Retained earnings", type: "EQUITY" });
+    await setLedgerAccountMapping(requesterTenant, "RETAINED_EARNINGS", retained.id);
+    const income = await createJournalEntry(requesterTenant, { journalNumber: "FY-CLOSE-REV", postingDate: "2026-04-10", description: "Revenue", lines: [{ accountId: cash.id, debit: "800" }, { accountId: revenue.id, credit: "800" }] });
+    await postJournalEntry(requesterTenant, income.id);
+    const cost = await createJournalEntry(requesterTenant, { journalNumber: "FY-CLOSE-EXP", postingDate: "2026-04-12", description: "Expense", lines: [{ accountId: expense.id, debit: "300" }, { accountId: cash.id, credit: "300" }] });
+    await postJournalEntry(requesterTenant, cost.id);
+
+    for (const period of generated.periods) {
+      const persisted = await prisma.accountingPeriod.findFirstOrThrow({ where: { organizationId: organization.id, fiscalYearId: generated.fiscalYear.id, startDate: period.startDate } });
+      await closeAccountingPeriod(requesterTenant, persisted.id);
+    }
+    const workflow = await prisma.approvalWorkflow.create({
+      data: {
+        organizationId: organization.id,
+        name: "Fiscal year close approval",
+        subjectType: "FISCAL_YEAR_CLOSE",
+        steps: { create: [{ stepOrder: 1, name: "Finance approver", approverMembershipId: approverMembership.id }] },
+      },
+    });
+    const draft = await createFiscalYearClosingDraft(requesterTenant, { fiscalYearId: generated.fiscalYear.id, journalNumber: "FY-CLOSE-JE-001" });
+    expect(draft.status).toBe("DRAFT");
+    expect(await prisma.fiscalYear.findFirstOrThrow({ where: { id: generated.fiscalYear.id } })).toMatchObject({ status: "CLOSING", closingJournalEntryId: draft.id });
+    const request = await prisma.approvalRequest.findFirstOrThrow({ where: { organizationId: organization.id, subjectType: "FISCAL_YEAR_CLOSE", subjectId: generated.fiscalYear.id, workflowId: workflow.id } });
+    await expect(postJournalEntry(requesterTenant, draft.id)).rejects.toThrow("final workflow approval");
+    await decideApprovalRequest(approverTenant, request.id, { decision: "APPROVE", comment: "Reviewed and approved." });
+    const posted = await postJournalEntry(requesterTenant, draft.id);
+    expect(posted.status).toBe("POSTED");
+    expect(await prisma.fiscalYear.findFirstOrThrow({ where: { id: generated.fiscalYear.id } })).toMatchObject({ status: "CLOSED", closingJournalEntryId: draft.id });
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.fiscal_year.closed", entityId: generated.fiscalYear.id } })).toBe(1);
+  });
+
 });
