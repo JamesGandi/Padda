@@ -75,8 +75,9 @@ export async function createSupplierBillDraft(tenant: TenantContext, input: Crea
       let taxAmount = new Prisma.Decimal(0);
       let taxRecoverable = false;
       if (item.taxCodeId) {
-        const code = await tx.taxCode.findFirst({ where: { id: item.taxCodeId, organizationId: tenant.organizationId, isActive: true }, select: { id: true, isRecoverable: true } });
+        const code = await tx.taxCode.findFirst({ where: { id: item.taxCodeId, organizationId: tenant.organizationId, isActive: true }, select: { id: true, isRecoverable: true, taxType: true } });
         if (!code) throw new Error("Active tax code not found in this organization.");
+        if (code.taxType === "WITHHOLDING") throw new Error("Withholding tax cannot be applied as supplier input tax; use the withholding workflow.");
         const rates = await tx.taxRate.findMany({ where: { organizationId: tenant.organizationId, taxCodeId: code.id, effectiveFrom: { lte: issueDate }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: issueDate } }] }, orderBy: { effectiveFrom: "desc" }, take: 2 });
         if (rates.length !== 1) throw new Error(rates.length ? "Tax configuration contains overlapping effective rates." : "No tax rate is effective for the supplier bill date.");
         const calculated = calculateTax({ amount: lineSubtotal.toString(), rate: rates[0].rate.toString() });
