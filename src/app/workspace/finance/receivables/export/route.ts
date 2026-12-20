@@ -35,7 +35,7 @@ export async function GET() {
       invoice.paidAmount.toFixed(2),
       invoice.outstandingAmount.toFixed(2),
       String(invoice.daysPastDue),
-      invoice.agingBucket,
+      invoice.bucket,
       invoice.status,
     ]);
   }
