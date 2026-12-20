@@ -1,7 +1,7 @@
 import { Prisma } from "@prisma/client";
 
 export type WithholdingLedgerLine = { debit: Prisma.Decimal; credit: Prisma.Decimal; postingDate: Date; sourceType: string | null };
-export type WithholdingSubledgerPayment = { withholdingAmount: Prisma.Decimal; paidAt: Date; remitted: Prisma.Decimal };
+export type WithholdingSubledgerPayment = { withholdingAmount: Prisma.Decimal; paidAt: Date; remittedBefore: Prisma.Decimal };
 export type WithholdingSubledgerRemittance = { amount: Prisma.Decimal; paidAt: Date };
 
 export function calculateWithholdingLiabilityReconciliation(input: {
@@ -24,7 +24,7 @@ export function calculateWithholdingLiabilityReconciliation(input: {
   const expectedMovement = ledgerDeductions.minus(ledgerRemittances);
   const movementVariance = ledgerMovement.minus(expectedMovement);
   const openingSubledgerBalance = input.payments.filter((payment) => payment.paidAt < input.from)
-    .reduce((sum, payment) => sum.plus(payment.withholdingAmount).minus(payment.remitted), zero);
+    .reduce((sum, payment) => sum.plus(payment.withholdingAmount).minus(payment.remittedBefore), zero);
   const periodSubledgerDeductions = input.payments.filter((payment) => inRange(payment.paidAt))
     .reduce((sum, payment) => sum.plus(payment.withholdingAmount), zero);
   const periodSubledgerRemittances = input.remittances.filter((remittance) => inRange(remittance.paidAt))
