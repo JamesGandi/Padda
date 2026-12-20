@@ -34,9 +34,10 @@ describe("bank account and statement management", () => {
     };
     await seedStarterChartOfAccounts(tenant);
     const cash = await prisma.chartOfAccount.findFirstOrThrow({ where: { organizationId: organization.id, code: "1000" } });
-    const account = await createBankAccount(tenant, { name: "Operating", bankName: "Test Bank", accountNumberLast4: "1234", currency: "NGN", accountId: cash.id, openingBalance: "1000" });
+    await expect(createBankAccount(tenant, { name: "Unposted opening balance", bankName: "Test Bank", accountNumberLast4: "1234", currency: "NGN", accountId: cash.id, openingBalance: "1000" })).rejects.toThrow("cannot be saved until it can be posted to the general ledger");
+    const account = await createBankAccount(tenant, { name: "Operating", bankName: "Test Bank", accountNumberLast4: "1234", currency: "NGN", accountId: cash.id, openingBalance: "0" });
     expect(account.currency).toBe("NGN");
-    expect(account.openingBalance.toString()).toBe("1000");
+    expect(account.openingBalance.toString()).toBe("0");
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.bank_account.created", entityId: account.id } })).toBe(1);
     await expect(createBankReconciliation(tenant, { bankAccountId: account.id, periodStart: "2026-11-20", periodEnd: "2026-11-21", openingBalance: "1000.00001", closingBalance: "1000" })).rejects.toThrow("four decimal places");
     await expect(createBankReconciliation(tenant, { bankAccountId: account.id, periodStart: "2026-02-30", periodEnd: "2026-03-01", openingBalance: "1000", closingBalance: "1000" })).rejects.toThrow("real calendar dates");
