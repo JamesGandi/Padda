@@ -119,10 +119,13 @@ describe("sales order foundation", () => {
     await allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, allocations: [{ invoiceId: balanceInvoice.id, amount: "2" }] });
     const appliedPayment = await allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, allocations: [{ invoiceId: balanceInvoice.id, amount: "2" }] });
     expect(appliedPayment.allocations.reduce((sum, allocation) => sum + Number(allocation.amount), 0)).toBe(4);
-    const applicationJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "CUSTOMER_PAYMENT_ALLOCATION" }, include: { lines: { include: { account: true } } } });
-    expect(applicationJournal.status).toBe("POSTED");
-    expect(applicationJournal.lines.find((line) => line.account.code === "2300")?.debit.toString()).toBe("4");
-    expect(applicationJournal.lines.find((line) => line.account.code === "1100")?.credit.toString()).toBe("4");
+    const applicationJournals = await prisma.journalEntry.findMany({ where: { organizationId: organization.id, sourceType: "CUSTOMER_PAYMENT_ALLOCATION" }, include: { lines: { include: { account: true } } } });
+    expect(applicationJournals).toHaveLength(2);
+    expect(applicationJournals.every((journal) => journal.status === "POSTED")).toBe(true);
+    const advanceDebits = applicationJournals.flatMap((journal) => journal.lines).filter((line) => line.account.code === "2300").reduce((sum, line) => sum.plus(line.debit), new Prisma.Decimal(0));
+    const receivableCredits = applicationJournals.flatMap((journal) => journal.lines).filter((line) => line.account.code === "1100").reduce((sum, line) => sum.plus(line.credit), new Prisma.Decimal(0));
+    expect(advanceDebits.toString()).toBe("4");
+    expect(receivableCredits.toString()).toBe("4");
     await expect(recordCustomerPayment(tenant, { customerId: customer.id, paymentNumber: "RCPT-003", amount: "1", paymentMethod: "CASH", allocations: [{ invoiceId: firstInvoice.id, amount: "0.01" }] })).rejects.toThrow("Only issued or partially paid invoices can receive payments.");
     const receivables = await listAccountsReceivable(tenant);
     expect(receivables.find((invoice) => invoice.id === firstInvoice.id)?.outstandingAmount.toString()).toBe("0");
