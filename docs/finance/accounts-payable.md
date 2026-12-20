@@ -39,7 +39,7 @@ The workspace exposes withholding-code selection and shows the withheld amount i
 - GOODS_RECEIVED_NOT_INVOICED → starter account 2200
 - INPUT_TAX_RECOVERABLE → starter account 1300
 - ACCOUNTS_PAYABLE → starter account 2000
-- WITHHOLDING_TAX_PAYABLE → starter account 2500
+- WITHHOLDING_TAX_PAYABLE → starter account 2500 (seeded as a liability account and configurable in the general-ledger mapping workspace)
 - SUPPLIER_ADVANCES → starter account 1400
 - CASH → starter account 1000
 
