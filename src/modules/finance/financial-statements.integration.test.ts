@@ -55,27 +55,54 @@ describe("financial statement reporting", () => {
 
     const journals = [
       {
+        journalNumber: "REPORT-PRIOR-REVENUE-" + suffix,
+        description: "Prior-period revenue",
+        postingDate: "2025-12-31",
+        currency: "NGN",
+        lines: [{ accountId: cash.id, debit: "100" }, { accountId: revenue.id, credit: "100" }],
+      },
+      {
         journalNumber: "REPORT-CAPITAL-" + suffix,
         description: "Initial capital",
+        postingDate: "2026-06-15",
+        currency: "NGN",
         lines: [{ accountId: cash.id, debit: "1000" }, { accountId: capital.id, credit: "1000" }],
       },
       {
         journalNumber: "REPORT-SALE-" + suffix,
         description: "Sales revenue",
+        postingDate: "2026-06-15",
+        currency: "NGN",
         lines: [{ accountId: cash.id, debit: "800" }, { accountId: revenue.id, credit: "800" }],
       },
       {
         journalNumber: "REPORT-EXPENSE-" + suffix,
         description: "Operating expense",
+        postingDate: "2026-06-15",
+        currency: "NGN",
         lines: [{ accountId: expense.id, debit: "300" }, { accountId: cash.id, credit: "300" }],
+      },
+      {
+        journalNumber: "REPORT-FUTURE-REVENUE-" + suffix,
+        description: "Future-period revenue",
+        postingDate: "2027-01-01",
+        currency: "NGN",
+        lines: [{ accountId: cash.id, debit: "50" }, { accountId: revenue.id, credit: "50" }],
+      },
+      {
+        journalNumber: "REPORT-USD-REVENUE-" + suffix,
+        description: "Foreign-currency revenue",
+        postingDate: "2026-06-15",
+        currency: "USD",
+        lines: [{ accountId: cash.id, debit: "999" }, { accountId: revenue.id, credit: "999" }],
       },
     ];
 
     for (const journal of journals) {
       const draft = await createJournalEntry(tenant, {
         ...journal,
-        postingDate: "2026-06-15",
-        currency: "NGN",
+        postingDate: journal.postingDate,
+        currency: journal.currency,
       });
       await postJournalEntry(tenant, draft.id);
     }
@@ -87,10 +114,11 @@ describe("financial statement reporting", () => {
     });
 
     expect(report.totalRevenue.toFixed(2)).toBe("800.00");
+    expect(report.unclosedEarnings.toFixed(2)).toBe("600.00");
     expect(report.totalExpenses.toFixed(2)).toBe("300.00");
     expect(report.periodProfit.toFixed(2)).toBe("500.00");
-    expect(report.totalAssets.toFixed(2)).toBe("1500.00");
-    expect(report.equityIncludingEarnings.toFixed(2)).toBe("1500.00");
+    expect(report.totalAssets.toFixed(2)).toBe("1600.00");
+    expect(report.equityIncludingEarnings.toFixed(2)).toBe("1600.00");
     expect(report.balanceSheetDifference.toFixed(2)).toBe("0.00");
   });
 
