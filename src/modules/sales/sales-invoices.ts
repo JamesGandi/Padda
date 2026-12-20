@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
 import { postOperationalJournal } from "@/modules/finance/general-ledger";
+import { calculateTax } from "@/modules/finance/tax-calculations";
 
 async function withSerializableRetry<T>(operation: () => Promise<T>, maxAttempts = 3): Promise<T> {
   for (let attempt = 1; ; attempt += 1) {
@@ -18,7 +19,7 @@ export type CreateSalesInvoiceInput = {
   salesOrderId: string;
   invoiceNumber: string;
   dueDate?: string;
-  lines: Array<{ dispatchLineId: string; quantity: string; taxRate?: string }>;
+  lines: Array<{ dispatchLineId: string; quantity: string; taxRate?: string; taxCodeId?: string }>;
 };
 
 function money(value: Prisma.Decimal) { return value.toDecimalPlaces(4, Prisma.Decimal.ROUND_HALF_UP); }
@@ -34,7 +35,8 @@ export async function createSalesInvoiceDraft(tenant: TenantContext, input: Crea
     const taxRate = new Prisma.Decimal(line.taxRate ?? "0");
     if (!quantity.isFinite() || quantity.lte(0) || quantity.decimalPlaces() > 4) throw new Error("Invoice quantity must be positive and have no more than four decimal places.");
     if (!taxRate.isFinite() || taxRate.lt(0) || taxRate.gt(100) || taxRate.decimalPlaces() > 4) throw new Error("Tax rate must be between 0 and 100 percent, with no more than four decimal places.");
-    return { dispatchLineId: line.dispatchLineId.trim(), quantity, taxRate };
+    if (line.taxCodeId && line.taxRate !== undefined) throw new Error("Choose a configured tax code or a manual legacy tax rate, not both.");
+    return { dispatchLineId: line.dispatchLineId.trim(), quantity, taxRate, taxCodeId: line.taxCodeId?.trim() || null };
   });
   if (new Set(requested.map((line) => line.dispatchLineId)).size !== requested.length) throw new Error("A dispatched line can appear only once on an invoice.");
   if (input.dueDate) { const parsedDueDate = new Date(input.dueDate + "T00:00:00.000Z"); if (!Number.isFinite(parsedDueDate.getTime()) || parsedDueDate.toISOString().slice(0, 10) !== input.dueDate) throw new Error("Due date must use a valid YYYY-MM-DD date."); }
@@ -46,6 +48,7 @@ export async function createSalesInvoiceDraft(tenant: TenantContext, input: Crea
       const organization = await tx.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } });
       if (!organization) throw new Error("Organization not found.");
       const lines = [];
+      const invoiceDate = new Date();
       for (const item of requested) {
         const dispatchLine = await tx.salesOrderDispatchLine.findFirst({
           where: { id: item.dispatchLineId, organizationId: tenant.organizationId, dispatch: { salesOrderId: order.id } },
@@ -59,8 +62,16 @@ export async function createSalesInvoiceDraft(tenant: TenantContext, input: Crea
         const remaining = dispatchLine.quantity.minus(billed._sum.quantity ?? new Prisma.Decimal(0));
         if (item.quantity.gt(remaining)) throw new Error("Invoice quantity exceeds dispatched quantity not yet invoiced.");
         const subtotal = money(item.quantity.mul(dispatchLine.salesOrderLine.unitPrice));
-        const taxAmount = money(subtotal.mul(item.taxRate).div(100));
-        lines.push({ organizationId: tenant.organizationId, salesOrderLineId: dispatchLine.salesOrderLineId, dispatchLineId: dispatchLine.id, description: dispatchLine.salesOrderLine.description, quantity: item.quantity, unitPrice: dispatchLine.salesOrderLine.unitPrice, subtotal, taxRate: item.taxRate, taxAmount, total: subtotal.plus(taxAmount) });
+        let appliedRate = item.taxRate;
+        if (item.taxCodeId) {
+          const taxCode = await tx.taxCode.findFirst({ where: { id: item.taxCodeId, organizationId: tenant.organizationId, isActive: true }, select: { id: true } });
+          if (!taxCode) throw new Error("Configured tax code not found or inactive.");
+          const rates = await tx.taxRate.findMany({ where: { organizationId: tenant.organizationId, taxCodeId: taxCode.id, effectiveFrom: { lte: invoiceDate }, OR: [{ effectiveTo: null }, { effectiveTo: { gte: invoiceDate } }] }, orderBy: { effectiveFrom: "desc" }, take: 2 });
+          if (rates.length !== 1) throw new Error(rates.length ? "Tax code has overlapping effective rates." : "No configured tax rate is effective today.");
+          appliedRate = rates[0].rate;
+        }
+        const calculated = calculateTax({ amount: subtotal.toString(), rate: appliedRate.toString() });
+        lines.push({ organizationId: tenant.organizationId, salesOrderLineId: dispatchLine.salesOrderLineId, dispatchLineId: dispatchLine.id, description: dispatchLine.salesOrderLine.description, quantity: item.quantity, unitPrice: dispatchLine.salesOrderLine.unitPrice, subtotal, taxRate: appliedRate, taxCodeId: item.taxCodeId, taxAmount: calculated.tax, total: subtotal.plus(calculated.tax) });
       }
       const subtotal = lines.reduce((sum, line) => sum.plus(line.subtotal), new Prisma.Decimal(0));
       const taxTotal = lines.reduce((sum, line) => sum.plus(line.taxAmount), new Prisma.Decimal(0));
