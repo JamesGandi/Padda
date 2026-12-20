@@ -42,10 +42,21 @@ Start as a **modular monolith** with clear domain boundaries. Avoid premature mi
 
 ## Development status
 
-The repository contains a web shell, tenant-aware organization and permission scaffolding, inventory ledger services, costing policy controls, FIFO / moving weighted-average valuation workflows, an opening-stock workflow and a tenant-scoped inventory valuation report. Receipt, issue, manual adjustment, inter-warehouse transfer and physical-count reconciliation paths post stock and valuation atomically. PostgreSQL-backed integration tests exercise both costing methods, transfers, issues and valuation report totals in CI. Personal experience preferences (Adaptive, Classic and Custom) are now persisted independently of organization membership. Verified Padda ID authentication, complete workspace and invitation lifecycle, reviewed deployable migrations, broader tenant-isolation and concurrency coverage, the People employee directory is implemented with tenant-scoped records, dedicated permissions and audited employment status changes; deeper HR workflows, remaining ERP modules and production hardening are still outstanding. Treat the current application as an early development build, not production software.
+The repository contains an early ERP implementation with tenant-aware organization and permission scaffolding, inventory ledger and costing workflows, sales and procurement foundations, finance and accounting workflows, employee directory foundations, and PostgreSQL integration tests.
+
+Important release gaps remain:
+- Production-ready identity lifecycle and verified-email delivery are not complete.
+- A reviewed, checked-in Prisma migration history does not yet exist. The current CI integration setup uses `prisma db push`; it does not validate production migration deployment.
+- A committed dependency lockfile is not present, so dependency installation is not yet fully reproducible.
+- CI runner execution is currently unreliable; recent jobs have failed before a runner was assigned. Passing tests and builds must not be assumed until a job actually executes.
+- Secure production document storage, notification delivery, API credentials, monitoring, backups and broader end-to-end/security validation remain outstanding.
+
+Padda is a development build and must not be used to hold production business data until these release gates are closed.
 
 ## Approved Phase 1 scope
 
-See [Padda Phase 1 — Foundation + Enterprise ERP](docs/product/phase-1-scope.md) for the approved feature scope, architecture decisions, delivery sequence and current implementation status.\n\n## Local development
+See [Padda Phase 1 — Foundation + Enterprise ERP](docs/product/phase-1-scope.md) for the approved feature scope, architecture decisions, delivery sequence and current implementation status.
+
+## Local development
 
 See the [inventory costing architecture](docs/architecture/inventory-costing.md) and [database migration guide](docs/database/migrations.md), along with the architecture and security documents, for implementation details and current constraints.
