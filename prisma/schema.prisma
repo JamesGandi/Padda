@@ -749,6 +749,8 @@ model SalesInvoiceLine {
   unitPrice          Decimal               @db.Decimal(18, 4)
   subtotal           Decimal               @db.Decimal(20, 4)
   taxRate            Decimal               @default(0) @db.Decimal(9, 4)
+  taxCodeId          String?
+  taxCode            TaxCode?              @relation(fields: [organizationId, taxCodeId], references: [organizationId, id], onDelete: Restrict)
   taxAmount          Decimal               @db.Decimal(20, 4)
   total              Decimal               @db.Decimal(20, 4)
   invoice            SalesInvoice          @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Cascade)
@@ -757,6 +759,7 @@ model SalesInvoiceLine {
   @@unique([organizationId, id])
   @@index([organizationId, dispatchLineId])
   @@index([organizationId, invoiceId])
+  @@index([organizationId, taxCodeId])
 }
 
 
@@ -1219,6 +1222,7 @@ model TaxCode {
   updatedAt      DateTime     @updatedAt
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   rates          TaxRate[]
+  salesInvoiceLines SalesInvoiceLine[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
