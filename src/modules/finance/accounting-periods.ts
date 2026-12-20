@@ -317,7 +317,7 @@ export async function getFiscalYearClosingPreview(tenant: TenantContext, input: 
     totalCredits,
     balanced,
     readiness,
-    canCreateClosingDraft: fiscalYear.status === "OPEN" && readiness.ready && Boolean(mapping) && balanced,
+    canCreateClosingDraft: fiscalYear.status === "OPEN" && readiness.ready && Boolean(mapping) && balanced && proposedLines.length >= 2 && totalDebits.gt(0),
   };
 }
 
