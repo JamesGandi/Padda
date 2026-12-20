@@ -199,6 +199,18 @@ export async function postValuedStockMovement(
             value: allocation.value,
           })),
         });
+        if (input.type === StockMovementType.ADJUSTMENT_OUT && !valueDelta.isZero()) {
+          const adjustmentValue = valueDelta.abs();
+          await postOperationalJournal(tx, tenant, {
+            journalNumber: ("IA-" + movement.id).slice(0, 64),
+            sourceType: "STOCK_ADJUSTMENT", sourceId: movement.id,
+            description: input.note?.trim() || "Inventory adjustment", postingDate: occurredAt, currency: organization.currency,
+            lines: [
+              { accountCode: "5100", mappingKey: "INVENTORY_ADJUSTMENT_LOSS", debit: adjustmentValue, description: "Inventory adjustment loss" },
+              { accountCode: "1200", mappingKey: "INVENTORY", credit: adjustmentValue, description: "Inventory adjustment decrease" },
+            ],
+          });
+        }
         await tx.auditEvent.create({
           data: {
             organizationId: tenant.organizationId,
