@@ -47,7 +47,7 @@ export async function requestFiscalYearReopening(
       throw new Error("Configure an active FISCAL_YEAR_REOPEN approval workflow before requesting reopening.");
     }
     const pending = await tx.approvalRequest.findFirst({
-      where: { organizationId: tenant.organizationId, subjectType: "FISCAL_YEAR_REOPEN", subjectId: fiscalYear.id, status: "PENDING" },
+      where: { organizationId: tenant.organizationId, subjectType: "FISCAL_YEAR_REOPEN", subjectId: closingJournal.id, status: "PENDING" },
       select: { id: true },
     });
     if (pending) throw new Error("A fiscal-year reopening request is already pending.");
@@ -58,7 +58,7 @@ export async function requestFiscalYearReopening(
         workflowId: workflow.id,
         requestedByUserId: tenant.userId,
         subjectType: "FISCAL_YEAR_REOPEN",
-        subjectId: fiscalYear.id,
+        subjectId: closingJournal.id,
         title: "Reopen fiscal year " + fiscalYear.name,
         currentStepOrder: workflow.steps[0].stepOrder,
       },
