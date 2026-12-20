@@ -97,6 +97,11 @@ export async function postJournalEntry(tenant: TenantContext, journalEntryId: st
         select: { id: true, name: true },
       });
       if (!fiscalYear) throw new Error("This journal is not the active closing draft for a fiscal year.");
+      const approval = await tx.approvalRequest.findFirst({
+        where: { organizationId: tenant.organizationId, subjectType: "FISCAL_YEAR_CLOSE", subjectId: fiscalYear.id, status: "APPROVED" },
+        select: { id: true },
+      });
+      if (!approval) throw new Error("The fiscal-year closing journal must receive final workflow approval before posting.");
       closingFiscalYear = fiscalYear;
     } else {
       await assertPostingDateInOpenPeriod(tx, tenant.organizationId, entry.postingDate);
