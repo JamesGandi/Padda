@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
-import { createJournalEntry, postJournalEntry, seedStarterChartOfAccounts, setLedgerAccountMapping } from "@/modules/finance/general-ledger";
+import { createJournalEntry, postJournalEntry, reverseJournalEntry, seedStarterChartOfAccounts, setLedgerAccountMapping } from "@/modules/finance/general-ledger";
 
 export async function seedStarterChartAction(): Promise<void> {
   try { await seedStarterChartOfAccounts(await requireTenantContext()); }
@@ -41,4 +41,22 @@ export async function saveLedgerAccountMappingAction(formData: FormData): Promis
   catch (error) { if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/ledger?error=forbidden"); if (error instanceof Error && /mapping|account|type/i.test(error.message)) redirect("/workspace/finance/ledger?error=mapping"); throw error; }
   revalidatePath("/workspace/finance/ledger");
   redirect("/workspace/finance/ledger?mapped=1");
+}
+
+export async function reverseJournalAction(formData: FormData): Promise<void> {
+  const journalEntryId = String(formData.get("journalEntryId") ?? "");
+  const reversalNumber = String(formData.get("reversalNumber") ?? "");
+  const postingDateValue = String(formData.get("postingDate") ?? "");
+  try {
+    const postingDate = new Date(postingDateValue + "T12:00:00.000Z");
+    if (!postingDateValue || !Number.isFinite(postingDate.getTime())) throw new Error("Reversal posting date is invalid.");
+    await reverseJournalEntry(await requireTenantContext(), journalEntryId, reversalNumber, postingDate);
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/ledger?error=forbidden");
+    if (error instanceof Error && /revers|journal|fiscal year|approved|posting date|period/i.test(error.message)) redirect("/workspace/finance/ledger?error=reversal");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/ledger");
+  revalidatePath("/workspace/finance/periods");
+  redirect("/workspace/finance/ledger?reversed=1");
 }
