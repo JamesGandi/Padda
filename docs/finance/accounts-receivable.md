@@ -1,0 +1,32 @@
+# Accounts receivable
+
+Padda's accounts-receivable workspace tracks issued customer invoices, receipt allocations, unapplied receipts and outstanding balances.
+
+## Customer receipts
+
+- A receipt is recorded against an active customer in the current organization.
+- Receipt numbers are unique within an organization.
+- A receipt can allocate to multiple invoices belonging to that same customer, provided the invoice currency matches the receipt currency.
+- Only issued or partially paid invoices can receive allocations.
+- Allocations cannot exceed the invoice's remaining balance or the amount received.
+- Duplicate invoice allocations within one receipt are rejected.
+- Any unallocated amount remains as customer advances / unapplied cash. It is not silently assigned to an invoice.
+- Receipt recording, invoice status updates, ledger posting and audit event creation occur in one serializable transaction.
+
+## Ledger treatment
+
+A customer receipt debits the configured cash account. Allocated amounts credit accounts receivable; unallocated amounts credit customer advances. Operational journals are source-linked to the customer payment so retries do not create duplicate ledger entries.
+
+## Balances and currency
+
+Invoice paid amounts are calculated from receipt allocations. Outstanding balances are invoice totals less allocations. Overdue status is based on the invoice due date and excludes fully paid invoices.
+
+Receivables summaries are grouped by currency. Balances in different currencies are never added together into a single displayed total. Exchange-rate revaluation and foreign-currency translation are separate accounting functions and are not implied by this summary.
+
+## Access
+
+Viewing invoices and receipts requires finance-read permission. Recording customer receipts requires finance-manage permission. All records are tenant-scoped.
+
+## Current limitations
+
+The workspace supports recording and allocating receipts, but does not currently provide a statutory debt-collection workflow, automated bank-feed matching, foreign-exchange revaluation, or customer statement delivery.
