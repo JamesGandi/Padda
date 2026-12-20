@@ -231,9 +231,12 @@ export async function getFiscalYearCloseReadiness(tenant: TenantContext, fiscalY
 
 export async function getFiscalYearClosingPreview(tenant: TenantContext, input: { fiscalYearId: string; currency?: string }) {
   assertPermission(tenant, PERMISSIONS.ledgerRead);
-  const currency = (input.currency ?? "NGN").trim().toUpperCase();
+  const [organization, fiscalYear] = await Promise.all([
+    prisma.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } }),
+    prisma.fiscalYear.findFirst({ where: { id: input.fiscalYearId, organizationId: tenant.organizationId } }),
+  ]);
+  const currency = (input.currency ?? organization?.currency ?? "NGN").trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Closing preview currency must be a three-letter ISO currency code.");
-  const fiscalYear = await prisma.fiscalYear.findFirst({ where: { id: input.fiscalYearId, organizationId: tenant.organizationId } });
   if (!fiscalYear) throw new Error("Fiscal year not found.");
   const [mapping, lines, readiness] = await Promise.all([
     prisma.ledgerAccountMapping.findFirst({
