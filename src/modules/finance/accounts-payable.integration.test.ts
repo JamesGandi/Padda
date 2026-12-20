@@ -7,7 +7,7 @@ import { createPurchaseOrder, submitPurchaseOrderForApproval } from "@/modules/p
 import { createApprovalWorkflow, decideApprovalRequest } from "@/modules/approvals/approval-service";
 import { receivePurchaseOrder } from "@/modules/procurement/goods-receipts";
 import { seedStarterChartOfAccounts } from "./general-ledger";
-import { createSupplierBillDraft, createWithholdingRemittance, issueSupplierBill, listAccountsPayable, listOutstandingWithholding, recordSupplierPayment } from "./accounts-payable";
+import { createSupplierBillDraft, createWithholdingRemittance, issueSupplierBill, issueWithholdingCertificate, listAccountsPayable, listOutstandingWithholding, listWithholdingCertificates, recordSupplierPayment } from "./accounts-payable";
 
 const organizationIds: string[] = [];
 const userIds: string[] = [];
@@ -76,6 +76,14 @@ describe("accounts payable and GRNI clearing", () => {
     expect(withheldPayment.withholdingBaseAmount.toString()).toBe("4900");
     expect(withheldPayment.withholdingRate.toString()).toBe("10");
     expect(withheldPayment.withholdingAmount.toString()).toBe("490");
+    const certificate = await issueWithholdingCertificate(tenant, { supplierPaymentId: withheldPayment.id, certificateNumber: "WHT-CERT-AP-1" });
+    expect(certificate.supplierName).toBe("Supplier One");
+    expect(certificate.paymentNumber).toBe("PAY-AP-WHT");
+    expect(certificate.withholdingBase.toString()).toBe("4900");
+    expect(certificate.withholdingRate.toString()).toBe("10");
+    expect(certificate.withholdingAmount.toString()).toBe("490");
+    expect(await listWithholdingCertificates(tenant)).toHaveLength(1);
+    await expect(issueWithholdingCertificate(tenant, { supplierPaymentId: withheldPayment.id, certificateNumber: "WHT-CERT-AP-2" })).rejects.toThrow();
     const withholdingJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "SUPPLIER_PAYMENT", sourceId: withheldPayment.id }, include: { lines: { include: { account: true } } } });
     expect(withholdingJournal.lines.find((line) => line.account.code === "2000")?.debit.toString()).toBe("4900");
     expect(withholdingJournal.lines.find((line) => line.account.code === "2500")?.credit.toString()).toBe("490");
