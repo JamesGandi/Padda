@@ -1,4 +1,4 @@
-import { Prisma, AccountType, JournalEntryStatus } from "@prisma/client";
+import { Prisma, AccountType, JournalEntryStatus, FiscalYearStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
@@ -90,9 +90,29 @@ export async function postJournalEntry(tenant: TenantContext, journalEntryId: st
     if (!entry) throw new Error("Journal entry not found.");
     if (entry.status !== JournalEntryStatus.DRAFT) throw new Error("Only draft journals can be posted.");
     assertBalanced(entry.lines);
-    await assertPostingDateInOpenPeriod(tx, tenant.organizationId, entry.postingDate);
+    let closingFiscalYear: { id: string; name: string } | null = null;
+    if (entry.sourceType === "FISCAL_YEAR_CLOSE") {
+      const fiscalYear = await tx.fiscalYear.findFirst({
+        where: { id: entry.sourceId ?? "", organizationId: tenant.organizationId, status: FiscalYearStatus.CLOSING, closingJournalEntryId: entry.id },
+        select: { id: true, name: true },
+      });
+      if (!fiscalYear) throw new Error("This journal is not the active closing draft for a fiscal year.");
+      closingFiscalYear = fiscalYear;
+    } else {
+      await assertPostingDateInOpenPeriod(tx, tenant.organizationId, entry.postingDate);
+    }
     const result = await tx.journalEntry.updateMany({ where: { id: entry.id, organizationId: tenant.organizationId, status: JournalEntryStatus.DRAFT }, data: { status: JournalEntryStatus.POSTED, postedAt: new Date() } });
     if (result.count !== 1) throw new Error("Journal was changed by another request. Refresh and retry.");
+    if (closingFiscalYear) {
+      const closed = await tx.fiscalYear.updateMany({
+        where: { id: closingFiscalYear.id, organizationId: tenant.organizationId, status: FiscalYearStatus.CLOSING, closingJournalEntryId: entry.id },
+        data: { status: FiscalYearStatus.CLOSED, closedAt: new Date(), closedByUserId: tenant.userId },
+      });
+      if (closed.count !== 1) throw new Error("Fiscal year closing state changed while posting. Refresh and retry.");
+      await tx.auditEvent.create({
+        data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.fiscal_year.closed", entityType: "FiscalYear", entityId: closingFiscalYear.id, metadata: { journalEntryId: entry.id, journalNumber: entry.journalNumber } },
+      });
+    }
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_posted", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber: entry.journalNumber, currency: entry.currency, totals: assertBalanced(entry.lines).debit.toString() } } });
     return tx.journalEntry.findFirstOrThrow({ where: { id: entry.id, organizationId: tenant.organizationId }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
