@@ -21,7 +21,7 @@ export async function createSupplierBillDraftAction(formData: FormData): Promise
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/payables?error=forbidden");
     if (error instanceof Error && /already exists|unique/i.test(error.message)) redirect("/workspace/finance/payables?error=duplicate");
-    if (error instanceof Error && /supplier|receipt|quantity|currency|amount|bill|date/i.test(error.message)) redirect("/workspace/finance/payables?error=invalid");
+    if (error instanceof Error && /supplier|receipt|quantity|currency|amount|bill|date|tax code|tax rate|withholding/i.test(error.message)) redirect("/workspace/finance/payables?error=invalid");
     throw error;
   }
   revalidatePath("/workspace/finance/payables");
