@@ -31,7 +31,7 @@ Matching is always a user-confirmed action. A candidate must still be posted, be
 
 ## Reconciliation sessions
 
-Finance managers can create a reconciliation session for a bank account and statement date range, entering the statement opening and closing balances. All imported rows for that account within the date range are attached to the session. A statement row can belong to only one session.
+Finance managers can create a reconciliation session for a bank account and statement date range, entering the statement opening and closing balances. The start and end dates must each be real calendar dates in `YYYY-MM-DD` format; impossible dates such as `2026-02-30` are rejected. All imported rows for that account within the date range are attached to the session. A statement row can belong to only one session.
 
 A session can be completed only when every included statement row is matched, every posted bank-ledger line in the period is linked to an imported statement row, and the closing balance equals the opening balance plus statement credits minus statement debits. Completion timestamps the included matched rows and records an audit event. Open sessions can be reviewed and completed later; a failed balance check or unmatched item on either side prevents completion.
 
