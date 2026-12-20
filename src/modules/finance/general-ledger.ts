@@ -93,7 +93,7 @@ export async function postJournalEntry(tenant: TenantContext, journalEntryId: st
     let closingFiscalYear: { id: string; name: string } | null = null;
     if (entry.sourceType === "FISCAL_YEAR_CLOSE") {
       const fiscalYear = await tx.fiscalYear.findFirst({
-        where: { id: entry.sourceId ?? "", organizationId: tenant.organizationId, status: FiscalYearStatus.CLOSING, closingJournalEntryId: entry.id },
+        where: { organizationId: tenant.organizationId, status: FiscalYearStatus.CLOSING, closingJournalEntryId: entry.id },
         select: { id: true, name: true },
       });
       if (!fiscalYear) throw new Error("This journal is not the active closing draft for a fiscal year.");
@@ -135,7 +135,38 @@ export async function reverseJournalEntry(tenant: TenantContext, journalEntryId:
       if (original.status !== JournalEntryStatus.POSTED) throw new Error("Only posted journals can be reversed.");
       await assertPostingDateInOpenPeriod(tx, tenant.organizationId, postingDate);
       if (await tx.journalEntry.findFirst({ where: { organizationId: tenant.organizationId, reversalOfId: original.id }, select: { id: true } })) throw new Error("This journal has already been reversed.");
+      let reopeningFiscalYear: { id: string; name: string; endDate: Date } | null = null;
+      if (original.sourceType === "FISCAL_YEAR_CLOSE") {
+        const fiscalYear = await tx.fiscalYear.findFirst({
+          where: { organizationId: tenant.organizationId, status: FiscalYearStatus.CLOSED, closingJournalEntryId: original.id },
+          select: { id: true, name: true, endDate: true },
+        });
+        if (!fiscalYear) throw new Error("This closing journal is not the active close for a closed fiscal year.");
+        if (postingDate.getTime() <= fiscalYear.endDate.getTime()) {
+          throw new Error("A fiscal-year closing journal must be reversed in a later open accounting period.");
+        }
+        const approval = await tx.approvalRequest.findFirst({
+          where: { organizationId: tenant.organizationId, subjectType: "FISCAL_YEAR_REOPEN", subjectId: fiscalYear.id, status: "APPROVED" },
+          select: { id: true },
+        });
+        if (!approval) throw new Error("An approved fiscal-year reopening request is required before reversing its closing journal.");
+        reopeningFiscalYear = fiscalYear;
+      }
       const reversal = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber: number, description: "Reversal: " + original.description, postingDate, currency: original.currency, status: JournalEntryStatus.POSTED, reversalOfId: original.id, createdByUserId: tenant.userId, postedAt: new Date(), lines: { create: original.lines.map((line) => ({ accountId: line.accountId, lineNumber: line.lineNumber, debit: line.credit, credit: line.debit, description: line.description })) } }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
+      if (reopeningFiscalYear) {
+        await tx.accountingPeriod.updateMany({
+          where: { organizationId: tenant.organizationId, fiscalYearId: reopeningFiscalYear.id },
+          data: { status: "OPEN", closedAt: null, closedByUserId: null },
+        });
+        const reopened = await tx.fiscalYear.updateMany({
+          where: { id: reopeningFiscalYear.id, organizationId: tenant.organizationId, status: FiscalYearStatus.CLOSED, closingJournalEntryId: original.id },
+          data: { status: FiscalYearStatus.OPEN, closedAt: null, closedByUserId: null, closingJournalEntryId: null },
+        });
+        if (reopened.count !== 1) throw new Error("Fiscal year state changed during reopening. Refresh and retry.");
+        await tx.auditEvent.create({
+          data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.fiscal_year.reopened", entityType: "FiscalYear", entityId: reopeningFiscalYear.id, metadata: { approvalRequestId: "approved-workflow", originalClosingJournalId: original.id, reversalEntryId: reversal.id, reversalPostingDate: postingDate.toISOString() } },
+        });
+      }
       await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_reversed", entityType: "JournalEntry", entityId: original.id, metadata: { reversalEntryId: reversal.id, reversalNumber: number } } });
       return reversal;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
