@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { createJournalEntry, postJournalEntry, seedStarterChartOfAccounts } from "./general-ledger";
+import { createAccountingPeriod, closeAccountingPeriod } from "./accounting-periods";
 import { findBankTransactionMatchCandidates, matchBankTransactionToLedgerLine, createBankReconciliation, completeBankReconciliation, findUnmatchedBankLedgerLines } from "./bank-reconciliation";
 import { createBankAccount, importBankTransactions, listBankAccounts, listBankTransactions } from "./bank-management";
 
@@ -163,9 +164,26 @@ describe("bank account and statement management", () => {
     }])).toEqual({ imported: 1, skipped: 0 });
     expect(await listBankTransactions(tenant, account.id)).toHaveLength(506);
 
-    expect(await listBankAccounts(tenant)).toHaveLength(1);
+    expect(await listBankAccounts(tenant)).toHaveLength(2);
     await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], transactionDate: "2026-12-03", currency: "USD", reference: "WRONG-CURRENCY" }])).rejects.toThrow("currency");
     await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], transactionDate: "2026-02-30", reference: "INVALID-DATE" }])).rejects.toThrow("real calendar date");
     await expect(listBankTransactions({ ...tenant, organizationId: randomUUID() }, account.id)).rejects.toThrow("not found");
+
+    // A non-zero opening balance must respect period controls and roll back
+    // the bank-account insert when its posting date is closed.
+    const closedPeriod = await createAccountingPeriod(tenant, { name: "Closed opening period", startDate: "2026-10-01", endDate: "2026-10-31" });
+    await closeAccountingPeriod(tenant, closedPeriod.id);
+    await expect(createBankAccount(tenant, {
+      name: "Closed-period opening",
+      bankName: "Test Bank",
+      accountNumberLast4: "9999",
+      currency: "NGN",
+      accountId: cash.id,
+      openingBalance: "25",
+      openingBalanceDate: "2026-10-15",
+      openingBalanceOffsetAccountId: equity.id,
+    })).rejects.toThrow("closed accounting period");
+    expect(await prisma.bankAccount.count({ where: { organizationId: organization.id } })).toBe(2);
+    expect(await prisma.journalEntry.count({ where: { organizationId: organization.id, sourceType: "BANK_ACCOUNT_OPENING" } })).toBe(1);
   });
 });
