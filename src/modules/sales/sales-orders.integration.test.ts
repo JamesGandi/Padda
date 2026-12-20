@@ -116,7 +116,8 @@ describe("sales order foundation", () => {
     const unappliedJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "CUSTOMER_PAYMENT", sourceId: unappliedPayment.id }, include: { lines: { include: { account: true } } } });
     expect(unappliedJournal.lines.find((line) => line.account.code === "2300")?.credit.toString()).toBe("4");
     await expect(allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, allocations: [{ invoiceId: balanceInvoice.id, amount: "4.01" }] })).rejects.toThrow("unapplied receipt balance");
-    const appliedPayment = await allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, allocations: [{ invoiceId: balanceInvoice.id, amount: "4" }] });
+    await allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, allocations: [{ invoiceId: balanceInvoice.id, amount: "2" }] });
+    const appliedPayment = await allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, allocations: [{ invoiceId: balanceInvoice.id, amount: "2" }] });
     expect(appliedPayment.allocations.reduce((sum, allocation) => sum + Number(allocation.amount), 0)).toBe(4);
     const applicationJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "CUSTOMER_PAYMENT_ALLOCATION" }, include: { lines: { include: { account: true } } } });
     expect(applicationJournal.status).toBe("POSTED");
