@@ -128,14 +128,25 @@ export async function allocateCustomerPayment(
         });
         const paid = (prior._sum.amount ?? new Prisma.Decimal(0)).plus(allocation.amount);
         if (paid.gt(invoice.total)) throw new Error("Allocation exceeds the invoice outstanding balance.");
-        await tx.customerPaymentAllocation.create({
-          data: {
-            organizationId: tenant.organizationId,
-            paymentId: payment.id,
-            invoiceId: invoice.id,
-            amount: allocation.amount,
-          },
+        const existingAllocation = await tx.customerPaymentAllocation.findFirst({
+          where: { organizationId: tenant.organizationId, paymentId: payment.id, invoiceId: invoice.id },
+          select: { id: true, amount: true },
         });
+        if (existingAllocation) {
+          await tx.customerPaymentAllocation.update({
+            where: { id: existingAllocation.id },
+            data: { amount: existingAllocation.amount.plus(allocation.amount) },
+          });
+        } else {
+          await tx.customerPaymentAllocation.create({
+            data: {
+              organizationId: tenant.organizationId,
+              paymentId: payment.id,
+              invoiceId: invoice.id,
+              amount: allocation.amount,
+            },
+          });
+        }
         await tx.salesInvoice.update({
           where: { id: invoice.id },
           data: { status: paid.gte(invoice.total) ? SalesInvoiceStatus.PAID : SalesInvoiceStatus.PARTIALLY_PAID },
