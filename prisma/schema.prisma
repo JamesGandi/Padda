@@ -885,6 +885,7 @@ model SupplierBillLine {
   @@unique([organizationId, id])
   @@index([organizationId, receiptLineId])
   @@index([organizationId, billId])
+  @@index([organizationId, taxCodeId])
 }
 
 model PurchaseOrder {
