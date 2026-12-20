@@ -111,7 +111,8 @@ export async function issueSupplierBill(tenant: TenantContext, billId: string) {
     const nonrecoverableConfiguredTax = bill.lines.reduce((sum, line) => sum.plus(line.taxRecoverable ? 0 : line.taxAmount), new Prisma.Decimal(0));
     const recoverableTax = recoverableConfiguredTax.plus(bill.taxTotal.minus(configuredLineTax));
     const journalLines = [
-      { accountCode: "2200", mappingKey: "GOODS_RECEIVED_NOT_INVOICED", debit: bill.subtotal.plus(nonrecoverableConfiguredTax), description: "Clear received goods including non-recoverable tax" },
+      { accountCode: "2200", mappingKey: "GOODS_RECEIVED_NOT_INVOICED", debit: bill.subtotal, description: "Clear goods received not invoiced" },
+      ...(nonrecoverableConfiguredTax.gt(0) ? [{ accountCode: "1200", mappingKey: "INVENTORY", debit: nonrecoverableConfiguredTax, description: "Capitalize non-recoverable purchase tax into inventory" }] : []),
       ...(recoverableTax.gt(0) ? [{ accountCode: "1300", mappingKey: "INPUT_TAX_RECOVERABLE", debit: recoverableTax, description: "Recoverable input tax" }] : []),
       { accountCode: "2000", mappingKey: "ACCOUNTS_PAYABLE", credit: bill.total, description: "Supplier payable" },
     ];
