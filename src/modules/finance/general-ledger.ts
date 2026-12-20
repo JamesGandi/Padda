@@ -257,6 +257,8 @@ export async function postOperationalJournal(
   const currency = input.currency.trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Operational journal currency is invalid.");
   if (!input.sourceType.trim() || !input.sourceId.trim()) throw new Error("Operational journal source is required.");
+  if (!Number.isFinite(input.postingDate.getTime())) throw new Error("Operational journal posting date is invalid.");
+  await assertPostingDateInOpenPeriod(tx, tenant.organizationId, input.postingDate);
   if (input.lines.length < 2 || input.lines.length > 200) throw new Error("Operational journal must contain between 2 and 200 lines.");
   const codes = [...new Set(input.lines.map((line) => line.accountCode.trim().toUpperCase()))];
   const mappingKeys = [...new Set(input.lines.flatMap((line) => line.mappingKey ? [line.mappingKey] : []))];
