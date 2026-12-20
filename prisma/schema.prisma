@@ -960,7 +960,6 @@ model PurchaseOrderReceiptLine {
   receiptId             String
   purchaseOrderLineId   String
   supplierBillLines SupplierBillLine[]
-  supplierPayments  SupplierPayment[]
   stockMovementId       String @unique
   quantity              Decimal @db.Decimal(18, 4)
   unitCost              Decimal @db.Decimal(18, 4)
@@ -1236,6 +1235,7 @@ model TaxCode {
   rates          TaxRate[]
   salesInvoiceLines SalesInvoiceLine[]
   supplierBillLines SupplierBillLine[]
+  supplierPayments  SupplierPayment[]
 
   @@unique([organizationId, id])
   @@unique([organizationId, code])
