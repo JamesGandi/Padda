@@ -118,7 +118,10 @@ describe("sales order foundation", () => {
     await expect(recordCustomerPayment(tenant, { customerId: customer.id, paymentNumber: "RCPT-003", amount: "1", paymentMethod: "CASH", allocations: [{ invoiceId: firstInvoice.id, amount: "0.01" }] })).rejects.toThrow("Only issued or partially paid invoices can receive payments.");
     const receivables = await listAccountsReceivable(tenant);
     expect(receivables.find((invoice) => invoice.id === firstInvoice.id)?.outstandingAmount.toString()).toBe("0");
+    expect(receivables.find((invoice) => invoice.id === firstInvoice.id)?.agingBucket).toBe("SETTLED");
     expect(receivables.find((invoice) => invoice.id === balanceInvoice.id)?.outstandingAmount.toString()).toBe("10");
+    expect(receivables.find((invoice) => invoice.id === balanceInvoice.id)?.agingBucket).toBe("CURRENT");
+    expect(receivables.find((invoice) => invoice.id === balanceInvoice.id)?.daysPastDue).toBe(0);
     await expect(recordCustomerPayment({ ...tenant, permissions: new Set([PERMISSIONS.financeRead]) }, { customerId: customer.id, paymentNumber: "RCPT-004", amount: "1", paymentMethod: "CASH", allocations: [] })).rejects.toBeInstanceOf(ForbiddenPermissionError);
 
 
