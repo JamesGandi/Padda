@@ -1,22 +1,28 @@
-# ERPNext adoption assessment
+# ERPNext architecture study and Padda-owned engine strategy
 
-**Status:** Assessment in progress; no production migration approved  
+**Status:** Strategic direction approved: Padda owns its ERP engine; ERPNext is a reference implementation, not a runtime dependency  
 **Working branch:** `architecture/erpnext-assessment`  
 **Scope:** Phase 1 — Padda Foundation + Enterprise ERP
 
 ## Executive decision
 
-Treat ERPNext/Frappe as the leading candidate for Padda's ERP engine, but do not replace the current Padda application until a time-boxed technical pilot proves that the framework can support Padda's identity, workspace, tenant, user-experience and deployment requirements.
+Padda will **study ERPNext's architecture, workflows and capabilities, then implement the required capabilities as Padda-owned software**. ERPNext is a reference implementation and learning source—not Padda's permanent ERP runtime, framework dependency, database dependency or product identity.
 
-The first candidate architecture to validate is:
+The default target is an independently maintained Padda modular monolith using Padda's existing TypeScript/Next.js, Prisma and PostgreSQL foundations unless a documented technical decision proves a better option. We will not import ERPNext/Frappe as a runtime, fork ERPNext, or copy its implementation code as the default strategy.
 
-- **Padda platform layer:** Padda ID, personal workspace, organization directory, membership lifecycle, global preferences, tenant provisioning and cross-tenant navigation.
-- **ERP runtime:** ERPNext on Frappe, isolated behind a versioned Padda integration boundary.
-- **Padda experience:** retain a Padda-owned web experience where it adds value; use Frappe/ERPNext's native desk during the pilot rather than prematurely rebuilding every screen.
-- **Tenant model:** evaluate one Frappe site/database per organization, with a Padda control plane mapping organizations to sites. Frappe documents each site as a tenant with its own database.
-- **Integration:** use authenticated server-to-server APIs and explicit identity mapping. Never expose ERPNext API secrets to browsers.
+The work follows this sequence:
 
-This is a hypothesis to test, not an architecture already implemented.
+1. **Study:** inspect ERPNext's documented domain model, workflows, accounting and stock ledgers, controls, reports, extension points and operational lessons.
+2. **Specify:** translate useful capabilities into Padda requirements, invariants, lifecycle diagrams and acceptance tests.
+3. **Compare:** map each requirement against Padda's existing implementation and identify gaps, defects and unsafe shortcuts.
+4. **Design:** define Padda-owned domain models, services, posting rules, APIs and tenant boundaries.
+5. **Implement:** extend or rebuild only what is justified, preserving Padda's established foundations where they are sound.
+6. **Verify:** test accounting balance, stock valuation, idempotency, auditability, tenant isolation, reversals, period controls and migration safety.
+7. **Retire duplicates:** remove obsolete implementations only after replacement, data migration, reconciliation, rollback and acceptance criteria pass.
+
+ERPNext may still be run in an isolated disposable environment for behavioural comparison or test-fixture generation. Such a pilot is optional research tooling; it is not a proposed production architecture.
+
+**Non-negotiable:** Padda must be able to build, deploy, upgrade, operate and evolve its ERP engine without installing, importing, calling or depending on ERPNext/Frappe.
 
 ## What exists in Padda today
 
