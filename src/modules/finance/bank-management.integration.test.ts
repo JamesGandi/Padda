@@ -66,7 +66,7 @@ describe("bank account and statement management", () => {
     const refreshed = await listBankTransactions(tenant, account.id);
     expect(refreshed.find((row) => row.reference === "BANK-001")?.status).toBe("MATCHED");
     await expect(matchBankTransactionToLedgerLine(tenant, receipt.id, candidates[0].id)).rejects.toThrow("already been matched");
-    const session = await createBankReconciliation(tenant, { bankAccountId: account.id, periodStart: "2026-12-01", periodEnd: "2026-12-02", openingBalance: "1000", closingBalance: "3000" });
+    const session = await createBankReconciliation(tenant, { bankAccountId: account.id, periodStart: "2026-12-01", periodEnd: "2026-12-02", openingBalance: "1000", closingBalance: "3010" });
     expect(session.transactionCount).toBe(2);
     await expect(importBankTransactions(tenant, account.id, [{ transactionDate: "2026-12-02", description: "Late statement row", reference: "BANK-LATE", amount: "10", currency: "NGN", direction: "DEBIT" }])).rejects.toThrow("overlap an existing reconciliation session");
     await expect(completeBankReconciliation(tenant, session.id)).rejects.toThrow("All statement transactions must be matched");
@@ -81,9 +81,35 @@ describe("bank account and statement management", () => {
     expect(paymentCandidates).toHaveLength(1);
     await matchBankTransactionToLedgerLine(tenant, payment.id, paymentCandidates[0].id);
     expect(await findUnmatchedBankLedgerLines(tenant, session.id)).toHaveLength(0);
+    const extraJournal = await createJournalEntry(tenant, {
+      journalNumber: "BANK-UNMATCHED-" + suffix.slice(0, 8),
+      postingDate: "2026-12-02",
+      description: "Additional bank receipt awaiting statement match",
+      currency: "NGN",
+      lines: [{ accountId: cash.id, debit: "10" }, { accountId: receivables.id, credit: "10" }],
+    });
+    await postJournalEntry(tenant, extraJournal.id);
+    const extraLine = await prisma.journalEntryLine.findFirstOrThrow({
+      where: { organizationId: organization.id, journalEntryId: extraJournal.id, accountId: cash.id },
+    });
+    await expect(completeBankReconciliation(tenant, session.id)).rejects.toThrow("All posted bank-ledger entries");
+    const lateStatementRow = await prisma.bankTransaction.create({
+      data: {
+        organizationId: organization.id,
+        bankAccountId: account.id,
+        transactionDate: new Date("2026-12-02T12:00:00.000Z"),
+        description: "Additional bank receipt",
+        reference: "BANK-LATE-" + suffix.slice(0, 8),
+        amount: new Prisma.Decimal("10"),
+        currency: "NGN",
+        direction: "CREDIT",
+        reconciliationId: session.id,
+      },
+    });
+    await matchBankTransactionToLedgerLine(tenant, lateStatementRow.id, extraLine.id);
     const completed = await completeBankReconciliation(tenant, session.id);
     expect(completed.status).toBe("COMPLETED");
-    expect(completed.closingBalance).toBe("3000");
+    expect(completed.closingBalance).toBe("3010");
     await expect(completeBankReconciliation(tenant, session.id)).rejects.toThrow("already completed");
 
     // A batch spanning a reconciliation period must remain importable when
