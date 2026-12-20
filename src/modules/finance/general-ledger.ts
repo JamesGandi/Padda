@@ -69,7 +69,7 @@ export async function createJournalEntry(tenant: TenantContext, input: CreateJou
   const postingDate = new Date(input.postingDate);
   if (!journalNumber || journalNumber.length > 64) throw new Error("Journal number must contain between 1 and 64 characters.");
   if (!description || description.length > 500) throw new Error("Journal description must contain between 1 and 500 characters.");
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(input.postingDate) || !Number.isFinite(postingDate.getTime()) || postingDate.toISOString().slice(0, 10) !== input.postingDate) throw new Error("Posting date must be a valid calendar date in YYYY-MM-DD format.");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.postingDate) || !Number.isFinite(postingDate.getTime()) || postingDate.toISOString().slice(0, 10) !== input.postingDate) throw new Error("Posting date must be a valid calendar date in YYYY-MM-DD format.");
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must be a three-letter ISO currency code.");
   const sourceType = input.sourceType?.trim() || null;
   const sourceId = input.sourceId?.trim() || null;
