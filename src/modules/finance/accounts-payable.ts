@@ -238,6 +238,7 @@ export async function createWithholdingRemittance(tenant: TenantContext, input: 
       });
       if (!payment || payment.withholdingAmount.lte(0)) throw new Error("Every allocation must target a supplier payment with a withholding deduction in this organization.");
       if (payment.currency !== currency) throw new Error("Remittance and withholding payment currencies must match.");
+      if (paidAt.getTime() < payment.paidAt.getTime()) throw new Error("A withholding remittance cannot be dated before the supplier payment that created the deduction.");
       const prior = await tx.withholdingRemittanceAllocation.aggregate({
         where: { organizationId: tenant.organizationId, supplierPaymentId: payment.id },
         _sum: { amount: true },
