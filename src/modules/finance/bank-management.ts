@@ -48,7 +48,9 @@ export async function importBankTransactions(tenant: TenantContext, bankAccountI
   const bankAccount = await prisma.bankAccount.findFirst({ where: { id: bankAccountId, organizationId: tenant.organizationId, isActive: true } });
   if (!bankAccount) throw new Error("Active bank account not found.");
   const normalized = rows.map((row) => {
-    const transactionDate = new Date(row.transactionDate);
+    const dateText = row.transactionDate.trim();
+    const transactionDate = /^\\d{4}-\\d{2}-\\d{2}$/.test(dateText) ? new Date(dateText + "T00:00:00.000Z") : new Date(Number.NaN);
+    if (!Number.isFinite(transactionDate.getTime()) || transactionDate.toISOString().slice(0, 10) !== dateText) throw new Error("Statement transaction date must be a real calendar date in YYYY-MM-DD format.");
     const description = row.description.trim();
     const direction = row.direction;
     const currency = row.currency.trim().toUpperCase();
