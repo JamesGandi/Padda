@@ -175,6 +175,7 @@ model Organization {
   taxCodes          TaxCode[]
   taxRates          TaxRate[]
   withholdingRemittances WithholdingRemittance[]
+  withholdingCertificates WithholdingCertificate[]
 
   @@index([createdAt])
 }
@@ -852,11 +853,38 @@ model SupplierPayment {
   withholdingTaxCode      TaxCode?    @relation(fields: [organizationId, withholdingTaxCodeId], references: [organizationId, id], onDelete: Restrict)
   allocations             SupplierPaymentAllocation[]
   withholdingRemittanceAllocations WithholdingRemittanceAllocation[]
+  withholdingCertificate WithholdingCertificate?
   @@unique([organizationId, id])
   @@unique([organizationId, paymentNumber])
   @@index([organizationId, supplierId, paidAt])
 }
 
+
+/// Immutable supplier withholding certificate snapshot for one original deduction.
+model WithholdingCertificate {
+  id                  String   @id @default(cuid())
+  organizationId      String
+  supplierPaymentId   String   @unique
+  certificateNumber   String
+  issuedAt            DateTime @default(now())
+  organizationName    String
+  supplierName        String
+  supplierTaxId       String?
+  supplierAddress     String?
+  paymentNumber       String
+  paymentDate         DateTime
+  taxCode             String
+  taxName             String
+  currency            String
+  withholdingBase     Decimal  @db.Decimal(20, 4)
+  withholdingRate     Decimal  @db.Decimal(9, 4)
+  withholdingAmount   Decimal  @db.Decimal(20, 4)
+  organization        Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  supplierPayment     SupplierPayment @relation(fields: [organizationId, supplierPaymentId], references: [organizationId, id], onDelete: Restrict)
+  @@unique([organizationId, id])
+  @@unique([organizationId, certificateNumber])
+  @@index([organizationId, issuedAt])
+}
 
 /// A remittance of previously withheld supplier tax to a tax authority.
 model WithholdingRemittance {
