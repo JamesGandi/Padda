@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateTax } from "./tax-management";
+import { calculateTax } from "./tax-calculations";
 
 describe("calculateTax", () => {
   it("calculates exclusive tax using decimal arithmetic", () => {
