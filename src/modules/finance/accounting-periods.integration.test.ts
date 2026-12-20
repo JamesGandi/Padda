@@ -4,7 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
 import { createAccountingPeriod, closeAccountingPeriod, reopenAccountingPeriod, generateFiscalYearPeriods, getAccountingPeriodCloseReadiness, getFiscalYearCloseReadiness, getFiscalYearClosingPreview, listFiscalYears } from "./accounting-periods";
-import { createJournalEntry, createLedgerAccount, postJournalEntry, setLedgerAccountMapping } from "./general-ledger";
+import { createJournalEntry, createLedgerAccount, postJournalEntry, reverseJournalEntry, setLedgerAccountMapping } from "./general-ledger";
+import { requestFiscalYearReopening } from "./fiscal-year-reopening";
 import { createFiscalYearClosingDraft } from "./fiscal-year-closing";
 import { decideApprovalRequest } from "@/modules/approvals/approval-service";
 
@@ -133,6 +134,31 @@ describe("accounting period controls", () => {
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.fiscal_year.closed", entityId: generated.fiscalYear.id } })).toBe(1);
     const closedMonth = await prisma.accountingPeriod.findFirstOrThrow({ where: { organizationId: organization.id, fiscalYearId: generated.fiscalYear.id } });
     await expect(reopenAccountingPeriod(requesterTenant, closedMonth.id)).rejects.toThrow("fiscal year is closing or closed");
+    const reopenWorkflow = await prisma.approvalWorkflow.create({
+      data: {
+        organizationId: organization.id,
+        name: "Fiscal year reopen approval",
+        subjectType: "FISCAL_YEAR_REOPEN",
+        steps: { create: [{ stepOrder: 1, name: "Finance controller", approverMembershipId: approverMembership.id }] },
+      },
+    });
+    const reopenRequest = await requestFiscalYearReopening(requesterTenant, { fiscalYearId: generated.fiscalYear.id, reason: "Correct a material year-end adjustment discovered after close." });
+    expect(reopenRequest.subjectId).toBe(resubmittedDraft.id);
+    await expect(reverseJournalEntry(requesterTenant, resubmittedDraft.id, "FY-REOPEN-REV-001", new Date("2027-03-31T23:59:59.999Z"))).rejects.toThrow("approved fiscal-year reopening request");
+    await decideApprovalRequest(approverTenant, reopenRequest.id, { decision: "APPROVE", comment: "Reopening is justified." });
+    const reversal = await reverseJournalEntry(requesterTenant, resubmittedDraft.id, "FY-REOPEN-REV-001", new Date("2027-03-31T23:59:59.999Z"));
+    expect(reversal.reversalOfId).toBe(resubmittedDraft.id);
+    expect(await prisma.fiscalYear.findFirstOrThrow({ where: { id: generated.fiscalYear.id } })).toMatchObject({ status: "OPEN", closingJournalEntryId: null });
+    expect(await prisma.accountingPeriod.count({ where: { organizationId: organization.id, fiscalYearId: generated.fiscalYear.id, status: "OPEN" } })).toBe(12);
+    expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.fiscal_year.reopened", entityId: generated.fiscalYear.id } })).toBe(1);
+    for (const period of generated.periods) {
+      const persisted = await prisma.accountingPeriod.findFirstOrThrow({ where: { organizationId: organization.id, fiscalYearId: generated.fiscalYear.id, startDate: period.startDate } });
+      await closeAccountingPeriod(requesterTenant, persisted.id);
+    }
+    const secondClosingDraft = await createFiscalYearClosingDraft(requesterTenant, { fiscalYearId: generated.fiscalYear.id, journalNumber: "FY-CLOSE-JE-003" });
+    expect(secondClosingDraft.status).toBe("DRAFT");
+    expect(secondClosingDraft.id).not.toBe(resubmittedDraft.id);
+    expect(await prisma.approvalRequest.count({ where: { organizationId: organization.id, workflowId: workflow.id, subjectType: "FISCAL_YEAR_CLOSE", subjectId: generated.fiscalYear.id } })).toBe(3);
   });
 
 });
