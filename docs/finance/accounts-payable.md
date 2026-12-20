@@ -32,7 +32,7 @@ For a configured withholding deduction:
 - The journal debits accounts payable for the gross allocation, credits withholding tax payable for the deduction, and credits cash/bank for the net payment.
 - Payment, allocations, journal and audit records are committed atomically. Duplicate payment posting is prevented by source-linked journal uniqueness.
 
-The workspace exposes withholding-code selection and shows the withheld amount in recent payments. The current workflow does not yet provide tax-authority remittance batches, remittance allocation, statutory filing, or supplier withholding certificates; those remain subsequent increments. No jurisdictional rate is preconfigured.
+The workspace exposes withholding-code selection and shows the withheld amount in recent payments. Withholding remittances are recorded against original supplier-payment deductions. Each remittance can allocate partially to one or more payment deductions, but an allocation cannot exceed the unremitted balance. The remittance posts a journal debiting withholding tax payable and crediting cash/bank; the remittance, allocations, journal and audit event are committed atomically. The outstanding withholding register is calculated from each original deduction less its remittance allocations. The current workspace supports one payment deduction per remittance form submission; the service supports up to 100 allocations per remittance. Statutory filing and supplier withholding certificates remain subsequent increments. No jurisdictional rate is preconfigured.
 
 ## Default ledger mappings
 
