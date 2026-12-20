@@ -19,23 +19,18 @@ printf '%s\n' 'This check does not install software, start containers, or change
 printf '\n'
 
 check "Git is installed" command -v git
-check "Docker is installed" command -v docker
 
 if command -v docker >/dev/null 2>&1; then
+  printf 'INFO  Docker runtime detected\n'
   check "Docker daemon is reachable" docker info
   check "Docker Compose v2 is available" docker compose version
   check "Docker Buildx is available" docker buildx version
-fi
-
-if command -v podman >/dev/null 2>&1; then
-  check "Podman is installed" command -v podman
+elif command -v podman >/dev/null 2>&1; then
+  printf 'INFO  Podman runtime detected\n'
+  check "Podman is operational" podman info
   check "Podman Compose is available" podman compose version
-fi
-
-if command -v docker >/dev/null 2>&1 || command -v podman >/dev/null 2>&1; then
-  printf '\nContainer runtime detected. Use the official frappe_docker instructions for the selected v16 release.\n'
 else
-  printf '\nNo supported container runtime found. Install Docker/Podman using its official documentation before proceeding.\n'
+  printf 'FAIL  Docker or Podman must be installed\n'
   failures=$((failures + 1))
 fi
 
