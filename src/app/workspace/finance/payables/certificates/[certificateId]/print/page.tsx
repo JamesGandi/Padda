@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
-import { prisma } from "@/lib/prisma";
+import { getWithholdingCertificate } from "@/modules/finance/accounts-payable";
 import { PrintCertificateButton } from "./print-button";
 
 type Props = { params: Promise<{ certificateId: string }> };
@@ -18,9 +18,7 @@ export default async function PrintWithholdingCertificatePage({ params }: Props)
   }
   if (!hasPermission(tenant, PERMISSIONS.financeRead)) redirect("/workspace/finance/payables");
   const { certificateId } = await params;
-  const certificate = await prisma.withholdingCertificate.findFirst({
-    where: { id: certificateId, organizationId: tenant.organizationId },
-  });
+  const certificate = await getWithholdingCertificate(tenant, certificateId);
   if (!certificate) notFound();
 
   const date = (value: Date) => value.toLocaleDateString("en-GB", { day: "2-digit", month: "long", year: "numeric", timeZone: "UTC" });
