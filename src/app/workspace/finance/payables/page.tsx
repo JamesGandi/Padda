@@ -6,9 +6,10 @@ import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tena
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { listAccountsPayable, listOutstandingWithholding, listSupplierBills, listWithholdingCertificates, listWithholdingRemittances } from "@/modules/finance/accounts-payable";
 import { listTaxCodes } from "@/modules/finance/tax-management";
+import { getWithholdingLiabilityReconciliation } from "@/modules/finance/withholding-reconciliation";
 import { createSupplierBillDraftAction, createWithholdingRemittanceAction, issueSupplierBillAction, issueWithholdingCertificateAction, recordSupplierPaymentAction } from "./actions";
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; issued?: string; remitted?: string; certified?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; issued?: string; remitted?: string; certified?: string; from?: string; to?: string; currency?: string }> };
 
 export default async function PayablesPage({ searchParams }: Props) {
   if (!(await getCurrentSession())) redirect("/onboarding");
@@ -18,6 +19,15 @@ export default async function PayablesPage({ searchParams }: Props) {
   const params = await searchParams;
   const canRead = hasPermission(tenant, PERMISSIONS.financeRead);
   const canManage = hasPermission(tenant, PERMISSIONS.financeManage);
+  let withholdingReconciliation = null;
+  let withholdingReconciliationError: string | null = null;
+  if (canRead && params.from && params.to) {
+    try {
+      withholdingReconciliation = await getWithholdingLiabilityReconciliation(tenant, { from: new Date(params.from + "T00:00:00.000Z"), to: new Date(params.to + "T00:00:00.000Z"), currency: params.currency || undefined });
+    } catch (error) {
+      withholdingReconciliationError = error instanceof Error ? error.message : "Unable to calculate withholding reconciliation.";
+    }
+  }
   const [organization, bills, payables, receiptLines, suppliers, payments, taxCodes, outstandingWithholding, remittances, certificates] = await Promise.all([
     prisma.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } }),
     canRead ? listSupplierBills(tenant) : Promise.resolve([]),
@@ -80,6 +90,32 @@ export default async function PayablesPage({ searchParams }: Props) {
           </form></section>}
         <section className="mb-9"><h2 className="mb-2 text-lg font-semibold">Withholding schedule export</h2><p className="mb-3 text-sm text-slate-500">Export supplier-level deductions, effective rates, certificates, remittance references and remaining liability for a selected payment period.</p><form action="/workspace/finance/payables/withholding/export" method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4"><label className="text-xs text-slate-600">From<input name="from" type="date" required className="mt-1 block rounded border border-slate-300 px-2 py-2 text-sm" /></label><label className="text-xs text-slate-600">To<input name="to" type="date" required className="mt-1 block rounded border border-slate-300 px-2 py-2 text-sm" /></label><button className="rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Export CSV</button></form></section>
         <section className="mb-9"><h2 className="mb-2 text-lg font-semibold">Supplier withholding statement</h2><p className="mb-3 text-sm text-slate-500">Generate an individual supplier statement showing withholding deductions, certificates, remittance allocations and outstanding balances for a payment period.</p><form action="/workspace/finance/payables/withholding/supplier" method="get" className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-4"><label className="text-xs text-slate-600">Supplier<select name="supplierId" required className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm">{suppliers.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.code} · {supplier.name}</option>)}</select></label><label className="text-xs text-slate-600">From<input name="from" type="date" required className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label><label className="text-xs text-slate-600">To<input name="to" type="date" required className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label><button type="submit" className="self-end rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white">Export supplier statement</button></form></section>
+        <section className="mb-9"><h2 className="mb-2 text-lg font-semibold">Withholding liability reconciliation</h2><p className="mb-3 text-sm text-slate-500">Compare posted general-ledger activity in the mapped withholding liability account with supplier deductions and remittances. Reconciliation is currency-specific and uses posting/payment dates within the selected period.</p>
+          <form method="get" className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-4">
+            <label className="text-xs text-slate-600">From<input name="from" type="date" required defaultValue={params.from ?? new Date(new Date().getFullYear(), 0, 1).toISOString().slice(0, 10)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
+            <label className="text-xs text-slate-600">To<input name="to" type="date" required defaultValue={params.to ?? new Date().toISOString().slice(0, 10)} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
+            <label className="text-xs text-slate-600">Currency<input name="currency" maxLength={3} defaultValue={params.currency ?? organization?.currency ?? "NGN"} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
+            <div className="flex items-end"><button className="w-full rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white">Run reconciliation</button></div>
+          </form>
+          {withholdingReconciliationError && <p role="alert" className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{withholdingReconciliationError}</p>}
+          {withholdingReconciliation && <><p className="mb-3 text-xs text-slate-500">Account {withholdingReconciliation.account.code} · {withholdingReconciliation.account.name} · {withholdingReconciliation.currency} · {withholdingReconciliation.from.toLocaleDateString("en-NG")} – {withholdingReconciliation.to.toLocaleDateString("en-NG")}</p>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Opening GL liability</p><p className="mt-1 text-xl font-semibold tabular-nums">{withholdingReconciliation.openingLedgerBalance.toFixed(2)}</p></article>
+              <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Deductions in period</p><p className="mt-1 text-xl font-semibold tabular-nums">{withholdingReconciliation.subledgerDeductions.toFixed(2)}</p></article>
+              <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Remittances in period</p><p className="mt-1 text-xl font-semibold tabular-nums">{withholdingReconciliation.subledgerRemittances.toFixed(2)}</p></article>
+              <article className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Closing subledger liability</p><p className="mt-1 text-xl font-semibold tabular-nums">{withholdingReconciliation.closingSubledgerBalance.toFixed(2)}</p></article>
+            </div>
+            <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 bg-white"><table className="w-full text-left text-sm"><tbody className="divide-y divide-slate-100">
+              <tr><th className="px-3 py-2">GL movement</th><td className="px-3 py-2 text-right tabular-nums">{withholdingReconciliation.ledgerMovement.toFixed(2)}</td></tr>
+              <tr><th className="px-3 py-2">Expected movement from withholding workflows</th><td className="px-3 py-2 text-right tabular-nums">{withholdingReconciliation.expectedMovement.toFixed(2)}</td></tr>
+              <tr><th className="px-3 py-2">Movement variance</th><td className="px-3 py-2 text-right font-semibold tabular-nums">{withholdingReconciliation.movementVariance.toFixed(2)}</td></tr>
+              <tr><th className="px-3 py-2">Closing GL liability</th><td className="px-3 py-2 text-right tabular-nums">{withholdingReconciliation.closingLedgerBalance.toFixed(2)}</td></tr>
+              <tr><th className="px-3 py-2">Closing subledger liability</th><td className="px-3 py-2 text-right tabular-nums">{withholdingReconciliation.closingSubledgerBalance.toFixed(2)}</td></tr>
+              <tr><th className="px-3 py-2">Closing balance variance</th><td className="px-3 py-2 text-right font-semibold tabular-nums">{withholdingReconciliation.closingBalanceVariance.toFixed(2)}</td></tr>
+            </tbody></table></div>
+            <p role="status" className={"mt-3 rounded-lg border p-3 text-sm " + (withholdingReconciliation.isReconciled ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-amber-200 bg-amber-50 text-amber-900")}>{withholdingReconciliation.isReconciled ? "Reconciled: ledger activity and withholding subledger agree." : "Review required: investigate the movement or closing-balance variance before relying on this balance."}</p>
+          </>}
+        </section>
         <section className="mb-9"><h2 className="mb-2 text-lg font-semibold">Withholding tax remittance</h2><p className="mb-3 text-sm text-slate-500">Remit previously deducted supplier withholding to the relevant authority. Allocations can be partial; the outstanding balance is tracked against each original payment.</p>
           {canManage && <form action={createWithholdingRemittanceAction} className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
             <label className="text-xs text-slate-600">Remittance number<input name="remittanceNumber" required maxLength={64} className="mt-1 w-full rounded border border-slate-300 px-2 py-2 text-sm" /></label>
