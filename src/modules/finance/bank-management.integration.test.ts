@@ -34,7 +34,16 @@ describe("bank account and statement management", () => {
     };
     await seedStarterChartOfAccounts(tenant);
     const cash = await prisma.chartOfAccount.findFirstOrThrow({ where: { organizationId: organization.id, code: "1000" } });
-    await expect(createBankAccount(tenant, { name: "Unposted opening balance", bankName: "Test Bank", accountNumberLast4: "1234", currency: "NGN", accountId: cash.id, openingBalance: "1000" })).rejects.toThrow("cannot be saved until it can be posted to the general ledger");
+    const equity = await prisma.chartOfAccount.findFirstOrThrow({ where: { organizationId: organization.id, code: "3100" } });
+    await expect(createBankAccount(tenant, { name: "Missing offset", bankName: "Test Bank", accountNumberLast4: "1234", currency: "NGN", accountId: cash.id, openingBalance: "1000", openingBalanceDate: "2026-11-30" })).rejects.toThrow("explicit offset account");
+    await expect(createBankAccount(tenant, { name: "Invalid date", bankName: "Test Bank", accountNumberLast4: "1234", currency: "NGN", accountId: cash.id, openingBalance: "1000", openingBalanceDate: "2026-02-30", openingBalanceOffsetAccountId: equity.id })).rejects.toThrow("real calendar date");
+    const openingAccount = await createBankAccount(tenant, { name: "Opening balance account", bankName: "Test Bank", accountNumberLast4: "5678", currency: "NGN", accountId: cash.id, openingBalance: "1000", openingBalanceDate: "2026-11-30", openingBalanceOffsetAccountId: equity.id });
+    expect(openingAccount.openingBalance.toString()).toBe("1000");
+    const openingJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "BANK_ACCOUNT_OPENING", sourceId: openingAccount.id }, include: { lines: true } });
+    expect(openingJournal.status).toBe("POSTED");
+    expect(openingJournal.postingDate.toISOString().slice(0, 10)).toBe("2026-11-30");
+    expect(openingJournal.lines.reduce((sum, line) => sum.plus(line.debit), new Prisma.Decimal(0)).toString()).toBe("1000");
+    expect(openingJournal.lines.reduce((sum, line) => sum.plus(line.credit), new Prisma.Decimal(0)).toString()).toBe("1000");
     const account = await createBankAccount(tenant, { name: "Operating", bankName: "Test Bank", accountNumberLast4: "1234", currency: "NGN", accountId: cash.id, openingBalance: "0" });
     expect(account.currency).toBe("NGN");
     expect(account.openingBalance.toString()).toBe("0");
