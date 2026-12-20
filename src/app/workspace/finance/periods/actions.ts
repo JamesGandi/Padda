@@ -60,3 +60,20 @@ export async function generateFiscalYearPeriodsAction(formData: FormData): Promi
   revalidatePath("/workspace/finance/periods");
   redirect("/workspace/finance/periods?generated=1");
 }
+
+export async function createFiscalYearClosingDraftAction(formData: FormData): Promise<void> {
+  const { createFiscalYearClosingDraft } = await import("@/modules/finance/fiscal-year-closing");
+  try {
+    await createFiscalYearClosingDraft(await requireTenantContext(), {
+      fiscalYearId: String(formData.get("fiscalYearId") ?? ""),
+      journalNumber: String(formData.get("journalNumber") ?? ""),
+    });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/periods?error=forbidden");
+    if (error instanceof Error && /fiscal|closing|approval|journal|ready|conflict/i.test(error.message)) redirect("/workspace/finance/periods?error=closing");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/periods");
+  revalidatePath("/workspace/approvals");
+  redirect("/workspace/finance/periods?closingDraft=1");
+}
