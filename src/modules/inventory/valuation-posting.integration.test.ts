@@ -3,7 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { InventoryCostingMethod, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
-import { postValuedStockMovement, postValuedStockTransfer } from "./valuation-posting";
+import { postValuedStockMovement, postValuedStockReconciliation, postValuedStockTransfer } from "./valuation-posting";
 import { listInventoryValuationSummary } from "./valuation-report";
 import type { TenantContext } from "@/lib/tenant";
 
