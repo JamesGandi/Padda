@@ -50,3 +50,8 @@ Organizations can configure mappings in the general-ledger workspace. Mapped acc
 - The current workspace creates a bill draft from one receipt line at a time. Multi-line supplier bills, price variances, non-PO expense bills and supplier credit notes remain planned work.
 - The workspace currently offers a single-bill allocation per payment form, although the service supports multiple allocations.
 - Withholding remittance, certificates and tax-return reporting are not yet implemented.
+
+
+### Printable withholding certificates
+
+Finance readers can open an issued certificate from the withholding certificate register at `/workspace/finance/payables/certificates/{certificateId}/print`. The page rechecks the signed-in session, active tenant membership and `financeRead` permission, and fetches the certificate by both its ID and organization ID. It renders the stored snapshot rather than current supplier or tax-code data. The print control invokes the browser's print dialog and uses an A4 print stylesheet; users may save to PDF through their browser. The document clearly states that its layout is an internal record and does not claim statutory acceptance. A certificate from another organization returns not found.
