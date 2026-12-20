@@ -293,12 +293,15 @@ export async function postOperationalJournal(
   const mappingKeys = [...new Set(normalizedInput.flatMap((line) => line.mappingKey ? [line.mappingKey] : []))];
   const [accounts, mappings] = await Promise.all([
     tx.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, code: { in: codes }, isActive: true }, select: { id: true, code: true } }),
-    tx.ledgerAccountMapping.findMany({ where: { organizationId: tenant.organizationId, key: { in: mappingKeys }, account: { isActive: true } }, select: { key: true, accountId: true, account: { select: { type: true } } } }),
+    tx.ledgerAccountMapping.findMany({ where: { organizationId: tenant.organizationId, key: { in: mappingKeys } }, select: { key: true, accountId: true, account: { select: { type: true, isActive: true } } } }),
   ]);
   const accountByCode = new Map(accounts.map((account) => [account.code, account.id]));
   const accountByMapping = new Map(mappings.map((mapping) => [mapping.key, mapping]));
   const lines = normalizedInput.map((line, index) => {
     const mapping = line.mappingKey ? accountByMapping.get(line.mappingKey) : undefined;
+    if (mapping && !mapping.account.isActive) {
+      throw new Error("A configured operational account mapping points to an inactive account. Activate or replace the mapping before posting.");
+    }
     if (mapping && OPERATIONAL_ACCOUNT_MAPPING_TYPES[line.mappingKey!] !== mapping.account.type) {
       throw new Error("A configured operational account mapping has the wrong account type. Correct the mapping before posting.");
     }
