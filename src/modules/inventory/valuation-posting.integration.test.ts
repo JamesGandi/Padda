@@ -183,4 +183,15 @@ describe("inventory valuation database integration", () => {
     expect(balances.get("4100")?.toString()).toBe("-20");
     expect(balances.get("5100")?.toString()).toBe("20");
   });
+
+  it("posts FIFO inventory adjustment shortages to the ledger", async () => {
+    await seed(InventoryCostingMethod.FIFO);
+    await seedStarterChartOfAccounts(tenant);
+    await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "5", unitCost: "8" });
+    await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "ADJUSTMENT_OUT", quantity: "1" });
+    const journal = await prisma.journalEntry.findFirst({ where: { organizationId, sourceType: "STOCK_ADJUSTMENT" }, include: { lines: { include: { account: true } } } });
+    expect(journal).not.toBeNull();
+    expect(journal?.lines.find((line) => line.account.code === "5100")?.debit.toString()).toBe("8");
+    expect(journal?.lines.find((line) => line.account.code === "1200")?.credit.toString()).toBe("8");
+  });
 });
