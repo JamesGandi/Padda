@@ -4,11 +4,11 @@ import { getCurrentSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
-import { listAccountsPayable, listOutstandingWithholding, listSupplierBills, listWithholdingRemittances } from "@/modules/finance/accounts-payable";
+import { listAccountsPayable, listOutstandingWithholding, listSupplierBills, listWithholdingCertificates, listWithholdingRemittances } from "@/modules/finance/accounts-payable";
 import { listTaxCodes } from "@/modules/finance/tax-management";
-import { createSupplierBillDraftAction, createWithholdingRemittanceAction, issueSupplierBillAction, recordSupplierPaymentAction } from "./actions";
+import { createSupplierBillDraftAction, createWithholdingRemittanceAction, issueSupplierBillAction, issueWithholdingCertificateAction, recordSupplierPaymentAction } from "./actions";
 
-type Props = { searchParams: Promise<{ error?: string; created?: string; issued?: string; remitted?: string }> };
+type Props = { searchParams: Promise<{ error?: string; created?: string; issued?: string; remitted?: string; certified?: string }> };
 
 export default async function PayablesPage({ searchParams }: Props) {
   if (!(await getCurrentSession())) redirect("/onboarding");
@@ -18,7 +18,7 @@ export default async function PayablesPage({ searchParams }: Props) {
   const params = await searchParams;
   const canRead = hasPermission(tenant, PERMISSIONS.financeRead);
   const canManage = hasPermission(tenant, PERMISSIONS.financeManage);
-  const [organization, bills, payables, receiptLines, suppliers, payments, taxCodes, outstandingWithholding, remittances] = await Promise.all([
+  const [organization, bills, payables, receiptLines, suppliers, payments, taxCodes, outstandingWithholding, remittances, certificates] = await Promise.all([
     prisma.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } }),
     canRead ? listSupplierBills(tenant) : Promise.resolve([]),
     canRead ? listAccountsPayable(tenant) : Promise.resolve([]),
@@ -27,7 +27,7 @@ export default async function PayablesPage({ searchParams }: Props) {
     canRead ? (await import("@/modules/finance/accounts-payable")).listSupplierPayments(tenant) : Promise.resolve([]),
     canRead ? listTaxCodes(tenant) : Promise.resolve([]),
     canRead ? listOutstandingWithholding(tenant) : Promise.resolve([]),
-    canRead ? listWithholdingRemittances(tenant) : Promise.resolve([]),
+    canRead ? listWithholdingRemittances(tenant) : Promise.resolve([]),\n    canRead ? listWithholdingCertificates(tenant) : Promise.resolve([]),
   ]);
   const availableLines = receiptLines.map((line) => {
     const billed = line.supplierBillLines.filter((item) => item.bill.status !== "VOID").reduce((sum, item) => sum + Number(item.quantity), 0);
@@ -35,7 +35,7 @@ export default async function PayablesPage({ searchParams }: Props) {
   }).filter((line) => line.remaining > 0.0000001);
   const totalOutstanding = payables.reduce((sum, bill) => sum + Number(bill.outstandingAmount), 0);
   const overdue = payables.filter((bill) => bill.isOverdue);
-  const messages: Record<string, string> = { forbidden: "Your role does not allow that operation.", duplicate: "That bill number or supplier reference is already in use.", invalid: "The bill could not be saved or issued. Check the receipt quantity, supplier, currency and ledger mappings." };
+  const messages: Record<string, string> = { forbidden: "Your role does not allow that operation.", duplicate: "That bill number, supplier reference or certificate number is already in use.", invalid: "The bill could not be saved or issued. Check the receipt quantity, supplier, currency and ledger mappings." };
   return (
     <main className="mx-auto min-h-screen max-w-7xl px-5 py-10">
       <header className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-slate-200 pb-6">
@@ -45,7 +45,7 @@ export default async function PayablesPage({ searchParams }: Props) {
       {params.error && <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{messages[params.error] ?? "Something went wrong."}</p>}
       {params.created && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Supplier bill draft created. Review it and issue it to post the liability.</p>}
       {params.issued && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Supplier bill issued. GRNI and accounts payable have been posted to the ledger.</p>}
-      {params.remitted && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Withholding remittance recorded and posted to the ledger.</p>}
+      {params.remitted && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Withholding remittance recorded and posted to the ledger.</p>}\n      {params.certified && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">Supplier withholding certificate issued and recorded.</p>}
       {!canRead ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">You do not have permission to view payables.</p> : <>
         <section className="mb-8 grid gap-4 sm:grid-cols-3">
           <article className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-sm text-slate-500">Issued bills</p><p className="mt-2 text-3xl font-semibold tabular-nums">{payables.length}</p></article>
