@@ -7,7 +7,7 @@ import { createSalesOrder, listSalesOrders, SalesOrderNumberUnavailableError } f
 import { cancelSalesOrder, confirmSalesOrder } from "./stock-reservations";
 import { dispatchSalesOrder } from "./sales-dispatch";
 import { createSalesInvoiceDraft, issueSalesInvoice } from "./sales-invoices";
-import { recordCustomerPayment, listAccountsReceivable } from "@/modules/finance/accounts-receivable";
+import { allocateCustomerPayment, recordCustomerPayment, listAccountsReceivable } from "@/modules/finance/accounts-receivable";
 import { seedStarterChartOfAccounts } from "@/modules/finance/general-ledger";
 
 const organizationIds: string[] = [];
@@ -115,11 +115,18 @@ describe("sales order foundation", () => {
     const unappliedPayment = await recordCustomerPayment(tenant, { customerId: customer.id, paymentNumber: "RCPT-UNAPPLIED", amount: "4", paymentMethod: "BANK_TRANSFER", allocations: [] });
     const unappliedJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "CUSTOMER_PAYMENT", sourceId: unappliedPayment.id }, include: { lines: { include: { account: true } } } });
     expect(unappliedJournal.lines.find((line) => line.account.code === "2300")?.credit.toString()).toBe("4");
+    await expect(allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, allocations: [{ invoiceId: balanceInvoice.id, amount: "4.01" }] })).rejects.toThrow("unapplied receipt balance");
+    const appliedPayment = await allocateCustomerPayment(tenant, { paymentId: unappliedPayment.id, allocations: [{ invoiceId: balanceInvoice.id, amount: "4" }] });
+    expect(appliedPayment.allocations.reduce((sum, allocation) => sum + Number(allocation.amount), 0)).toBe(4);
+    const applicationJournal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "CUSTOMER_PAYMENT_ALLOCATION" }, include: { lines: { include: { account: true } } } });
+    expect(applicationJournal.status).toBe("POSTED");
+    expect(applicationJournal.lines.find((line) => line.account.code === "2300")?.debit.toString()).toBe("4");
+    expect(applicationJournal.lines.find((line) => line.account.code === "1100")?.credit.toString()).toBe("4");
     await expect(recordCustomerPayment(tenant, { customerId: customer.id, paymentNumber: "RCPT-003", amount: "1", paymentMethod: "CASH", allocations: [{ invoiceId: firstInvoice.id, amount: "0.01" }] })).rejects.toThrow("Only issued or partially paid invoices can receive payments.");
     const receivables = await listAccountsReceivable(tenant);
     expect(receivables.find((invoice) => invoice.id === firstInvoice.id)?.outstandingAmount.toString()).toBe("0");
     expect(receivables.find((invoice) => invoice.id === firstInvoice.id)?.bucket).toBe("SETTLED");
-    expect(receivables.find((invoice) => invoice.id === balanceInvoice.id)?.outstandingAmount.toString()).toBe("10");
+    expect(receivables.find((invoice) => invoice.id === balanceInvoice.id)?.outstandingAmount.toString()).toBe("6");
     expect(receivables.find((invoice) => invoice.id === balanceInvoice.id)?.bucket).toBe("CURRENT");
     expect(receivables.find((invoice) => invoice.id === balanceInvoice.id)?.daysPastDue).toBe(0);
     await expect(recordCustomerPayment({ ...tenant, permissions: new Set([PERMISSIONS.financeRead]) }, { customerId: customer.id, paymentNumber: "RCPT-004", amount: "1", paymentMethod: "CASH", allocations: [] })).rejects.toBeInstanceOf(ForbiddenPermissionError);
