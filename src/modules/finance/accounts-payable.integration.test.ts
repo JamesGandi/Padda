@@ -81,7 +81,7 @@ describe("accounts payable and GRNI clearing", () => {
     expect(withholdingJournal.lines.find((line) => line.account.code === "2500")?.credit.toString()).toBe("490");
     expect(withholdingJournal.lines.find((line) => line.account.code === "1000")?.credit.toString()).toBe("4410");
     expect(await listAccountsPayable(tenant)).toHaveLength(0);
-    await expect(recordSupplierPayment(tenant, { supplierId: supplier.id, paymentNumber: "PAY-AP-WHT-2", amount: "4900", currency: "NGN", paymentMethod: "BANK_TRANSFER", paidAt: "2026-12-19", withholdingTaxCodeId: withholdingCode.id, allocations: [{ billId: bill.id, amount: "4900" }] })).rejects.toThrow("outstanding balance");
+    await expect(recordSupplierPayment(tenant, { supplierId: supplier.id, paymentNumber: "PAY-AP-WHT-2", amount: "4410", currency: "NGN", paymentMethod: "BANK_TRANSFER", paidAt: "2026-12-19", withholdingTaxCodeId: withholdingCode.id, allocations: [{ billId: bill.id, amount: "4900" }] })).rejects.toThrow("outstanding balance");
     const partialRemittance = await createWithholdingRemittance(tenant, { remittanceNumber: "WHT-REM-1", authority: "Tax authority", currency: "NGN", paidAt: "2026-12-20", reference: "AUTH-001", allocations: [{ supplierPaymentId: withheldPayment.id, amount: "200" }] });
     expect(partialRemittance.amount.toString()).toBe("200");
     expect((await listOutstandingWithholding(tenant))[0].outstandingAmount.toString()).toBe("290");
