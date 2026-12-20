@@ -67,6 +67,12 @@ describe("general ledger foundation", () => {
     expect(withholdingMapping.account.code).toBe("2510");
     const cashMapping = await setLedgerAccountMapping(tenant, "CASH", customCash.id);
     expect(cashMapping.account.code).toBe("1010");
+    await prisma.chartOfAccount.update({ where: { id: customCash.id }, data: { isActive: false } });
+    await expect(prisma.$transaction((tx) => postOperationalJournal(tx, tenant, {
+      journalNumber: "OP-INACTIVE-MAPPING", sourceType: "TEST_OPERATIONAL", sourceId: randomUUID(),
+      description: "Must not fall back from an inactive configured mapping", postingDate: new Date("2026-12-19T12:00:00.000Z"), currency: "NGN",
+      lines: [{ accountCode: "1000", mappingKey: "CASH", debit: new Prisma.Decimal("10") }, { accountCode: "4000", credit: new Prisma.Decimal("10") }],
+    }))).rejects.toThrow("mapping points to an inactive account");
     expect((await listLedgerAccountMappings(tenant)).find((mapping) => mapping.key === "CASH")?.account.id).toBe(customCash.id);
     await expect(setLedgerAccountMapping(tenant, "CASH", revenue.id)).rejects.toThrow("wrong account type");
     await expect(setLedgerAccountMapping(tenant, "UNKNOWN_MAPPING", customCash.id)).rejects.toThrow("Unsupported");
