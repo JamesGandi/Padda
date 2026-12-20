@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { ForbiddenPermissionError } from "@/lib/permissions";
 import { requireTenantContext } from "@/lib/tenant";
-import { createSupplierBillDraft, issueSupplierBill, recordSupplierPayment } from "@/modules/finance/accounts-payable";
+import { createSupplierBillDraft, createWithholdingRemittance, issueSupplierBill, recordSupplierPayment } from "@/modules/finance/accounts-payable";
 
 export async function createSupplierBillDraftAction(formData: FormData): Promise<void> {
   try {
@@ -63,4 +63,25 @@ export async function recordSupplierPaymentAction(formData: FormData): Promise<v
   revalidatePath("/workspace/finance/payables");
   revalidatePath("/workspace/finance/ledger");
   redirect("/workspace/finance/payables?paid=1");
+}
+
+export async function createWithholdingRemittanceAction(formData: FormData): Promise<void> {
+  try {
+    await createWithholdingRemittance(await requireTenantContext(), {
+      remittanceNumber: String(formData.get("remittanceNumber") ?? ""),
+      authority: String(formData.get("authority") ?? ""),
+      currency: String(formData.get("currency") ?? "NGN"),
+      paidAt: String(formData.get("paidAt") ?? ""),
+      reference: String(formData.get("reference") ?? "") || undefined,
+      allocations: [{ supplierPaymentId: String(formData.get("supplierPaymentId") ?? ""), amount: String(formData.get("allocationAmount") ?? "") }],
+    });
+  } catch (error) {
+    if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/payables?error=forbidden");
+    if (error instanceof Error && /already exists|unique/i.test(error.message)) redirect("/workspace/finance/payables?error=duplicate");
+    if (error instanceof Error && /remittance|withholding|payment|allocation|currency|amount|authority|date|outstanding/i.test(error.message)) redirect("/workspace/finance/payables?error=invalid");
+    throw error;
+  }
+  revalidatePath("/workspace/finance/payables");
+  revalidatePath("/workspace/finance/ledger");
+  redirect("/workspace/finance/payables?remitted=1");
 }
