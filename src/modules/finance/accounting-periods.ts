@@ -1,4 +1,4 @@
-import { AccountingPeriodStatus, JournalEntryStatus, Prisma } from "@prisma/client";
+import { AccountType, AccountingPeriodStatus, JournalEntryStatus, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
@@ -226,6 +226,87 @@ export async function getFiscalYearCloseReadiness(tenant: TenantContext, fiscalY
     { key: "unmatched_bank_transactions", label: "Unmatched bank statement transactions", count: unmatchedBankTransactions, passed: unmatchedBankTransactions === 0 },
   ];
   return { fiscalYearId: fiscalYear.id, fiscalYearName: fiscalYear.name, checks, ready: checks.every((check) => check.passed) };
+}
+
+
+export async function getFiscalYearClosingPreview(tenant: TenantContext, input: { fiscalYearId: string; currency?: string }) {
+  assertPermission(tenant, PERMISSIONS.ledgerRead);
+  const currency = (input.currency ?? "NGN").trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Closing preview currency must be a three-letter ISO currency code.");
+  const fiscalYear = await prisma.fiscalYear.findFirst({ where: { id: input.fiscalYearId, organizationId: tenant.organizationId } });
+  if (!fiscalYear) throw new Error("Fiscal year not found.");
+  const [mapping, lines, readiness] = await Promise.all([
+    prisma.ledgerAccountMapping.findFirst({
+      where: { organizationId: tenant.organizationId, key: "RETAINED_EARNINGS", account: { isActive: true, type: AccountType.EQUITY } },
+      include: { account: { select: { id: true, code: true, name: true, type: true } } },
+    }),
+    prisma.journalEntryLine.findMany({
+      where: {
+        organizationId: tenant.organizationId,
+        journalEntry: {
+          organizationId: tenant.organizationId,
+          status: JournalEntryStatus.POSTED,
+          currency,
+          postingDate: { gte: fiscalYear.startDate, lte: fiscalYear.endDate },
+        },
+      },
+      include: { account: { select: { id: true, code: true, name: true, type: true } } },
+    }),
+    getFiscalYearCloseReadiness(tenant, input.fiscalYearId),
+  ]);
+  const totals = new Map<string, { account: { id: string; code: string; name: string; type: AccountType }; debit: Prisma.Decimal; credit: Prisma.Decimal }>();
+  for (const line of lines) {
+    if (line.account.type !== AccountType.REVENUE && line.account.type !== AccountType.EXPENSE) continue;
+    const current = totals.get(line.accountId) ?? {
+      account: line.account,
+      debit: new Prisma.Decimal(0),
+      credit: new Prisma.Decimal(0),
+    };
+    current.debit = current.debit.plus(line.debit);
+    current.credit = current.credit.plus(line.credit);
+    totals.set(line.accountId, current);
+  }
+  const proposedLines: Array<{ accountId: string; code: string; name: string; debit: Prisma.Decimal; credit: Prisma.Decimal }> = [];
+  let totalDebits = new Prisma.Decimal(0);
+  let totalCredits = new Prisma.Decimal(0);
+  for (const item of totals.values()) {
+    const net = item.account.type === AccountType.REVENUE
+      ? item.credit.minus(item.debit)
+      : item.debit.minus(item.credit);
+    if (net.isZero()) continue;
+    const debit = item.account.type === AccountType.REVENUE
+      ? (net.gt(0) ? net : new Prisma.Decimal(0))
+      : (net.lt(0) ? net.abs() : new Prisma.Decimal(0));
+    const credit = item.account.type === AccountType.REVENUE
+      ? (net.lt(0) ? net.abs() : new Prisma.Decimal(0))
+      : (net.gt(0) ? net : new Prisma.Decimal(0));
+    proposedLines.push({ accountId: item.account.id, code: item.account.code, name: item.account.name, debit, credit });
+    totalDebits = totalDebits.plus(debit);
+    totalCredits = totalCredits.plus(credit);
+  }
+  const netProfit = totalCredits.minus(totalDebits);
+  if (mapping && !netProfit.isZero()) {
+    const debit = netProfit.lt(0) ? netProfit.abs() : new Prisma.Decimal(0);
+    const credit = netProfit.gt(0) ? netProfit : new Prisma.Decimal(0);
+    proposedLines.push({ accountId: mapping.account.id, code: mapping.account.code, name: mapping.account.name, debit, credit });
+    totalDebits = totalDebits.plus(debit);
+    totalCredits = totalCredits.plus(credit);
+  }
+  const balanced = totalDebits.equals(totalCredits);
+  return {
+    fiscalYearId: fiscalYear.id,
+    fiscalYearName: fiscalYear.name,
+    currency,
+    retainedEarningsAccount: mapping?.account ?? null,
+    retainedEarningsMappingConfigured: Boolean(mapping),
+    revenueAndExpenseNet: netProfit,
+    proposedLines,
+    totalDebits,
+    totalCredits,
+    balanced,
+    readiness,
+    canCreateClosingDraft: readiness.ready && Boolean(mapping) && balanced,
+  };
 }
 
 export type AccountingPeriodCloseCheck = {
