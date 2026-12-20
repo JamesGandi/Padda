@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Prisma, SalesInvoiceStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
@@ -168,7 +169,7 @@ export async function allocateCustomerPayment(
         });
       }
       await postOperationalJournal(tx, tenant, {
-        journalNumber: ("CPA-" + sourceId).slice(0, 64),
+        journalNumber: "CPA-" + createHash("sha256").update(sourceId).digest("hex").slice(0, 32),
         sourceType: "CUSTOMER_PAYMENT_ALLOCATION",
         sourceId,
         description: "Apply customer receipt " + payment.paymentNumber,
