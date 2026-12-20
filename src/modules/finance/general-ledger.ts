@@ -65,12 +65,12 @@ export async function createJournalEntry(tenant: TenantContext, input: CreateJou
   assertPermission(tenant, PERMISSIONS.ledgerManage);
   const journalNumber = input.journalNumber.trim().toUpperCase();
   const description = input.description.trim();
-  const currency = (input.currency ?? "NGN").trim().toUpperCase();
+  const requestedCurrency = input.currency?.trim().toUpperCase();
   const postingDate = new Date(input.postingDate);
   if (!journalNumber || journalNumber.length > 64) throw new Error("Journal number must contain between 1 and 64 characters.");
   if (!description || description.length > 500) throw new Error("Journal description must contain between 1 and 500 characters.");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.postingDate) || !Number.isFinite(postingDate.getTime()) || postingDate.toISOString().slice(0, 10) !== input.postingDate) throw new Error("Posting date must be a valid calendar date in YYYY-MM-DD format.");
-  if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must be a three-letter ISO currency code.");
+  if (requestedCurrency && !/^[A-Z]{3}$/.test(requestedCurrency)) throw new Error("Currency must be a three-letter ISO currency code.");
   const sourceType = input.sourceType?.trim() || null;
   const sourceId = input.sourceId?.trim() || null;
   if (Boolean(sourceType) !== Boolean(sourceId)) throw new Error("Source type and source ID must be supplied together.");
@@ -78,7 +78,13 @@ export async function createJournalEntry(tenant: TenantContext, input: CreateJou
   const accountIds = [...new Set(lines.map((line) => line.accountId))];
   try {
     return await prisma.$transaction(async (tx) => {
-      const accounts = await tx.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, id: { in: accountIds }, isActive: true }, select: { id: true } });
+      const [organization, accounts] = await Promise.all([
+        tx.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } }),
+        tx.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, id: { in: accountIds }, isActive: true }, select: { id: true } }),
+      ]);
+      if (!organization) throw new Error("Organization not found.");
+      const currency = requestedCurrency ?? organization.currency.trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Organization base currency must be a three-letter ISO currency code.");
       if (accounts.length !== accountIds.length) throw new Error("Every journal account must be active and belong to this organization.");
       const entry = await tx.journalEntry.create({ data: { organizationId: tenant.organizationId, journalNumber, sourceType, sourceId, description, postingDate, currency, createdByUserId: tenant.userId, lines: { create: lines.map((line) => ({ accountId: line.accountId, lineNumber: line.lineNumber, debit: line.debit, credit: line.credit, description: line.description })) } }, include: { lines: { include: { account: true }, orderBy: { lineNumber: "asc" } } } });
       await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.ledger.journal_draft_created", entityType: "JournalEntry", entityId: entry.id, metadata: { journalNumber, currency, lineCount: lines.length, sourceType, sourceId } } });
@@ -241,10 +247,12 @@ export async function seedStarterChartOfAccounts(tenant: TenantContext) {
   }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 }
 
-export async function getTrialBalance(tenant: TenantContext, asOf?: Date, currency = "NGN") {
+export async function getTrialBalance(tenant: TenantContext, asOf?: Date, currency?: string) {
   assertPermission(tenant, PERMISSIONS.ledgerRead);
   if (asOf && !Number.isFinite(asOf.getTime())) throw new Error("Trial balance date is invalid.");
-  const normalizedCurrency = currency.trim().toUpperCase();
+  const organization = await prisma.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } });
+  if (!organization) throw new Error("Organization not found.");
+  const normalizedCurrency = (currency ?? organization.currency).trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(normalizedCurrency)) throw new Error("Trial balance currency must be a three-letter ISO currency code.");
   const accounts = await prisma.chartOfAccount.findMany({ where: { organizationId: tenant.organizationId, isActive: true }, orderBy: [{ code: "asc" }] });
   const lines = await prisma.journalEntryLine.findMany({ where: { organizationId: tenant.organizationId, journalEntry: { organizationId: tenant.organizationId, status: JournalEntryStatus.POSTED, currency: normalizedCurrency, ...(asOf ? { postingDate: { lte: asOf } } : {}) } }, select: { accountId: true, debit: true, credit: true } });
