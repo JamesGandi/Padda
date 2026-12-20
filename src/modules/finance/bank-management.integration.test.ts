@@ -104,6 +104,7 @@ describe("bank account and statement management", () => {
 
     expect(await listBankAccounts(tenant)).toHaveLength(1);
     await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], transactionDate: "2026-12-03", currency: "USD", reference: "WRONG-CURRENCY" }])).rejects.toThrow("currency");
+    await expect(importBankTransactions(tenant, account.id, [{ ...rows[0], transactionDate: "2026-02-30", reference: "INVALID-DATE" }])).rejects.toThrow("real calendar date");
     await expect(listBankTransactions({ ...tenant, organizationId: randomUUID() }, account.id)).rejects.toThrow("not found");
   });
 });
