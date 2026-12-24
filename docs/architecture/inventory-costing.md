@@ -30,7 +30,7 @@ The Prisma schema now defines the persistence foundation:
 4. Moving-average pool state per product/warehouse, including carrying quantity, inventory value and average unit cost.
 5. Reversal linkage so corrections can be represented as new entries rather than editing historical valuation rows.
 
-The schema is paired with transactional posting workflows for receipts, issues, manual adjustments, warehouse transfers and physical-count reconciliation. FIFO issue allocations are persisted; transferred FIFO layers retain source-layer lineage. Automated unit tests and CI checks cover calculation paths and application validation. However, this is not yet a production-ready subledger: deployable migrations, database-backed integration tests, opening-balance conversion and operational reconciliation reports remain outstanding. No financial valuation report should be treated as authoritative until these database-level controls are implemented and verified.
+The schema is paired with transactional posting workflows for purchase receipts, opening stock, internal-use issues, sales dispatches, manual adjustments, warehouse transfers and physical-count reconciliation. Inventory-origin journals are posted atomically with their valuation events. FIFO issue allocations are persisted; transferred FIFO layers retain source-layer lineage. Database integration tests and an inventory-to-GL control reconciliation now cover the core posting paths. This is still not a production-ready migration package: deployable migrations, controlled opening-balance conversion and production database rollout review remain outstanding. The reconciliation is an internal control report, not a statutory valuation sign-off.
 
 ## Important safeguards
 

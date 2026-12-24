@@ -4,6 +4,7 @@ import { getCurrentSession } from "@/lib/session";
 import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tenant";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getSubledgerControlReconciliation } from "@/modules/finance/subledger-reconciliation";
+import { getInventoryControlReconciliation } from "@/modules/inventory/inventory-control-reconciliation";
 
 type Props = { searchParams: Promise<{ asOf?: string; currency?: string }> };
 
@@ -30,12 +31,19 @@ export default async function SubledgerReconciliationPage({ searchParams }: Prop
   const canRead = hasPermission(tenant, PERMISSIONS.financeRead);
   let report: Awaited<ReturnType<typeof getSubledgerControlReconciliation>> | null = null;
   let errorMessage: string | null = null;
+  let inventoryReport: Awaited<ReturnType<typeof getInventoryControlReconciliation>> | null = null;
+  let inventoryErrorMessage: string | null = null;
 
   if (canRead && asOf && (!requestedCurrency || /^[A-Z]{3}$/.test(requestedCurrency))) {
     try {
       report = await getSubledgerControlReconciliation(tenant, { asOf, currency: requestedCurrency || undefined });
     } catch (error) {
       errorMessage = error instanceof Error ? error.message : "Unable to calculate the reconciliation.";
+    }
+    try {
+      inventoryReport = await getInventoryControlReconciliation(tenant, { currency: requestedCurrency || undefined });
+    } catch (error) {
+      inventoryErrorMessage = error instanceof Error ? error.message : "Unable to calculate inventory reconciliation.";
     }
   } else if (!asOf || (requestedCurrency && !/^[A-Z]{3}$/.test(requestedCurrency))) {
     errorMessage = "Enter a valid date and, if supplied, a three-letter currency code.";
@@ -79,7 +87,21 @@ export default async function SubledgerReconciliationPage({ searchParams }: Prop
             </dl>
           </section>)}
         </div>
-        <p className="mt-6 text-xs leading-5 text-slate-500">This is a read-only internal control report. A variance is surfaced for investigation; Padda does not create an adjusting journal automatically. Review timing differences, manual control-account postings, reversals and source-document history before making corrections.</p>
+        <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div><h2 className="font-semibold">Inventory valuation reconciliation</h2><p className="mt-1 text-xs text-slate-500">Compares current valued stock balances with posted inventory asset balances, including source-linked inventory journals. Historical inventory snapshots are not yet available.</p></div>
+            {inventoryReport && <span className={inventoryReport.isReconciled ? "rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800" : "rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-800"}>{inventoryReport.isReconciled ? "Reconciled" : "Variance found"}</span>}
+          </div>
+          {inventoryErrorMessage && <p role="alert" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{inventoryErrorMessage}</p>}
+          {inventoryReport && <><p className="mt-3 text-xs text-slate-500">{inventoryReport.account.code} · {inventoryReport.account.name} · {inventoryReport.valuationEntryCount} valuation entries · {inventoryReport.currency}</p>
+            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-3">
+              <div><dt className="text-slate-500">Valuation subledger</dt><dd className="mt-1 font-semibold tabular-nums">{amount(inventoryReport.subledgerBalance, inventoryReport.currency)}</dd></div>
+              <div><dt className="text-slate-500">GL inventory balance</dt><dd className="mt-1 font-semibold tabular-nums">{amount(inventoryReport.ledgerBalance, inventoryReport.currency)}</dd></div>
+              <div><dt className="text-slate-500">Variance (subledger − GL)</dt><dd className="mt-1 font-semibold tabular-nums">{amount(inventoryReport.variance, inventoryReport.currency)}</dd></div>
+            </dl>
+          </>}
+        </section>
+        <p className="mt-6 text-xs leading-5 text-slate-500">These are read-only internal control reports. Variances are surfaced for investigation; Padda does not create adjusting journals automatically. Review timing differences, manual control-account postings, reversals and source-document history before making corrections.</p>
       </>}
     </>}
   </main>;

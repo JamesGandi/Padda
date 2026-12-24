@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import { postValuedStockMovement, postValuedStockReconciliation, postValuedStockTransfer } from "./valuation-posting";
 import { listInventoryValuationSummary } from "./valuation-report";
-import { seedStarterChartOfAccounts } from "@/modules/finance/general-ledger";
+import { getInventoryControlReconciliation } from "./inventory-control-reconciliation";
+import { createJournalEntry, postJournalEntry, seedStarterChartOfAccounts } from "@/modules/finance/general-ledger";
 import type { TenantContext } from "@/lib/tenant";
 
 const organizationIds: string[] = [];
@@ -92,8 +93,41 @@ describe("inventory valuation database integration", () => {
     const report = await listInventoryValuationSummary(tenant);
     expect(report.rows).toHaveLength(2);
     expect(report.rows.reduce((sum, row) => sum.plus(row.carryingValue ?? 0), new Prisma.Decimal(0)).toString()).toBe("112.5");
+    const reconciliation = await getInventoryControlReconciliation(tenant);
+    expect(reconciliation.valuationEntryCount).toBe(4);
+    expect(reconciliation.subledgerBalance.toString()).toBe("112.5");
+    expect(reconciliation.ledgerBalance.toString()).toBe("112.5");
+    expect(reconciliation.variance.toString()).toBe("0");
+    expect(reconciliation.isReconciled).toBe(true);
   });
 
+
+  it("surfaces manual postings to the inventory control account as a reconciliation variance", async () => {
+    await seed(InventoryCostingMethod.FIFO);
+    await postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE",
+      quantity: "10", unitCost: "10",
+    });
+    const [inventoryAccount, cashAccount] = await Promise.all([
+      prisma.chartOfAccount.findFirstOrThrow({ where: { organizationId, code: "1200" } }),
+      prisma.chartOfAccount.findFirstOrThrow({ where: { organizationId, code: "1000" } }),
+    ]);
+    const draft = await createJournalEntry(tenant, {
+      journalNumber: "MANUAL-INV-ADJUSTMENT",
+      postingDate: new Date().toISOString().slice(0, 10),
+      description: "Manual inventory control posting",
+      lines: [
+        { accountId: inventoryAccount.id, debit: "5" },
+        { accountId: cashAccount.id, credit: "5" },
+      ],
+    });
+    await postJournalEntry(tenant, draft.id);
+    const reconciliation = await getInventoryControlReconciliation(tenant);
+    expect(reconciliation.subledgerBalance.toString()).toBe("100");
+    expect(reconciliation.ledgerBalance.toString()).toBe("105");
+    expect(reconciliation.variance.toString()).toBe("-5");
+    expect(reconciliation.isReconciled).toBe(false);
+  });
 
   it("rejects invalid movement types, unit costs and timestamps before writing stock", async () => {
     await seed(InventoryCostingMethod.FIFO);
