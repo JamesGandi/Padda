@@ -4,7 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/prisma";
 import { PERMISSIONS } from "@/lib/permissions";
 import type { TenantContext } from "@/lib/tenant";
-import { createJournalEntry, postJournalEntry, seedStarterChartOfAccounts } from "./general-ledger";
+import { createJournalEntry, createLedgerAccount, postJournalEntry, seedStarterChartOfAccounts } from "./general-ledger";
 import { createAccountingPeriod, closeAccountingPeriod } from "./accounting-periods";
 import { findBankTransactionMatchCandidates, matchBankTransactionToLedgerLine, createBankReconciliation, completeBankReconciliation, findUnmatchedBankLedgerLines } from "./bank-reconciliation";
 import { createBankAccount, importBankTransactions, listBankAccounts, listBankTransactions } from "./bank-management";
@@ -45,7 +45,9 @@ describe("bank account and statement management", () => {
     expect(openingJournal.postingDate.toISOString().slice(0, 10)).toBe("2026-11-30");
     expect(openingJournal.lines.reduce((sum, line) => sum.plus(line.debit), new Prisma.Decimal(0)).toString()).toBe("1000");
     expect(openingJournal.lines.reduce((sum, line) => sum.plus(line.credit), new Prisma.Decimal(0)).toString()).toBe("1000");
-    const account = await createBankAccount(tenant, { name: "Operating", bankName: "Test Bank", accountNumberLast4: "1234", currency: "NGN", accountId: cash.id, openingBalance: "0" });
+    await expect(createBankAccount(tenant, { name: "Duplicate ledger link", bankName: "Test Bank", accountNumberLast4: "9998", currency: "NGN", accountId: cash.id, openingBalance: "0" })).rejects.toThrow("dedicated GL asset account");
+    const operatingCash = await createLedgerAccount(tenant, { code: "1090", name: "Operating bank asset", type: "ASSET" });
+    const account = await createBankAccount(tenant, { name: "Operating", bankName: "Test Bank", accountNumberLast4: "1234", currency: "NGN", accountId: operatingCash.id, openingBalance: "0" });
     expect(account.currency).toBe("NGN");
     expect(account.openingBalance.toString()).toBe("0");
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.bank_account.created", entityId: account.id } })).toBe(1);
@@ -70,7 +72,7 @@ describe("bank account and statement management", () => {
       postingDate: "2026-12-01",
       description: "Customer receipt posted to bank",
       currency: "NGN",
-      lines: [{ accountId: cash.id, debit: "2500" }, { accountId: receivables.id, credit: "2500" }],
+      lines: [{ accountId: operatingCash.id, debit: "2500" }, { accountId: receivables.id, credit: "2500" }],
     });
     await postJournalEntry(tenant, journal.id);
     const receipt = transactions.find((row) => row.reference === "BANK-001")!;
@@ -87,7 +89,7 @@ describe("bank account and statement management", () => {
     await expect(importBankTransactions(tenant, account.id, [{ transactionDate: "2026-12-02", description: "Late statement row", reference: "BANK-LATE", amount: "10", currency: "NGN", direction: "DEBIT" }])).rejects.toThrow("overlap an existing reconciliation session");
     await expect(completeBankReconciliation(tenant, session.id)).rejects.toThrow("All statement transactions must be matched");
     const expense = await prisma.chartOfAccount.findFirstOrThrow({ where: { organizationId: organization.id, code: "5000" } });
-    const paymentJournal = await createJournalEntry(tenant, { journalNumber: "BANK-PAYMENT-" + suffix.slice(0, 8), postingDate: "2026-12-02", description: "Office supplies paid from bank", currency: "NGN", lines: [{ accountId: expense.id, debit: "500" }, { accountId: cash.id, credit: "500" }] });
+    const paymentJournal = await createJournalEntry(tenant, { journalNumber: "BANK-PAYMENT-" + suffix.slice(0, 8), postingDate: "2026-12-02", description: "Office supplies paid from bank", currency: "NGN", lines: [{ accountId: expense.id, debit: "500" }, { accountId: operatingCash.id, credit: "500" }] });
     await postJournalEntry(tenant, paymentJournal.id);
     const ledgerReview = await findUnmatchedBankLedgerLines(tenant, session.id);
     expect(ledgerReview).toHaveLength(1);
@@ -102,11 +104,11 @@ describe("bank account and statement management", () => {
       postingDate: "2026-12-02",
       description: "Additional bank receipt awaiting statement match",
       currency: "NGN",
-      lines: [{ accountId: cash.id, debit: "10" }, { accountId: receivables.id, credit: "10" }],
+      lines: [{ accountId: operatingCash.id, debit: "10" }, { accountId: receivables.id, credit: "10" }],
     });
     await postJournalEntry(tenant, extraJournal.id);
     const extraLine = await prisma.journalEntryLine.findFirstOrThrow({
-      where: { organizationId: organization.id, journalEntryId: extraJournal.id, accountId: cash.id },
+      where: { organizationId: organization.id, journalEntryId: extraJournal.id, accountId: operatingCash.id },
     });
     await expect(completeBankReconciliation(tenant, session.id)).rejects.toThrow("All posted bank-ledger entries");
     const lateStatementRow = await prisma.bankTransaction.create({
@@ -173,12 +175,13 @@ describe("bank account and statement management", () => {
     // the bank-account insert when its posting date is closed.
     const closedPeriod = await createAccountingPeriod(tenant, { name: "Closed opening period", startDate: "2026-10-01", endDate: "2026-10-31" });
     await closeAccountingPeriod(tenant, closedPeriod.id);
+    const closedPeriodCash = await createLedgerAccount(tenant, { code: "1091", name: "Closed-period bank asset", type: "ASSET" });
     await expect(createBankAccount(tenant, {
       name: "Closed-period opening",
       bankName: "Test Bank",
       accountNumberLast4: "9999",
       currency: "NGN",
-      accountId: cash.id,
+      accountId: closedPeriodCash.id,
       openingBalance: "25",
       openingBalanceDate: "2026-10-15",
       openingBalanceOffsetAccountId: equity.id,
