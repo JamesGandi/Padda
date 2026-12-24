@@ -65,8 +65,8 @@ describe("general ledger foundation", () => {
     expect(reversal.lines[0].credit.toString()).toBe("125000.5");
     await expect(reverseJournalEntry(tenant, journal.id, "JRN-REV-002")).rejects.toThrow("already been reversed");
     const starterChart = await seedStarterChartOfAccounts(tenant);
-    expect(starterChart).toHaveLength(18);
-    expect(await seedStarterChartOfAccounts(tenant)).toHaveLength(18);
+    expect(starterChart).toHaveLength(19);
+    expect(await seedStarterChartOfAccounts(tenant)).toHaveLength(19);
     const seededWithholdingMapping = await prisma.ledgerAccountMapping.findFirst({ where: { organizationId: organization.id, key: "WITHHOLDING_TAX_PAYABLE" }, include: { account: true } });
     expect(seededWithholdingMapping?.account.code).toBe("2500");
     const openingBalanceMapping = await prisma.ledgerAccountMapping.findFirst({ where: { organizationId: organization.id, key: "INVENTORY_OPENING_BALANCE" }, include: { account: true } });
