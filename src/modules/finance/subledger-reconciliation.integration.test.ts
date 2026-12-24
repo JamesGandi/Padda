@@ -123,7 +123,7 @@ describe("historical AP/AR subledger reconciliation", () => {
 
     const initialized = await initializeCustomerAllocationEventHistory(tenant);
     expect(initialized.baselineEventCount).toBe(1);
-    expect(initialized.baselineAmount.toString()).toBe("40");
+    expect(initialized.baselineAmountsByCurrency.NGN).toBe("40");
     expect(initialized.verifiedAllocationCount).toBe(0);
     expect(await prisma.customerPaymentAllocationEvent.count({ where: { organizationId: organization.id } })).toBe(1);
     const coverage = await getCustomerAllocationEventHistoryStatus(tenant);
