@@ -75,7 +75,7 @@ export default async function SubledgerReconciliationPage({ searchParams }: Prop
       ) : (
         <section className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-5">
           <h2 className="font-semibold text-amber-950">Initialize immutable customer allocation history</h2>
-          <p className="mt-2 text-sm leading-6 text-amber-900">This one-time cutover records each legacy allocation's current balance as an opening event. It does not reconstruct unknown dates before the cutover; reports earlier than the cutover date will remain unavailable. Existing event histories must match their current allocation balances or initialization will abort without changes. Verify current AR balances before proceeding.</p>
+          <p className="mt-2 text-sm leading-6 text-amber-900">This one-time cutover records the current balance of each legacy allocation as an opening event. It does not reconstruct unknown dates before the cutover; reports earlier than the cutover date will remain unavailable. Existing event histories must match their current allocation balances or initialization will abort without changes. Verify current AR balances before proceeding.</p>
           {canManage ? <form action={initializeCustomerAllocationHistoryAction} className="mt-4 flex flex-wrap items-end gap-3">
             <label className="grid gap-1 text-xs font-medium text-amber-950">Type INITIALIZE to confirm<input name="confirmation" required pattern="INITIALIZE" placeholder="INITIALIZE" className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm"/></label>
             <button className="rounded-lg bg-amber-900 px-4 py-2 text-sm font-semibold text-white">Initialize history</button>
