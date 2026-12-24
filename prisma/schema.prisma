@@ -158,7 +158,6 @@ model Organization {
   salesDispatches SalesOrderDispatch[]
   salesInvoices SalesInvoice[]
   customerPayments CustomerPayment[]
-  customerPaymentAllocationEvents CustomerPaymentAllocationEvent[]
   chartOfAccounts ChartOfAccount[]
   journalEntries JournalEntry[]
   ledgerAccountMappings LedgerAccountMapping[]
@@ -820,7 +819,6 @@ model CustomerPaymentAllocationEvent {
   sourceId       String
   allocation     CustomerPaymentAllocation @relation(fields: [organizationId, allocationId], references: [organizationId, id], onDelete: Restrict)
   actor          User     @relation("CustomerPaymentAllocationEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   @@unique([organizationId, sourceType, sourceId, allocationId])
   @@index([organizationId, allocationId, effectiveAt, recordedAt])
   @@index([organizationId, effectiveAt])
