@@ -55,7 +55,31 @@ export type PostValuedMovementInput = {
   reference?: string;
   note?: string;
   occurredAt?: Date;
+  receiptPurpose?: "OPENING_BALANCE";
 };
+
+async function postManualMovementCounterJournal(tx: Prisma.TransactionClient, tenant: TenantContext, input: { type: "RECEIPT" | "ISSUE"; movementId: string; note?: string; occurredAt: Date; currency: string; value: Prisma.Decimal }) {
+  if (input.value.isZero()) return;
+  if (input.type === "RECEIPT") {
+    await postOperationalJournal(tx, tenant, {
+      journalNumber: ("IO-" + input.movementId).slice(0, 64), sourceType: "INVENTORY_OPENING_STOCK", sourceId: input.movementId,
+      description: input.note?.trim() || "Opening inventory balance", postingDate: input.occurredAt, currency: input.currency,
+      lines: [
+        { accountCode: "1200", mappingKey: "INVENTORY", debit: input.value, description: "Opening inventory recognized" },
+        { accountCode: "3200", mappingKey: "INVENTORY_OPENING_BALANCE", credit: input.value, description: "Opening balance clearing" },
+      ],
+    });
+    return;
+  }
+  await postOperationalJournal(tx, tenant, {
+    journalNumber: ("II-" + input.movementId).slice(0, 64), sourceType: "INVENTORY_INTERNAL_ISSUE", sourceId: input.movementId,
+    description: input.note?.trim() || "Inventory issued for internal use", postingDate: input.occurredAt, currency: input.currency,
+    lines: [
+      { accountCode: "6000", mappingKey: "INVENTORY_INTERNAL_USE", debit: input.value, description: "Internal inventory use" },
+      { accountCode: "1200", mappingKey: "INVENTORY", credit: input.value, description: "Inventory issued" },
+    ],
+  });
+}
 
 /**
  * Posts receipts, issues and manual adjustments with their financial valuation
@@ -73,6 +97,7 @@ export async function postValuedStockMovement(
     StockMovementType.ADJUSTMENT_OUT,
   ]);
   if (!allowedTypes.has(input.type)) throw new Error("Unsupported valued stock movement type.");
+  if (input.type === StockMovementType.RECEIPT && input.receiptPurpose !== "OPENING_BALANCE") throw new Error("Opening stock receipts must use the dedicated opening-stock workflow.");
 
   const inbound = input.type === StockMovementType.RECEIPT || input.type === StockMovementType.ADJUSTMENT_IN;
   if (input.type === StockMovementType.RECEIPT) assertPermission(tenant, PERMISSIONS.stockReceive);
@@ -217,6 +242,7 @@ export async function postValuedStockMovement(
             ],
           });
         }
+        if (input.type === StockMovementType.ISSUE) await postManualMovementCounterJournal(tx, tenant, { type: "ISSUE", movementId: movement.id, note: input.note, occurredAt, currency: organization.currency, value: valueDelta.abs() });
         await tx.auditEvent.create({
           data: {
             organizationId: tenant.organizationId,
@@ -305,6 +331,10 @@ export async function postValuedStockMovement(
               { accountCode: "1200", mappingKey: "INVENTORY", credit: adjustmentValue, description: "Inventory adjustment decrease" },
             ],
       });
+    }
+
+    if (input.type === StockMovementType.RECEIPT || input.type === StockMovementType.ISSUE) {
+      await postManualMovementCounterJournal(tx, tenant, { type: input.type, movementId: movement.id, note: input.note, occurredAt, currency: organization.currency, value: valueDelta.abs() });
     }
 
     await tx.auditEvent.create({

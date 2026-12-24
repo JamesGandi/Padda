@@ -220,6 +220,7 @@ const STARTER_ACCOUNTS: Array<{ code: string; name: string; type: AccountType; d
   { code: "2500", name: "Withholding tax payable", type: "LIABILITY", description: "Supplier withholding deductions pending remittance to the relevant authority." },
   { code: "3000", name: "Owner capital", type: "EQUITY", description: "Capital introduced by owners." },
   { code: "3100", name: "Retained earnings", type: "EQUITY", description: "Accumulated retained earnings." },
+  { code: "3200", name: "Opening balance clearing", type: "EQUITY", description: "Temporary equity clearing account for verified opening balances." },
   { code: "4000", name: "Sales revenue", type: "REVENUE", description: "Revenue from goods and services." },
   { code: "5000", name: "Cost of goods sold", type: "EXPENSE", description: "Cost recognized for inventory dispatched." },
   { code: "4100", name: "Inventory adjustment gains", type: "REVENUE", description: "Gains recognized from physical inventory adjustments." },
@@ -237,7 +238,7 @@ export async function seedStarterChartOfAccounts(tenant: TenantContext) {
       if (existing) { created.push(existing); continue; }
       created.push(await tx.chartOfAccount.create({ data: { organizationId: tenant.organizationId, ...account } }));
     }
-    const defaults: Record<string, string> = { RETAINED_EARNINGS: "3100", SUPPLIER_ADVANCES: "1400", INPUT_TAX_RECOVERABLE: "1300", CASH: "1000", ACCOUNTS_RECEIVABLE: "1100", INVENTORY: "1200", ACCOUNTS_PAYABLE: "2000", OUTPUT_TAX_PAYABLE: "2100", WITHHOLDING_TAX_PAYABLE: "2500", GOODS_RECEIVED_NOT_INVOICED: "2200", CUSTOMER_ADVANCES: "2300", SALES_REVENUE: "4000", COST_OF_GOODS_SOLD: "5000", INVENTORY_ADJUSTMENT_GAIN: "4100", INVENTORY_ADJUSTMENT_LOSS: "5100", OPERATING_EXPENSE: "6000" };
+    const defaults: Record<string, string> = { RETAINED_EARNINGS: "3100", SUPPLIER_ADVANCES: "1400", INPUT_TAX_RECOVERABLE: "1300", CASH: "1000", ACCOUNTS_RECEIVABLE: "1100", INVENTORY: "1200", ACCOUNTS_PAYABLE: "2000", OUTPUT_TAX_PAYABLE: "2100", WITHHOLDING_TAX_PAYABLE: "2500", GOODS_RECEIVED_NOT_INVOICED: "2200", CUSTOMER_ADVANCES: "2300", SALES_REVENUE: "4000", COST_OF_GOODS_SOLD: "5000", INVENTORY_ADJUSTMENT_GAIN: "4100", INVENTORY_ADJUSTMENT_LOSS: "5100", INVENTORY_OPENING_BALANCE: "3200", INVENTORY_INTERNAL_USE: "6000", OPERATING_EXPENSE: "6000" };
     for (const [key, code] of Object.entries(defaults)) {
       const account = created.find((item) => item.code === code);
       if (account) await tx.ledgerAccountMapping.upsert({ where: { organizationId_key: { organizationId: tenant.organizationId, key } }, create: { organizationId: tenant.organizationId, key, accountId: account.id }, update: {} });
@@ -376,6 +377,8 @@ export const OPERATIONAL_ACCOUNT_MAPPING_TYPES: Record<string, AccountType> = {
   COST_OF_GOODS_SOLD: AccountType.EXPENSE,
   INVENTORY_ADJUSTMENT_GAIN: AccountType.REVENUE,
   INVENTORY_ADJUSTMENT_LOSS: AccountType.EXPENSE,
+  INVENTORY_OPENING_BALANCE: AccountType.EQUITY,
+  INVENTORY_INTERNAL_USE: AccountType.EXPENSE,
   OPERATING_EXPENSE: AccountType.EXPENSE,
 };
 

@@ -69,11 +69,15 @@ describe("general ledger foundation", () => {
     expect(await seedStarterChartOfAccounts(tenant)).toHaveLength(18);
     const seededWithholdingMapping = await prisma.ledgerAccountMapping.findFirst({ where: { organizationId: organization.id, key: "WITHHOLDING_TAX_PAYABLE" }, include: { account: true } });
     expect(seededWithholdingMapping?.account.code).toBe("2500");
+    const openingBalanceMapping = await prisma.ledgerAccountMapping.findFirst({ where: { organizationId: organization.id, key: "INVENTORY_OPENING_BALANCE" }, include: { account: true } });
+    expect(openingBalanceMapping?.account.code).toBe("3200");
+    const internalUseMapping = await prisma.ledgerAccountMapping.findFirst({ where: { organizationId: organization.id, key: "INVENTORY_INTERNAL_USE" }, include: { account: true } });
+    expect(internalUseMapping?.account.code).toBe("6000");
     const finalTrialBalance = await getTrialBalance(tenant);
     expect(finalTrialBalance.isBalanced).toBe(true);
     expect(finalTrialBalance.totals.debit.toString()).toBe("0");
     expect(finalTrialBalance.totals.credit.toString()).toBe("0");
-    expect(await listLedgerAccounts(tenant)).toHaveLength(19);
+    expect(await listLedgerAccounts(tenant)).toHaveLength(20);
     const customCash = await createLedgerAccount(tenant, { code: "1010", name: "Operating bank", type: "ASSET" });
     const withholdingPayable = await createLedgerAccount(tenant, { code: "2510", name: "Withholding tax payable", type: "LIABILITY" });
     const withholdingMapping = await setLedgerAccountMapping(tenant, "WITHHOLDING_TAX_PAYABLE", withholdingPayable.id);
