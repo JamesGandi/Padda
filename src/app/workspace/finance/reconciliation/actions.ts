@@ -14,7 +14,7 @@ export async function initializeCustomerAllocationHistoryAction(formData: FormDa
     await initializeCustomerAllocationEventHistory(await requireTenantContext());
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/finance/reconciliation?error=forbidden");
-    if (error instanceof Error && /already been initialized|history does not match|non-positive|cutover/i.test(error.message)) {
+    if (error instanceof Error && /already been initialized|history does not match|event dated before|non-positive|cutover/i.test(error.message)) {
       redirect("/workspace/finance/reconciliation?error=allocation-history");
     }
     throw error;
