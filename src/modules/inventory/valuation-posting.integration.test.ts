@@ -94,7 +94,7 @@ describe("inventory valuation database integration", () => {
     expect(report.rows).toHaveLength(2);
     expect(report.rows.reduce((sum, row) => sum.plus(row.carryingValue ?? 0), new Prisma.Decimal(0)).toString()).toBe("112.5");
     const reconciliation = await getInventoryControlReconciliation(tenant);
-    expect(reconciliation.valuationEntryCount).toBe(3);
+    expect(reconciliation.valuationEntryCount).toBe(4);
     expect(reconciliation.subledgerBalance.toString()).toBe("112.5");
     expect(reconciliation.ledgerBalance.toString()).toBe("112.5");
     expect(reconciliation.variance.toString()).toBe("0");
