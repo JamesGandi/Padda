@@ -72,6 +72,9 @@ export async function createBankAccount(tenant: TenantContext, input: CreateBank
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
       throw new Error("Bank account setup conflicted with another finance update. Refresh and retry.");
     }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new Error("This GL asset account is already linked to another bank account.");
+    }
     throw error;
   });
 }

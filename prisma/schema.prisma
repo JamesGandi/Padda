@@ -1430,6 +1430,7 @@ model BankAccount {
   transactions   BankTransaction[]
   reconciliations BankReconciliation[]
   @@unique([organizationId, id])
+  @@unique([organizationId, accountId])
   @@unique([organizationId, accountNumberLast4, bankName])
   @@index([organizationId, isActive])
 }
