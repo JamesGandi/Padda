@@ -42,7 +42,7 @@ The schema is paired with transactional posting workflows for receipts, issues, 
 - Keep quantity posting and valuation posting atomic once the valuation engine is introduced.
 - The valued-movement service validates the runtime movement type, rejects malformed or over-precision unit costs, and requires a valid timestamp before opening its transaction. Invalid inputs must not create a stock movement, valuation entry or cost-layer change.
 - Valued movement, warehouse transfer and physical-count reconciliation inputs must parse quantities and costs as finite decimals with at most four fractional places. Transfers validate their movement timestamp before opening a transaction; malformed values must fail before stock or valuation records are written.
-- Goods receipts and sales dispatches currently create source-linked general-ledger entries in their source transactions. Generic stock movements and physical-count adjustments update the inventory valuation subledger but do not yet post an offsetting general-ledger journal; do not silently invent an offset account. Complete this integration only after explicit, tenant-configurable adjustment and opening-stock account mappings and their approval rules are defined. Warehouse-to-warehouse transfers preserve total carrying value and ordinarily have no net general-ledger effect within one legal entity.
+- Approved purchase-order goods receipts post Inventory against Goods Received Not Invoiced, and sales dispatches post Cost of Goods Sold against Inventory in their source transactions. Opening-stock receipts are available only through the dedicated opening-stock workflow and post Inventory against a tenant-configurable opening-balance clearing equity account. The clearing account is a temporary migration/setup balance and must be reviewed and cleared to the entity's appropriate opening equity accounts; it is not a substitute for a reviewed opening trial balance. Manual stock issues are explicitly treated as internal use and post a tenant-configurable expense against Inventory. Manual positive/negative adjustments and physical-count variances post to the configured inventory adjustment gain/loss accounts. Warehouse-to-warehouse transfers preserve carrying value and ordinarily have no net general-ledger effect within one legal entity. Do not use generic unvalued stock-movement helpers for operational posting.
 - Align accounting treatment and statutory reporting with the organization's applicable accounting framework and professional review.
 
 ## Implementation sequence
@@ -50,7 +50,7 @@ The schema is paired with transactional posting workflows for receipts, issues, 
 1. Costing policy schema and effective-dated history (implemented as foundation).
 2. Pure FIFO and moving-average calculation engines with exhaustive unit tests.
 3. Valuation subledger schema and migration.
-4. Transactional valuation posting for receipts and issues.
+4. Transactional valuation posting for purchase receipts, opening stock, internal-use issues and sales dispatches.
 5. Warehouse transfers, manual adjustments and physical reconciliation valuation (application workflows implemented; integration verification outstanding).
 6. Deployable migration history, opening-stock valuation/backfill and database integration tests.
 7. Reports: inventory valuation, valuation movements and COGS reconciliation.

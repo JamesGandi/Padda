@@ -69,7 +69,6 @@ export async function createStockMovementAction(formData: FormData): Promise<voi
   const note = String(formData.get("note") ?? "").trim();
 
   const allowedTypes = new Set<StockMovementType>([
-    StockMovementType.RECEIPT,
     StockMovementType.ISSUE,
     StockMovementType.ADJUSTMENT_IN,
     StockMovementType.ADJUSTMENT_OUT,
@@ -92,7 +91,7 @@ export async function createStockMovementAction(formData: FormData): Promise<voi
     };
     await postValuedStockMovement(tenant, {
       ...movementInput,
-      type: type as "RECEIPT" | "ISSUE" | "ADJUSTMENT_IN" | "ADJUSTMENT_OUT",
+      type: type as "ISSUE" | "ADJUSTMENT_IN" | "ADJUSTMENT_OUT",
     });
   } catch (error) {
     if (error instanceof ForbiddenPermissionError) redirect("/workspace/inventory?error=forbidden");
@@ -125,6 +124,7 @@ export async function postOpeningStockAction(formData: FormData): Promise<void> 
       productId,
       warehouseId,
       type: "RECEIPT",
+      receiptPurpose: "OPENING_BALANCE",
       quantity,
       unitCost,
       reference: `OPENING-${reference}`,

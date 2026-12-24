@@ -48,6 +48,7 @@ async function seed(method: InventoryCostingMethod) {
     membershipId: membership.id,
     permissions: new Set(Object.values(PERMISSIONS)),
   };
+  await seedStarterChartOfAccounts(tenant);
 }
 
 describe("inventory valuation database integration", () => {
@@ -60,7 +61,7 @@ describe("inventory valuation database integration", () => {
   it("posts a FIFO receipt, transfer and issue with matching quantity and value", async () => {
     await seed(InventoryCostingMethod.FIFO);
     await postValuedStockMovement(tenant, {
-      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "10", unitCost: "12.50",
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE", quantity: "10", unitCost: "12.50",
       reference: "OPENING-TEST",
     });
     await postValuedStockTransfer(tenant, {
@@ -80,6 +81,14 @@ describe("inventory valuation database integration", () => {
     expect(entries.reduce((sum, entry) => sum.plus(entry.quantityDelta), new Prisma.Decimal(0)).toString()).toBe("9");
     expect(entries.reduce((sum, entry) => sum.plus(entry.valueDelta), new Prisma.Decimal(0)).toString()).toBe("112.5");
     expect(await prisma.inventoryCostAllocation.count({ where: { organizationId } })).toBe(2);
+    const manualJournals = await prisma.journalEntry.findMany({ where: { organizationId, sourceType: { in: ["INVENTORY_OPENING_STOCK", "INVENTORY_INTERNAL_ISSUE"] } }, include: { lines: { include: { account: true } } } });
+    expect(manualJournals).toHaveLength(2);
+    const openingJournal = manualJournals.find((journal) => journal.sourceType === "INVENTORY_OPENING_STOCK");
+    expect(openingJournal?.lines.find((line) => line.account.code === "1200")?.debit.toString()).toBe("125");
+    expect(openingJournal?.lines.find((line) => line.account.code === "3200")?.credit.toString()).toBe("125");
+    const issueJournal = manualJournals.find((journal) => journal.sourceType === "INVENTORY_INTERNAL_ISSUE");
+    expect(issueJournal?.lines.find((line) => line.account.code === "6000")?.debit.toString()).toBe("12.5");
+    expect(issueJournal?.lines.find((line) => line.account.code === "1200")?.credit.toString()).toBe("12.5");
     const report = await listInventoryValuationSummary(tenant);
     expect(report.rows).toHaveLength(2);
     expect(report.rows.reduce((sum, row) => sum.plus(row.carryingValue ?? 0), new Prisma.Decimal(0)).toString()).toBe("112.5");
@@ -89,6 +98,7 @@ describe("inventory valuation database integration", () => {
   it("rejects invalid movement types, unit costs and timestamps before writing stock", async () => {
     await seed(InventoryCostingMethod.FIFO);
     const before = await prisma.stockMovement.count({ where: { organizationId } });
+    await expect(postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "1", unitCost: "10" })).rejects.toThrow("Opening stock receipts must use the dedicated opening-stock workflow.");
 
     await expect(postValuedStockMovement(tenant, {
       productId, warehouseId: sourceWarehouseId, type: "UNKNOWN" as "RECEIPT",
@@ -96,17 +106,17 @@ describe("inventory valuation database integration", () => {
     })).rejects.toThrow("Unsupported valued stock movement type.");
 
     await expect(postValuedStockMovement(tenant, {
-      productId, warehouseId: sourceWarehouseId, type: "RECEIPT",
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE",
       quantity: "1", unitCost: "not-a-number",
     })).rejects.toThrow("Unit cost must be a valid decimal.");
 
     await expect(postValuedStockMovement(tenant, {
-      productId, warehouseId: sourceWarehouseId, type: "RECEIPT",
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE",
       quantity: "1", unitCost: "10", occurredAt: new Date("invalid"),
     })).rejects.toThrow("Stock movement date must be a valid date.");
 
     await expect(postValuedStockMovement(tenant, {
-      productId, warehouseId: sourceWarehouseId, type: "RECEIPT",
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE",
       quantity: "not-a-number", unitCost: "10",
     })).rejects.toThrow("Quantity must be a valid decimal.");
 
@@ -135,11 +145,11 @@ describe("inventory valuation database integration", () => {
   it("consumes FIFO layers by stock movement date when receipts are entered out of order", async () => {
     await seed(InventoryCostingMethod.FIFO);
     await postValuedStockMovement(tenant, {
-      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "5", unitCost: "20",
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE", quantity: "5", unitCost: "20",
       reference: "FIFO-LATER", occurredAt: new Date("2026-02-01T00:00:00.000Z"),
     });
     await postValuedStockMovement(tenant, {
-      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "5", unitCost: "10",
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE", quantity: "5", unitCost: "10",
       reference: "FIFO-EARLIER", occurredAt: new Date("2026-01-01T00:00:00.000Z"),
     });
 
@@ -160,10 +170,10 @@ describe("inventory valuation database integration", () => {
   it("keeps weighted-average value consistent through receipt, transfer and issue", async () => {
     await seed(InventoryCostingMethod.WEIGHTED_AVERAGE);
     await postValuedStockMovement(tenant, {
-      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "10", unitCost: "10",
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE", quantity: "10", unitCost: "10",
     });
     await postValuedStockMovement(tenant, {
-      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "10", unitCost: "20",
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE", quantity: "10", unitCost: "20",
     });
     await postValuedStockTransfer(tenant, {
       productId, sourceWarehouseId, destinationWarehouseId, quantity: "5",
@@ -180,12 +190,15 @@ describe("inventory valuation database integration", () => {
     const report = await listInventoryValuationSummary(tenant);
     expect(report.rows).toHaveLength(2);
     expect(report.rows.reduce((sum, row) => sum.plus(row.carryingValue ?? 0), new Prisma.Decimal(0)).toString()).toBe("270");
+    const internalIssue = await prisma.journalEntry.findFirst({ where: { organizationId, sourceType: "INVENTORY_INTERNAL_ISSUE" }, include: { lines: { include: { account: true } } } });
+    expect(internalIssue?.lines.find((line) => line.account.code === "6000")?.debit.toString()).toBe("30");
+    expect(internalIssue?.lines.find((line) => line.account.code === "1200")?.credit.toString()).toBe("30");
   });
 
   it("posts inventory adjustments and physical count variances to the general ledger", async () => {
     await seed(InventoryCostingMethod.WEIGHTED_AVERAGE);
     await seedStarterChartOfAccounts(tenant);
-    await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "10", unitCost: "10" });
+    await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE", quantity: "10", unitCost: "10" });
     await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "ADJUSTMENT_IN", quantity: "2", unitCost: "10" });
     await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "ADJUSTMENT_OUT", quantity: "1" });
     await postValuedStockReconciliation(tenant, { productId, warehouseId: sourceWarehouseId, countedQuantity: "10" });
@@ -212,7 +225,7 @@ describe("inventory valuation database integration", () => {
   it("posts FIFO inventory adjustment shortages to the ledger", async () => {
     await seed(InventoryCostingMethod.FIFO);
     await seedStarterChartOfAccounts(tenant);
-    await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "RECEIPT", quantity: "5", unitCost: "8" });
+    await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE", quantity: "5", unitCost: "8" });
     await postValuedStockMovement(tenant, { productId, warehouseId: sourceWarehouseId, type: "ADJUSTMENT_OUT", quantity: "1" });
     const journal = await prisma.journalEntry.findFirst({ where: { organizationId, sourceType: "STOCK_ADJUSTMENT" }, include: { lines: { include: { account: true } } } });
     expect(journal).not.toBeNull();

@@ -29,7 +29,7 @@ const messages: Record<string, string> = {
   "warehouse-code": "That warehouse code is already used in this organization.",
   forbidden: "Your role does not allow that operation.",
   "movement-fields": "Choose a product and warehouse, then enter valid quantity and unit-cost values.",
-  "movement-cost": "A unit cost is required for receipts and positive stock adjustments.",
+  "movement-cost": "A unit cost is required for positive stock adjustments.",
   "opening-stock-fields": "Enter a product, warehouse, positive opening quantity, unit cost and reference.",
   "transfer-fields": "Choose a product, source, destination and a valid quantity.",
   "transfer-same-warehouse": "Choose two different warehouses for a transfer.",
@@ -287,7 +287,7 @@ export default async function InventoryPage({ searchParams }: Props) {
       </section>
 
       <section className="mb-8">
-        <SectionHeading title="Stock on hand" description="Current quantities calculated from the stock ledger, grouped by product and warehouse. Receipts, issues, adjustments and transfers also post financial valuation atomically." />
+        <SectionHeading title="Stock on hand" description="Current quantities calculated from the stock ledger, grouped by product and warehouse. Valued movements and their applicable ledger postings are committed atomically." />
         {!canReadStock ? (
           <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">You do not have permission to view stock balances.</div>
         ) : balances.length === 0 ? (
@@ -371,6 +371,7 @@ export default async function InventoryPage({ searchParams }: Props) {
         )}
         {(canReceiveStock || canIssueStock || canAdjustStock) && canReadProducts && canReadWarehouses && (
           <div className="mb-5 grid gap-4 lg:grid-cols-2">
+            {(canIssueStock || canAdjustStock) && (
             <form action={createStockMovementAction} className="rounded-xl border border-slate-200 bg-white p-4">
               <h3 className="mb-3 font-semibold">Record stock movement</h3>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -386,15 +387,14 @@ export default async function InventoryPage({ searchParams }: Props) {
                 </label>
                 <label className="text-xs font-semibold text-slate-600">Movement type
                   <select name="type" required className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal">
-                    {canReceiveStock && <option value="RECEIPT">Receipt</option>}
-                    {canIssueStock && <option value="ISSUE">Issue</option>}
+                    {canIssueStock && <option value="ISSUE">Internal-use issue (expense)</option>}
                     {canAdjustStock && <><option value="ADJUSTMENT_IN">Adjustment in</option><option value="ADJUSTMENT_OUT">Adjustment out</option></>}
                   </select>
                 </label>
                 <label className="text-xs font-semibold text-slate-600">Quantity
                   <input name="quantity" required inputMode="decimal" pattern="[0-9]+([.][0-9]{1,4})?" placeholder="0.0000" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
                 </label>
-                <label className="text-xs font-semibold text-slate-600">Unit cost (required for receipts and adjustment-in)
+                <label className="text-xs font-semibold text-slate-600">Unit cost (required for adjustment-in)
                   <input name="unitCost" inputMode="decimal" pattern="[0-9]+([.][0-9]{1,4})?" placeholder="0.00" className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
                 </label>
                 <label className="text-xs font-semibold text-slate-600">Reference (optional)
@@ -406,11 +406,12 @@ export default async function InventoryPage({ searchParams }: Props) {
               </label>
               <button type="submit" className="mt-4 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Post movement</button>
             </form>
+            )}
 
             {canReceiveStock && (
               <form action={postOpeningStockAction} className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
                 <h3 className="mb-1 font-semibold">Opening stock balance</h3>
-                <p className="mb-3 text-xs text-slate-600">Enter existing stock when first setting up this product in Padda. This is posted as a valued receipt using the active FIFO or weighted-average policy.</p>
+                <p className="mb-3 text-xs text-slate-600">Enter verified stock already held when first setting up this product in Padda. Padda values it using the active costing policy and posts Inventory against the configured opening-balance clearing equity account. Review and clear that account as part of opening-balance setup.</p>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="text-xs font-semibold text-slate-600">Product
                     <select name="productId" required className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal">
