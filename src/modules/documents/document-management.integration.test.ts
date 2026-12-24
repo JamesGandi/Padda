@@ -32,6 +32,21 @@ describe("organization document register", () => {
         status: "AVAILABLE",
       },
     });
+    const otherOrganization = await prisma.organization.create({
+      data: { name: "Other document tenant", slug: `documents-other-${suffix}` },
+    });
+    organizationIds.push(otherOrganization.id);
+    const foreignDocument = await prisma.document.create({
+      data: {
+        organizationId: otherOrganization.id,
+        uploadedByUserId: user.id,
+        storageKey: `private/${suffix}/foreign-object`,
+        originalName: "foreign-contract.pdf",
+        mediaType: "application/pdf",
+        sizeBytes: 1024,
+        status: "AVAILABLE",
+      },
+    });
 
     const tenant: TenantContext = {
       organizationId: organization.id,
@@ -45,6 +60,9 @@ describe("organization document register", () => {
     expect(documents).toHaveLength(1);
     expect(documents[0]).toMatchObject({ originalName: "contract.pdf", mediaType: "application/pdf", sizeBytes: 2048 });
     expect(documents[0]).not.toHaveProperty("storageKey");
+    await expect(archiveOrganizationDocument(tenant, foreignDocument.id)).rejects.toThrow("Document not found.");
+    await expect(prisma.document.findUniqueOrThrow({ where: { id: foreignDocument.id } }))
+      .resolves.toMatchObject({ organizationId: otherOrganization.id, status: "AVAILABLE" });
   });
 
   it("rejects members without document read permission", async () => {
