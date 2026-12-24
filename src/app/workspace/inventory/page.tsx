@@ -369,8 +369,9 @@ export default async function InventoryPage({ searchParams }: Props) {
             </div>
           </form>
         )}
-        {(canIssueStock || canAdjustStock) && canReadProducts && canReadWarehouses && (
+        {(canReceiveStock || canIssueStock || canAdjustStock) && canReadProducts && canReadWarehouses && (
           <div className="mb-5 grid gap-4 lg:grid-cols-2">
+            {(canIssueStock || canAdjustStock) && (
             <form action={createStockMovementAction} className="rounded-xl border border-slate-200 bg-white p-4">
               <h3 className="mb-3 font-semibold">Record stock movement</h3>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -405,6 +406,7 @@ export default async function InventoryPage({ searchParams }: Props) {
               </label>
               <button type="submit" className="mt-4 rounded-lg bg-emerald-800 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-900">Post movement</button>
             </form>
+            )}
 
             {canReceiveStock && (
               <form action={postOpeningStockAction} className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
