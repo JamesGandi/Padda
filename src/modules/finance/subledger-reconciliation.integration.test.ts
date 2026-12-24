@@ -13,7 +13,12 @@ const userIds: string[] = [];
 
 describe("historical AP/AR subledger reconciliation", () => {
   afterAll(async () => {
-    for (const id of organizationIds) await prisma.organization.delete({ where: { id } }).catch(() => undefined);
+    for (const organizationId of organizationIds) {
+      await prisma.customerPaymentAllocationEvent.deleteMany({ where: { organizationId } });
+      await prisma.customerPaymentAllocation.deleteMany({ where: { organizationId } });
+      await prisma.supplierPaymentAllocation.deleteMany({ where: { organizationId } });
+      await prisma.organization.delete({ where: { id: organizationId } }).catch(() => undefined);
+    }
     for (const id of userIds) await prisma.user.delete({ where: { id } }).catch(() => undefined);
     await prisma.$disconnect();
   });
