@@ -5,16 +5,10 @@ import { cookies } from "next/headers";
 import { prisma } from "@/lib/prisma";
 
 export const SESSION_COOKIE = "padda_session";
-const LEGACY_SESSION_COOKIE = "nexuserp_session";
 const SESSION_DURATION_MS = 1000 * 60 * 60 * 24 * 30;
 
 function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
-}
-
-function clearSessionCookies(cookieStore: Awaited<ReturnType<typeof cookies>>) {
-  cookieStore.delete(SESSION_COOKIE);
-  cookieStore.delete(LEGACY_SESSION_COOKIE);
 }
 
 /**
@@ -49,14 +43,11 @@ export async function issueSession(
     path: "/",
     expires: expiresAt,
   });
-  cookieStore.delete(LEGACY_SESSION_COOKIE);
 }
 
 export async function getCurrentSession() {
   const cookieStore = await cookies();
-  const currentToken = cookieStore.get(SESSION_COOKIE)?.value;
-  const legacyToken = cookieStore.get(LEGACY_SESSION_COOKIE)?.value;
-  const token = currentToken ?? legacyToken;
+  const token = cookieStore.get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
   const session = await prisma.session.findUnique({
@@ -72,7 +63,7 @@ export async function getCurrentSession() {
   });
 
   if (!session || session.revokedAt || session.expiresAt <= new Date()) {
-    clearSessionCookies(cookieStore);
+    cookieStore.delete(SESSION_COOKIE);
     return null;
   }
 
@@ -84,23 +75,12 @@ export async function getCurrentSession() {
     });
   }
 
-  if (legacyToken && !currentToken) {
-    cookieStore.set(SESSION_COOKIE, token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      path: "/",
-      expires: session.expiresAt,
-    });
-    cookieStore.delete(LEGACY_SESSION_COOKIE);
-  }
-
   return session;
 }
 
 export async function revokeCurrentSession(): Promise<void> {
   const cookieStore = await cookies();
-  const token = cookieStore.get(SESSION_COOKIE)?.value ?? cookieStore.get(LEGACY_SESSION_COOKIE)?.value;
+  const token = cookieStore.get(SESSION_COOKIE)?.value;
 
   if (token) {
     await prisma.session.updateMany({
@@ -109,5 +89,5 @@ export async function revokeCurrentSession(): Promise<void> {
     });
   }
 
-  clearSessionCookies(cookieStore);
+  cookieStore.delete(SESSION_COOKIE);
 }
