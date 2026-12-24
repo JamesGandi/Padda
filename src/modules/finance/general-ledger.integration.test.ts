@@ -119,7 +119,7 @@ describe("general ledger foundation", () => {
       ...operationalInput, journalNumber: "OP-PRECISION", sourceId: randomUUID(),
       lines: [{ accountCode: "1000", debit: new Prisma.Decimal("10.00001") }, { accountCode: "4000", credit: new Prisma.Decimal("10.00001") }],
     }))).rejects.toThrow("four decimal places");
-    expect(await listJournalEntries(tenant)).toHaveLength(4);
+    expect(await listJournalEntries(tenant)).toHaveLength(5);
     await expect(listJournalEntries({ ...tenant, permissions: new Set() })).rejects.toBeInstanceOf(ForbiddenPermissionError);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_posted", entityId: journal.id } })).toBe(1);
     expect(await prisma.auditEvent.count({ where: { organizationId: organization.id, action: "finance.ledger.journal_reversed", entityId: journal.id } })).toBe(1);
