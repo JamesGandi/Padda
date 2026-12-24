@@ -22,7 +22,6 @@ export async function getCustomerAllocationEventHistoryStatus(tenant: TenantCont
     select: {
       customerAllocationEventsCutoverAt: true,
       customerAllocationEventsBaselineEventCount: true,
-      customerAllocationEventsBaselineAmount: true,
     },
   });
   if (!organization) throw new Error("Organization not found.");
@@ -52,7 +51,7 @@ export async function initializeCustomerAllocationEventHistory(tenant: TenantCon
 
     const allocations = await tx.customerPaymentAllocation.findMany({
       where: { organizationId: tenant.organizationId },
-      select: { id: true, amount: true, events: { select: { amount: true } } },
+      select: { id: true, amount: true, payment: { select: { currency: true } }, events: { select: { amount: true } } },
       orderBy: { id: "asc" },
     });
     const baselineEvents: Array<{
@@ -64,7 +63,7 @@ export async function initializeCustomerAllocationEventHistory(tenant: TenantCon
       sourceType: string;
       sourceId: string;
     }> = [];
-    let baselineAmount = new Prisma.Decimal(0);
+    const baselineAmountsByCurrency = new Map<string, Prisma.Decimal>();
 
     for (const allocation of allocations) {
       const eventTotal = allocation.events.reduce((sum, event) => sum.plus(event.amount), new Prisma.Decimal(0));
@@ -86,7 +85,8 @@ export async function initializeCustomerAllocationEventHistory(tenant: TenantCon
         sourceType: "LEGACY_BASELINE",
         sourceId,
       });
-      baselineAmount = baselineAmount.plus(allocation.amount);
+      const currency = allocation.payment.currency;
+      baselineAmountsByCurrency.set(currency, (baselineAmountsByCurrency.get(currency) ?? new Prisma.Decimal(0)).plus(allocation.amount));
     }
 
     if (baselineEvents.length > 0) {
@@ -97,7 +97,6 @@ export async function initializeCustomerAllocationEventHistory(tenant: TenantCon
       data: {
         customerAllocationEventsCutoverAt: cutoverAt,
         customerAllocationEventsBaselineEventCount: baselineEvents.length,
-        customerAllocationEventsBaselineAmount: baselineAmount,
       },
     });
     if (updated.count !== 1) {
@@ -114,7 +113,7 @@ export async function initializeCustomerAllocationEventHistory(tenant: TenantCon
         metadata: {
           cutoverAt: cutoverAt.toISOString(),
           baselineEventCount: baselineEvents.length,
-          baselineAmount: baselineAmount.toString(),
+          baselineAmountsByCurrency: Object.fromEntries([...baselineAmountsByCurrency.entries()].map(([currency, amount]) => [currency, amount.toString()])),
           verifiedAllocationCount: allocations.length - baselineEvents.length,
           totalAllocationCount: allocations.length,
         },
@@ -124,7 +123,7 @@ export async function initializeCustomerAllocationEventHistory(tenant: TenantCon
     return {
       cutoverAt,
       baselineEventCount: baselineEvents.length,
-      baselineAmount,
+      baselineAmountsByCurrency: Object.fromEntries([...baselineAmountsByCurrency.entries()].map(([currency, amount]) => [currency, amount.toString()])),
       verifiedAllocationCount: allocations.length - baselineEvents.length,
       totalAllocationCount: allocations.length,
     };

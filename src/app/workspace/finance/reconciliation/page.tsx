@@ -71,7 +71,7 @@ export default async function SubledgerReconciliationPage({ searchParams }: Prop
       {params.error === "allocation-history" && <p role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Allocation history could not be initialized. Confirm the text exactly, and check that existing allocation events reconcile with current allocation balances.</p>}
       {params.error === "forbidden" && <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">Your role does not allow this operation.</p>}
       {historyStatus && (historyStatus.customerAllocationEventsCutoverAt ? (
-        <p className="mb-5 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">Customer allocation history coverage begins <strong>{historyStatus.customerAllocationEventsCutoverAt.toISOString().slice(0, 10)}</strong>. Legacy opening events: {historyStatus.customerAllocationEventsBaselineEventCount ?? 0}, total baseline amount: {historyStatus.customerAllocationEventsBaselineAmount?.toFixed(2) ?? "0.00"}.</p>
+        <p className="mb-5 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">Customer allocation history coverage begins <strong>{historyStatus.customerAllocationEventsCutoverAt.toISOString().slice(0, 10)}</strong>. Legacy opening events: {historyStatus.customerAllocationEventsBaselineEventCount ?? 0}.</p>
       ) : (
         <section className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-5">
           <h2 className="font-semibold text-amber-950">Initialize immutable customer allocation history</h2>

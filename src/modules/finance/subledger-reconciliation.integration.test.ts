@@ -54,6 +54,11 @@ describe("historical AP/AR subledger reconciliation", () => {
         subtotal: "100", taxTotal: "0", total: "100",
       },
     });
+    await expect(recordCustomerPayment(tenant, {
+      customerId: customer.id, paymentNumber: "HIST-CP-BEFORE-INVOICE", amount: "10", currency: "NGN",
+      paymentMethod: "BANK_TRANSFER", receivedAt: "2025-12-31T10:00:00.000Z",
+      allocations: [{ invoiceId: invoice.id, amount: "10" }],
+    })).rejects.toThrow("Customer payment date cannot be before the invoice issue date.");
     const receivedAt = new Date("2026-01-10T10:00:00.000Z");
     const legacyPayment = await prisma.customerPayment.create({
       data: {

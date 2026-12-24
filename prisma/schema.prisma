@@ -133,7 +133,6 @@ model Organization {
   defaultCostingMethod InventoryCostingMethod @default(WEIGHTED_AVERAGE)
   customerAllocationEventsCutoverAt DateTime?
   customerAllocationEventsBaselineEventCount Int?
-  customerAllocationEventsBaselineAmount Decimal? @db.Decimal(20, 4)
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   memberships Membership[]
