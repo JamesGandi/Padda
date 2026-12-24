@@ -18,10 +18,18 @@ export async function getFinancialStatements(tenant: TenantContext, input: { fro
   if (!Number.isFinite(input.from.getTime()) || !Number.isFinite(input.to.getTime()) || input.from > input.to) {
     throw new Error("Financial statement date range is invalid.");
   }
-  const currency = (input.currency ?? "NGN").trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Report currency must be a three-letter ISO currency code.");
+  const requestedCurrency = input.currency?.trim().toUpperCase();
+  if (requestedCurrency && !/^[A-Z]{3}$/.test(requestedCurrency)) throw new Error("Report currency must be a three-letter ISO currency code.");
 
   return prisma.$transaction(async (tx) => {
+    const organization = await tx.organization.findUnique({
+      where: { id: tenant.organizationId },
+      select: { currency: true },
+    });
+    if (!organization) throw new Error("Organization not found.");
+    const currency = requestedCurrency ?? organization.currency.trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Organization base currency must be a three-letter ISO currency code.");
+
     const [accounts, lines] = await Promise.all([
       tx.chartOfAccount.findMany({
         where: { organizationId: tenant.organizationId },

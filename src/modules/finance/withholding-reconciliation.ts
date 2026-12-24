@@ -18,12 +18,16 @@ export async function getWithholdingLiabilityReconciliation(
   from.setUTCHours(0, 0, 0, 0);
   const to = new Date(input.to);
   to.setUTCHours(23, 59, 59, 999);
-  const currency = (input.currency ?? "NGN").trim().toUpperCase();
-  if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Reconciliation currency must be a three-letter ISO currency code.");
+  const requestedCurrency = input.currency?.trim().toUpperCase();
+  if (requestedCurrency && !/^[A-Z]{3}$/.test(requestedCurrency)) throw new Error("Reconciliation currency must be a three-letter ISO currency code.");
 
   // The liability mapping, ledger lines, supplier payments and remittances
   // must describe one database state while a reconciliation is calculated.
   return prisma.$transaction(async (tx) => {
+    const organization = await tx.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } });
+    if (!organization) throw new Error("Organization not found.");
+    const currency = requestedCurrency ?? organization.currency.trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Organization base currency must be a three-letter ISO currency code.");
     const mapping = await tx.ledgerAccountMapping.findFirst({
       where: {
         organizationId: tenant.organizationId,
