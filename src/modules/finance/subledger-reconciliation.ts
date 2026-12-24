@@ -4,7 +4,7 @@ import { JournalEntryStatus, Prisma, SalesInvoiceStatus, SupplierBillStatus } fr
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
-import { calculateSubledgerControlBalance } from "./subledger-reconciliation-calculations";
+import { assertCurrentSubledgerReconciliationDay, calculateSubledgerControlBalance } from "./subledger-reconciliation-calculations";
 
 /**
  * Compares open AP and AR source-document balances with mapped general-ledger
@@ -19,11 +19,7 @@ export async function getSubledgerControlReconciliation(
     throw new Error("Reconciliation date is invalid.");
   }
 
-  const requestedDay = input.asOf.toISOString().slice(0, 10);
-  const currentUtcDay = new Date().toISOString().slice(0, 10);
-  if (requestedDay !== currentUtcDay) {
-    throw new Error("Historical reconciliation dates are temporarily unavailable. Payment allocations are not yet stored as immutable dated events; run this report for today until allocation history is implemented.");
-  }
+  assertCurrentSubledgerReconciliationDay(input.asOf);
   const asOf = new Date(input.asOf);
   asOf.setUTCHours(23, 59, 59, 999);
 

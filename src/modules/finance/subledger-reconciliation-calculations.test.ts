@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Prisma } from "@prisma/client";
-import { calculateSubledgerControlBalance } from "./subledger-reconciliation-calculations";
+import { assertCurrentSubledgerReconciliationDay, calculateSubledgerControlBalance } from "./subledger-reconciliation-calculations";
 
 const d = (value: string) => new Prisma.Decimal(value);
 
@@ -53,5 +53,23 @@ describe("calculateSubledgerControlBalance", () => {
     });
     expect(result.variance.toString()).toBe("0");
     expect(result.isReconciled).toBe(true);
+  });
+});
+
+describe("assertCurrentSubledgerReconciliationDay", () => {
+  const now = new Date("2026-12-24T12:00:00.000Z");
+
+  it("allows the current UTC calendar day", () => {
+    expect(() => assertCurrentSubledgerReconciliationDay(new Date("2026-12-24T00:00:00.000Z"), now)).not.toThrow();
+  });
+
+  it("rejects historical dates while allocations are mutable", () => {
+    expect(() => assertCurrentSubledgerReconciliationDay(new Date("2026-12-23T00:00:00.000Z"), now))
+      .toThrow(/not yet stored as immutable dated events/);
+  });
+
+  it("rejects future dates", () => {
+    expect(() => assertCurrentSubledgerReconciliationDay(new Date("2026-12-25T00:00:00.000Z"), now))
+      .toThrow(/run this report for today/);
   });
 });
