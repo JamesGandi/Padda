@@ -131,6 +131,8 @@ model Organization {
   currency             String                 @default("NGN")
   timezone             String                 @default("Africa/Lagos")
   defaultCostingMethod InventoryCostingMethod @default(WEIGHTED_AVERAGE)
+  customerAllocationEventsCutoverAt DateTime?
+  customerAllocationEventsBaselineEventCount Int?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   memberships Membership[]

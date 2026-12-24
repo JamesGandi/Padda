@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Prisma } from "@prisma/client";
-import { assertCurrentSubledgerReconciliationDay, calculateSubledgerControlBalance } from "./subledger-reconciliation-calculations";
+import { assertSubledgerReconciliationDate, calculateSubledgerControlBalance } from "./subledger-reconciliation-calculations";
 
 const d = (value: string) => new Prisma.Decimal(value);
 
@@ -56,20 +56,27 @@ describe("calculateSubledgerControlBalance", () => {
   });
 });
 
-describe("assertCurrentSubledgerReconciliationDay", () => {
+describe("assertSubledgerReconciliationDate", () => {
   const now = new Date("2026-12-24T12:00:00.000Z");
+  const cutover = new Date("2026-12-20T15:30:00.000Z");
 
-  it("allows the current UTC calendar day", () => {
-    expect(() => assertCurrentSubledgerReconciliationDay(new Date("2026-12-24T00:00:00.000Z"), now)).not.toThrow();
+  it("allows the cutover date and later covered dates", () => {
+    expect(() => assertSubledgerReconciliationDate(new Date("2026-12-20T00:00:00.000Z"), cutover, now)).not.toThrow();
+    expect(() => assertSubledgerReconciliationDate(new Date("2026-12-24T00:00:00.000Z"), cutover, now)).not.toThrow();
   });
 
-  it("rejects historical dates while allocations are mutable", () => {
-    expect(() => assertCurrentSubledgerReconciliationDay(new Date("2026-12-23T00:00:00.000Z"), now))
-      .toThrow(/not yet stored as immutable dated events/);
+  it("rejects dates before the cutover boundary", () => {
+    expect(() => assertSubledgerReconciliationDate(new Date("2026-12-19T00:00:00.000Z"), cutover, now))
+      .toThrow(/available from 2026-12-20 onward/);
+  });
+
+  it("requires an initialized history cutover", () => {
+    expect(() => assertSubledgerReconciliationDate(new Date("2026-12-24T00:00:00.000Z"), null, now))
+      .toThrow(/Initialize immutable customer allocation event history/);
   });
 
   it("rejects future dates", () => {
-    expect(() => assertCurrentSubledgerReconciliationDay(new Date("2026-12-25T00:00:00.000Z"), now))
-      .toThrow(/run this report for today/);
+    expect(() => assertSubledgerReconciliationDate(new Date("2026-12-25T00:00:00.000Z"), cutover, now))
+      .toThrow(/Future reconciliation dates/);
   });
 });

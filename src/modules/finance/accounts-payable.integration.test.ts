@@ -60,6 +60,10 @@ describe("accounts payable and GRNI clearing", () => {
     expect(bill.lines[0].taxRecoverable).toBe(true);
     await expect(createSupplierBillDraft(tenant, { supplierId: supplier.id, billNumber: "BILL-AP-2", supplierReference: "INV-EXT-2", issueDate: "2026-12-19", lines: [{ receiptLineId: receiptLine.id, quantity: "0.1" }] })).rejects.toThrow("unbilled received quantity");
     await issueSupplierBill(tenant, bill.id);
+    await expect(recordSupplierPayment(tenant, {
+      supplierId: supplier.id, paymentNumber: "PAY-AP-BEFORE-BILL", amount: "100", currency: "NGN",
+      paymentMethod: "BANK_TRANSFER", paidAt: "2026-12-18", allocations: [{ billId: bill.id, amount: "100" }],
+    })).rejects.toThrow("Supplier payment date cannot be before the bill issue date.");
     const journal = await prisma.journalEntry.findFirstOrThrow({ where: { organizationId: organization.id, sourceType: "SUPPLIER_BILL", sourceId: bill.id }, include: { lines: { include: { account: true } } } });
     expect(journal.status).toBe("POSTED");
     expect(journal.lines.find((line) => line.account.code === "2200")?.debit.toString()).toBe("6000");
