@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
+import { getBankMatchDateWindow } from "./bank-reconciliation-calculations";
 
 export async function findBankTransactionMatchCandidates(tenant: TenantContext, bankTransactionId: string) {
   assertPermission(tenant, PERMISSIONS.financeRead);
@@ -13,10 +14,7 @@ export async function findBankTransactionMatchCandidates(tenant: TenantContext, 
   if (transaction.status !== "UNMATCHED") throw new Error("Only unmatched statement transactions can be matched.");
   const sharedLedgerAccount = await prisma.bankAccount.findFirst({ where: { organizationId: tenant.organizationId, accountId: transaction.bankAccount.accountId, id: { not: transaction.bankAccountId } }, select: { id: true } });
   if (sharedLedgerAccount) throw new Error("This ledger asset account is linked to multiple bank accounts. Assign a distinct GL asset account to each bank account before matching.");
-  const start = new Date(transaction.transactionDate);
-  start.setUTCDate(start.getUTCDate() - 3);
-  const end = new Date(transaction.transactionDate);
-  end.setUTCDate(end.getUTCDate() + 3);
+  const { start, end } = getBankMatchDateWindow(transaction.transactionDate);
   const debit = transaction.direction === "CREDIT" ? transaction.amount : new Prisma.Decimal(0);
   const credit = transaction.direction === "DEBIT" ? transaction.amount : new Prisma.Decimal(0);
   const candidates = await prisma.journalEntryLine.findMany({
@@ -61,10 +59,7 @@ export async function matchBankTransactionToLedgerLine(tenant: TenantContext, ba
       if (transaction.status !== "UNMATCHED" || transaction.matchedJournalEntryLineId) throw new Error("This statement transaction has already been matched.");
       const sharedLedgerAccount = await tx.bankAccount.findFirst({ where: { organizationId: tenant.organizationId, accountId: transaction.bankAccount.accountId, id: { not: transaction.bankAccountId } }, select: { id: true } });
       if (sharedLedgerAccount) throw new Error("This ledger asset account is linked to multiple bank accounts. Assign a distinct GL asset account to each bank account before matching.");
-      const dateStart = new Date(transaction.transactionDate);
-      dateStart.setUTCDate(dateStart.getUTCDate() - 3);
-      const dateEnd = new Date(transaction.transactionDate);
-      dateEnd.setUTCDate(dateEnd.getUTCDate() + 3);
+      const { start: dateStart, end: dateEnd } = getBankMatchDateWindow(transaction.transactionDate);
       const line = await tx.journalEntryLine.findFirst({
         where: {
           id: journalEntryLineId,
