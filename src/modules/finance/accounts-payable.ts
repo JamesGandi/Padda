@@ -242,7 +242,7 @@ export async function createWithholdingRemittance(tenant: TenantContext, input: 
     for (const item of requested) {
       const payment = await tx.supplierPayment.findFirst({
         where: { id: item.supplierPaymentId, organizationId: tenant.organizationId },
-        select: { id: true, currency: true, withholdingAmount: true, paymentNumber: true },
+        select: { id: true, currency: true, withholdingAmount: true, paymentNumber: true, paidAt: true },
       });
       if (!payment || payment.withholdingAmount.lte(0)) throw new Error("Every allocation must target a supplier payment with a withholding deduction in this organization.");
       if (payment.currency !== currency) throw new Error("Remittance and withholding payment currencies must match.");
