@@ -28,7 +28,7 @@ export default async function SubledgerReconciliationPage({ searchParams }: Prop
   const asOf = parseDate(params.asOf);
   const requestedCurrency = params.currency?.trim().toUpperCase();
   const canRead = hasPermission(tenant, PERMISSIONS.financeRead);
-  let report = null;
+  let report: Awaited<ReturnType<typeof getSubledgerControlReconciliation>> | null = null;
   let errorMessage: string | null = null;
 
   if (canRead && asOf && (!requestedCurrency || /^[A-Z]{3}$/.test(requestedCurrency))) {
