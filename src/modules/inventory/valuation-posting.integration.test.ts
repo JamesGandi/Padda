@@ -28,7 +28,7 @@ async function seed(method: InventoryCostingMethod) {
     data: { organizationId: organization.id, userId: user.id, status: "ACTIVE", joinedAt: new Date() },
   });
   const product = await prisma.product.create({
-    data: { organizationId: organization.id, sku: "TEST-001", name: "Test item" },
+    data: { organizationId: organization.id, sku: "TEST-001", name: "Test item", costingMethod: method },
   });
   const [source, destination] = await Promise.all([
     prisma.warehouse.create({ data: { organizationId: organization.id, code: "SRC", name: "Source" } }),
@@ -265,5 +265,35 @@ describe("inventory valuation database integration", () => {
     expect(journal).not.toBeNull();
     expect(journal?.lines.find((line) => line.account.code === "5100")?.debit.toString()).toBe("8");
     expect(journal?.lines.find((line) => line.account.code === "1200")?.credit.toString()).toBe("8");
+  });
+
+  it("posts FIFO opening stock and adjustment gains to the inventory control account", async () => {
+    await seed(InventoryCostingMethod.FIFO);
+    await postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "RECEIPT", receiptPurpose: "OPENING_BALANCE",
+      quantity: "5", unitCost: "8",
+    });
+    await postValuedStockMovement(tenant, {
+      productId, warehouseId: sourceWarehouseId, type: "ADJUSTMENT_IN",
+      quantity: "2", unitCost: "8",
+    });
+
+    const journals = await prisma.journalEntry.findMany({
+      where: { organizationId, status: "POSTED", sourceType: { in: ["INVENTORY_OPENING_STOCK", "STOCK_ADJUSTMENT"] } },
+      include: { lines: { include: { account: true } } },
+    });
+    expect(journals).toHaveLength(2);
+    const opening = journals.find((journal) => journal.sourceType === "INVENTORY_OPENING_STOCK");
+    expect(opening?.lines.find((line) => line.account.code === "1200")?.debit.toString()).toBe("40");
+    expect(opening?.lines.find((line) => line.account.code === "3200")?.credit.toString()).toBe("40");
+    const gain = journals.find((journal) => journal.sourceType === "STOCK_ADJUSTMENT");
+    expect(gain?.lines.find((line) => line.account.code === "1200")?.debit.toString()).toBe("16");
+    expect(gain?.lines.find((line) => line.account.code === "4100")?.credit.toString()).toBe("16");
+
+    const reconciliation = await getInventoryControlReconciliation(tenant);
+    expect(reconciliation.subledgerBalance.toString()).toBe("56");
+    expect(reconciliation.ledgerBalance.toString()).toBe("56");
+    expect(reconciliation.variance.toString()).toBe("0");
+    expect(reconciliation.isReconciled).toBe(true);
   });
 });

@@ -230,19 +230,26 @@ export async function postValuedStockMovement(
             value: allocation.value,
           })),
         });
-        if (input.type === StockMovementType.ADJUSTMENT_OUT && !valueDelta.isZero()) {
+        if ((input.type === StockMovementType.ADJUSTMENT_IN || input.type === StockMovementType.ADJUSTMENT_OUT) && !valueDelta.isZero()) {
           const adjustmentValue = valueDelta.abs();
           await postOperationalJournal(tx, tenant, {
             journalNumber: ("IA-" + movement.id).slice(0, 64),
             sourceType: "STOCK_ADJUSTMENT", sourceId: movement.id,
             description: input.note?.trim() || "Inventory adjustment", postingDate: occurredAt, currency: organization.currency,
-            lines: [
-              { accountCode: "5100", mappingKey: "INVENTORY_ADJUSTMENT_LOSS", debit: adjustmentValue, description: "Inventory adjustment loss" },
-              { accountCode: "1200", mappingKey: "INVENTORY", credit: adjustmentValue, description: "Inventory adjustment decrease" },
-            ],
+            lines: input.type === StockMovementType.ADJUSTMENT_IN
+              ? [
+                  { accountCode: "1200", mappingKey: "INVENTORY", debit: adjustmentValue, description: "Inventory adjustment increase" },
+                  { accountCode: "4100", mappingKey: "INVENTORY_ADJUSTMENT_GAIN", credit: adjustmentValue, description: "Inventory adjustment gain" },
+                ]
+              : [
+                  { accountCode: "5100", mappingKey: "INVENTORY_ADJUSTMENT_LOSS", debit: adjustmentValue, description: "Inventory adjustment loss" },
+                  { accountCode: "1200", mappingKey: "INVENTORY", credit: adjustmentValue, description: "Inventory adjustment decrease" },
+                ],
           });
         }
-        if (input.type === StockMovementType.ISSUE) await postManualMovementCounterJournal(tx, tenant, { type: "ISSUE", movementId: movement.id, note: input.note, occurredAt, currency: organization.currency, value: valueDelta.abs() });
+        if (input.type === StockMovementType.RECEIPT || input.type === StockMovementType.ISSUE) {
+          await postManualMovementCounterJournal(tx, tenant, { type: input.type, movementId: movement.id, note: input.note, occurredAt, currency: organization.currency, value: valueDelta.abs() });
+        }
         await tx.auditEvent.create({
           data: {
             organizationId: tenant.organizationId,
