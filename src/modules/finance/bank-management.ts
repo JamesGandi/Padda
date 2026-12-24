@@ -42,7 +42,7 @@ export async function createBankAccount(tenant: TenantContext, input: CreateBank
   return prisma.$transaction(async (tx) => {
     const account = await tx.chartOfAccount.findFirst({ where: { id: input.accountId, organizationId: tenant.organizationId, isActive: true, type: "ASSET" } });
     if (!account) throw new Error("Select an active asset ledger account.");
-    let offsetAccount: { id: string; code: string } | null = null;
+    let offsetAccount: { id: string; code: string; type: string } | null = null;
     if (!openingBalance.isZero()) {
       offsetAccount = await tx.chartOfAccount.findFirst({ where: { id: input.openingBalanceOffsetAccountId!.trim(), organizationId: tenant.organizationId, isActive: true }, select: { id: true, code: true, type: true } });
       if (!offsetAccount) throw new Error("Select an active offset account from this organization.");
