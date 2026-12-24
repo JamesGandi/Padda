@@ -48,7 +48,8 @@ export async function recordCustomerPayment(tenant: TenantContext, input: Record
         const prior = await tx.customerPaymentAllocation.aggregate({ where: { organizationId: tenant.organizationId, invoiceId: invoice.id }, _sum: { amount: true } });
         const outstanding = invoice.total.minus(prior._sum.amount ?? new Prisma.Decimal(0));
         if (allocation.amount.gt(outstanding)) throw new Error("Allocation exceeds the invoice outstanding balance.");
-        await tx.customerPaymentAllocation.create({ data: { organizationId: tenant.organizationId, paymentId: payment.id, invoiceId: invoice.id, amount: allocation.amount } });
+        const allocationRow = await tx.customerPaymentAllocation.create({ data: { organizationId: tenant.organizationId, paymentId: payment.id, invoiceId: invoice.id, amount: allocation.amount } });
+        await tx.customerPaymentAllocationEvent.create({ data: { organizationId: tenant.organizationId, allocationId: allocationRow.id, amount: allocation.amount, effectiveAt: receivedAt, actorUserId: tenant.userId, sourceType: "CUSTOMER_PAYMENT", sourceId: payment.id } });
         const paid = (prior._sum.amount ?? new Prisma.Decimal(0)).plus(allocation.amount);
         await tx.salesInvoice.update({ where: { id: invoice.id }, data: { status: paid.gte(invoice.total) ? SalesInvoiceStatus.PAID : SalesInvoiceStatus.PARTIALLY_PAID } });
       }
@@ -153,8 +154,9 @@ export async function allocateCustomerPayment(
             where: { id: existingAllocation.id },
             data: { amount: existingAllocation.amount.plus(allocation.amount) },
           });
+          await tx.customerPaymentAllocationEvent.create({ data: { organizationId: tenant.organizationId, allocationId: existingAllocation.id, amount: allocation.amount, effectiveAt: appliedAt, actorUserId: tenant.userId, sourceType: "CUSTOMER_PAYMENT_ALLOCATION", sourceId } });
         } else {
-          await tx.customerPaymentAllocation.create({
+          const allocationRow = await tx.customerPaymentAllocation.create({
             data: {
               organizationId: tenant.organizationId,
               paymentId: payment.id,
@@ -162,6 +164,7 @@ export async function allocateCustomerPayment(
               amount: allocation.amount,
             },
           });
+          await tx.customerPaymentAllocationEvent.create({ data: { organizationId: tenant.organizationId, allocationId: allocationRow.id, amount: allocation.amount, effectiveAt: appliedAt, actorUserId: tenant.userId, sourceType: "CUSTOMER_PAYMENT_ALLOCATION", sourceId } });
         }
         await tx.salesInvoice.update({
           where: { id: invoice.id },

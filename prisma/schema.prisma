@@ -201,6 +201,7 @@ model User {
   expensesCreated Expense[] @relation("ExpenseCreator")
   expensePaymentsMade ExpensePayment[] @relation("ExpensePaymentActor")
   expenseDocumentsAttached ExpenseDocument[]
+  customerPaymentAllocationEvents CustomerPaymentAllocationEvent[] @relation("CustomerPaymentAllocationEventActor")
   employeeProfiles Employee[]
 }
 
@@ -796,11 +797,32 @@ model CustomerPaymentAllocation {
   createdAt        DateTime       @default(now())
   payment          CustomerPayment @relation(fields: [organizationId, paymentId], references: [organizationId, id], onDelete: Cascade)
   invoice          SalesInvoice   @relation(fields: [organizationId, invoiceId], references: [organizationId, id], onDelete: Restrict)
+  events           CustomerPaymentAllocationEvent[]
   @@unique([organizationId, id])
   @@unique([organizationId, paymentId, invoiceId])
   @@index([organizationId, invoiceId])
 }
 
+
+/// Immutable, tenant-scoped event history for customer receipt allocations.
+/// amount is a positive allocation delta; effectiveAt follows the corresponding journal posting date.
+/// recordedAt preserves when Padda recorded the event, while actorUserId and source fields provide provenance.
+model CustomerPaymentAllocationEvent {
+  id             String   @id @default(cuid())
+  organizationId String
+  allocationId  String
+  amount         Decimal  @db.Decimal(20, 4)
+  effectiveAt    DateTime
+  recordedAt     DateTime @default(now())
+  actorUserId    String
+  sourceType     String
+  sourceId       String
+  allocation     CustomerPaymentAllocation @relation(fields: [organizationId, allocationId], references: [organizationId, id], onDelete: Restrict)
+  actor          User     @relation("CustomerPaymentAllocationEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  @@unique([organizationId, sourceType, sourceId, allocationId])
+  @@index([organizationId, allocationId, effectiveAt, recordedAt])
+  @@index([organizationId, effectiveAt])
+}
 
 /// Supplier invoice entered against goods already received. Issuing posts GRNI and AP.
 model SupplierBill {
