@@ -41,3 +41,12 @@ The receivables workspace provides a protected CSV export containing invoice/cus
 ## Customer receipt export
 
 A protected CSV export is available for the customer receipt register. It includes receipt identifiers, customer, date, currency, payment method, reference, received amount, total allocated amount, unapplied amount, and invoice-level allocation rows. Receipts without allocations remain visible in the export. The export is tenant-scoped, requires finance-read permission, and applies spreadsheet formula-injection protection.
+
+
+## Immutable customer allocation events (foundation)
+
+Customer receipt allocations now write a separate append-only event for every allocation delta. Each event stores the organization, allocation, positive Decimal amount, accounting-effective timestamp, recording timestamp, acting Padda user, and source/idempotency reference. Initial allocations use the receipt's `receivedAt` (the receipt journal posting date); later applications use the application journal posting timestamp. Event creation occurs in the same serializable transaction as the cumulative allocation update and journal posting.
+
+The cumulative `CustomerPaymentAllocation.amount` remains the operational current-balance projection. It is not an authoritative historical balance. Existing allocation rows do not yet have a trustworthy event backfill: their current amounts may include increases made after their original `createdAt`. A future reviewed rollout must create opening-balance events at a documented cutover timestamp, preserve the cutover boundary per organization, and verify event sums against the cumulative projection before historical reconciliation can be enabled. Until that work is complete, historical subledger reconciliation remains disabled.
+
+Events are append-only by application convention; reversal/deallocation workflows must add explicit compensating events rather than update or delete prior events. The current product has no deallocation path. Database migration deployment remains gated on the separately reviewed initial schema baseline described in `docs/database/migrations.md`.
