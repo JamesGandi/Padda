@@ -87,6 +87,7 @@ export async function getInventoryControlReconciliation(
       valuationEntries: valuation._count._all > 0
         ? [{ valueDelta: valuation._sum.valueDelta ?? new Prisma.Decimal(0) }]
         : [],
+      valuationEntryCount: valuation._count._all,
       ledgerLines: inventoryLines,
     });
 
