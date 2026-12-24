@@ -29,7 +29,7 @@ const messages: Record<string, string> = {
   "warehouse-code": "That warehouse code is already used in this organization.",
   forbidden: "Your role does not allow that operation.",
   "movement-fields": "Choose a product and warehouse, then enter valid quantity and unit-cost values.",
-  "movement-cost": "A unit cost is required for positive stock adjustments."
+  "movement-cost": "A unit cost is required for positive stock adjustments.",
   "opening-stock-fields": "Enter a product, warehouse, positive opening quantity, unit cost and reference.",
   "transfer-fields": "Choose a product, source, destination and a valid quantity.",
   "transfer-same-warehouse": "Choose two different warehouses for a transfer.",
