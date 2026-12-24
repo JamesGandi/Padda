@@ -34,8 +34,15 @@ export async function recordCustomerPayment(tenant: TenantContext, input: Record
     return await prisma.$transaction(async (tx) => {
       const customer = await tx.customer.findFirst({ where: { id: input.customerId, organizationId: tenant.organizationId, isActive: true } });
       if (!customer) throw new Error("Active customer not found in this organization.");
-      const organization = await tx.organization.findUnique({ where: { id: tenant.organizationId }, select: { currency: true } });
+      const organization = await tx.organization.findUnique({
+        where: { id: tenant.organizationId },
+        select: { currency: true, customerAllocationEventsCutoverAt: true },
+      });
       if (!organization) throw new Error("Organization not found.");
+      if (allocations.length > 0 && organization.customerAllocationEventsCutoverAt &&
+          receivedAt.toISOString().slice(0, 10) < organization.customerAllocationEventsCutoverAt.toISOString().slice(0, 10)) {
+        throw new Error("Customer receipt allocations cannot be backdated before the immutable allocation-history cutover date.");
+      }
       const currency = (input.currency ?? organization.currency).trim().toUpperCase();
       if (!/^[A-Z]{3}$/.test(currency)) throw new Error("Currency must be a three-letter ISO currency code.");
       const payment = await tx.customerPayment.create({ data: { organizationId: tenant.organizationId, customerId: customer.id, paymentNumber, amount, currency, paymentMethod, reference: input.reference?.trim() || null, receivedAt, notes: input.notes?.trim() || null } });
@@ -44,6 +51,9 @@ export async function recordCustomerPayment(tenant: TenantContext, input: Record
         if (!invoice) throw new Error("Invoice not found for this customer and organization.");
         const payableStatuses = new Set<SalesInvoiceStatus>([SalesInvoiceStatus.ISSUED, SalesInvoiceStatus.PARTIALLY_PAID]);
         if (!payableStatuses.has(invoice.status)) throw new Error("Only issued or partially paid invoices can receive payments.");
+        if (invoice.issuedAt && receivedAt.toISOString().slice(0, 10) < invoice.issuedAt.toISOString().slice(0, 10)) {
+          throw new Error("Customer payment date cannot be before the invoice issue date.");
+        }
         if (invoice.currency !== currency) throw new Error("Payment and invoice currencies must match.");
         const prior = await tx.customerPaymentAllocation.aggregate({ where: { organizationId: tenant.organizationId, invoiceId: invoice.id }, _sum: { amount: true } });
         const outstanding = invoice.total.minus(prior._sum.amount ?? new Prisma.Decimal(0));
@@ -114,6 +124,15 @@ export async function allocateCustomerPayment(
           },
         });
       }
+      const organization = await tx.organization.findUnique({
+        where: { id: tenant.organizationId },
+        select: { customerAllocationEventsCutoverAt: true },
+      });
+      if (!organization) throw new Error("Organization not found.");
+      if (organization.customerAllocationEventsCutoverAt &&
+          appliedAt.toISOString().slice(0, 10) < organization.customerAllocationEventsCutoverAt.toISOString().slice(0, 10)) {
+        throw new Error("Receipt applications cannot be posted before the immutable allocation-history cutover date.");
+      }
       const payment = await tx.customerPayment.findFirst({
         where: { id: input.paymentId, organizationId: tenant.organizationId },
         include: { allocations: { select: { amount: true } } },
@@ -137,6 +156,9 @@ export async function allocateCustomerPayment(
         if (!invoice) throw new Error("Invoice not found for this customer and organization.");
         if (invoice.status !== SalesInvoiceStatus.ISSUED && invoice.status !== SalesInvoiceStatus.PARTIALLY_PAID) {
           throw new Error("Only issued or partially paid invoices can receive allocations.");
+        }
+        if (invoice.issuedAt && appliedAt.toISOString().slice(0, 10) < invoice.issuedAt.toISOString().slice(0, 10)) {
+          throw new Error("Receipt application date cannot be before the invoice issue date.");
         }
         if (invoice.currency !== payment.currency) throw new Error("Receipt and invoice currencies must match.");
         const prior = await tx.customerPaymentAllocation.aggregate({

@@ -33,11 +33,20 @@ export function calculateSubledgerControlBalance(input: {
   };
 }
 
-export function assertCurrentSubledgerReconciliationDay(asOf: Date, now = new Date()) {
+export function assertSubledgerReconciliationDate(asOf: Date, cutoverAt: Date | null, now = new Date()) {
   if (!(asOf instanceof Date) || !Number.isFinite(asOf.getTime())) {
     throw new Error("Reconciliation date is invalid.");
   }
-  if (asOf.toISOString().slice(0, 10) !== now.toISOString().slice(0, 10)) {
-    throw new Error("Historical reconciliation dates are temporarily unavailable. Payment allocations are not yet stored as immutable dated events; run this report for today until allocation history is implemented.");
+  const reportDate = asOf.toISOString().slice(0, 10);
+  const today = now.toISOString().slice(0, 10);
+  if (reportDate > today) {
+    throw new Error("Future reconciliation dates are not available.");
+  }
+  if (!cutoverAt || !Number.isFinite(cutoverAt.getTime())) {
+    throw new Error("Initialize immutable customer allocation event history before running subledger reconciliation.");
+  }
+  const firstCoveredDate = cutoverAt.toISOString().slice(0, 10);
+  if (reportDate < firstCoveredDate) {
+    throw new Error("Historical reconciliation is available from " + firstCoveredDate + " onward. Earlier customer allocation balances cannot be reconstructed reliably.");
   }
 }

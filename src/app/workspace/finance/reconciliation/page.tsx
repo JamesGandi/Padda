@@ -5,8 +5,10 @@ import { requireTenantContext, UnauthorizedTenantContextError } from "@/lib/tena
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { getSubledgerControlReconciliation } from "@/modules/finance/subledger-reconciliation";
 import { getInventoryControlReconciliation } from "@/modules/inventory/inventory-control-reconciliation";
+import { getCustomerAllocationEventHistoryStatus } from "@/modules/finance/customer-allocation-event-history";
+import { initializeCustomerAllocationHistoryAction } from "./actions";
 
-type Props = { searchParams: Promise<{ asOf?: string; currency?: string }> };
+type Props = { searchParams: Promise<{ asOf?: string; currency?: string; initialized?: string; error?: string }> };
 
 function parseDate(value: string | undefined) {
   const candidate = value ?? new Date().toISOString().slice(0, 10);
@@ -29,6 +31,8 @@ export default async function SubledgerReconciliationPage({ searchParams }: Prop
   const asOf = parseDate(params.asOf);
   const requestedCurrency = params.currency?.trim().toUpperCase();
   const canRead = hasPermission(tenant, PERMISSIONS.financeRead);
+  const canManage = hasPermission(tenant, PERMISSIONS.financeManage);
+  const historyStatus = canRead ? await getCustomerAllocationEventHistoryStatus(tenant) : null;
   let report: Awaited<ReturnType<typeof getSubledgerControlReconciliation>> | null = null;
   let errorMessage: string | null = null;
   let inventoryReport: Awaited<ReturnType<typeof getInventoryControlReconciliation>> | null = null;
@@ -63,8 +67,23 @@ export default async function SubledgerReconciliationPage({ searchParams }: Prop
     </header>
 
     {!canRead ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">Your role does not allow access to finance records.</p> : <>
+      {params.initialized && <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">Immutable customer allocation history initialized. Historical reconciliation is now available from the cutover date onward.</p>}
+      {params.error === "allocation-history" && <p role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">Allocation history could not be initialized. Confirm the text exactly, and check that existing allocation events reconcile with current allocation balances.</p>}
+      {params.error === "forbidden" && <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800">Your role does not allow this operation.</p>}
+      {historyStatus && (historyStatus.customerAllocationEventsCutoverAt ? (
+        <p className="mb-5 rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-700">Customer allocation history coverage begins <strong>{historyStatus.customerAllocationEventsCutoverAt.toISOString().slice(0, 10)}</strong>. Legacy opening events: {historyStatus.customerAllocationEventsBaselineEventCount ?? 0}, total baseline amount: {historyStatus.customerAllocationEventsBaselineAmount?.toFixed(2) ?? "0.00"}.</p>
+      ) : (
+        <section className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-5">
+          <h2 className="font-semibold text-amber-950">Initialize immutable customer allocation history</h2>
+          <p className="mt-2 text-sm leading-6 text-amber-900">This one-time cutover records each legacy allocation's current balance as an opening event. It does not reconstruct unknown dates before the cutover; reports earlier than the cutover date will remain unavailable. Existing event histories must match their current allocation balances or initialization will abort without changes. Verify current AR balances before proceeding.</p>
+          {canManage ? <form action={initializeCustomerAllocationHistoryAction} className="mt-4 flex flex-wrap items-end gap-3">
+            <label className="grid gap-1 text-xs font-medium text-amber-950">Type INITIALIZE to confirm<input name="confirmation" required pattern="INITIALIZE" placeholder="INITIALIZE" className="rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm"/></label>
+            <button className="rounded-lg bg-amber-900 px-4 py-2 text-sm font-semibold text-white">Initialize history</button>
+          </form> : <p className="mt-3 text-sm text-amber-900">A finance manager must initialize allocation history before reconciliation can run.</p>}
+        </section>
+      ))}
       <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <label className="grid gap-1 text-xs font-medium text-slate-600">As of date (today only)<input name="asOf" type="date" required min={new Date().toISOString().slice(0, 10)} max={new Date().toISOString().slice(0, 10)} defaultValue={asOf?.toISOString().slice(0, 10)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
+        <label className="grid gap-1 text-xs font-medium text-slate-600">As of date<input name="asOf" type="date" required min={historyStatus?.customerAllocationEventsCutoverAt?.toISOString().slice(0, 10)} max={new Date().toISOString().slice(0, 10)} defaultValue={asOf?.toISOString().slice(0, 10)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
         <label className="grid gap-1 text-xs font-medium text-slate-600">Currency<input name="currency" defaultValue={report?.currency ?? requestedCurrency ?? ""} maxLength={3} placeholder="Base currency" className="w-32 rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase"/></label>
         <button className="rounded-lg bg-emerald-900 px-4 py-2 text-sm font-semibold text-white">Run reconciliation</button>
       </form>

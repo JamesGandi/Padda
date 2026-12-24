@@ -4,11 +4,12 @@ import { JournalEntryStatus, Prisma, SalesInvoiceStatus, SupplierBillStatus } fr
 import { prisma } from "@/lib/prisma";
 import type { TenantContext } from "@/lib/tenant";
 import { assertPermission, PERMISSIONS } from "@/lib/permissions";
-import { assertCurrentSubledgerReconciliationDay, calculateSubledgerControlBalance } from "./subledger-reconciliation-calculations";
+import { assertSubledgerReconciliationDate, calculateSubledgerControlBalance } from "./subledger-reconciliation-calculations";
 
 /**
  * Compares open AP and AR source-document balances with mapped general-ledger
- * control accounts at one UTC date boundary. Amounts stay separated by currency.
+ * control accounts at a UTC date boundary. AR allocations use immutable
+ * effective-dated events; AP allocations use their supplier payment dates.
  */
 export async function getSubledgerControlReconciliation(
   tenant: TenantContext,
@@ -19,16 +20,16 @@ export async function getSubledgerControlReconciliation(
     throw new Error("Reconciliation date is invalid.");
   }
 
-  assertCurrentSubledgerReconciliationDay(input.asOf);
   const asOf = new Date(input.asOf);
   asOf.setUTCHours(23, 59, 59, 999);
 
   return prisma.$transaction(async (tx) => {
     const organization = await tx.organization.findUnique({
       where: { id: tenant.organizationId },
-      select: { currency: true },
+      select: { currency: true, customerAllocationEventsCutoverAt: true },
     });
     if (!organization) throw new Error("Organization not found.");
+    assertSubledgerReconciliationDate(asOf, organization.customerAllocationEventsCutoverAt);
 
     const currency = (input.currency ?? organization.currency).trim().toUpperCase();
     if (!/^[A-Z]{3}$/.test(currency)) {
@@ -59,14 +60,30 @@ export async function getSubledgerControlReconciliation(
         },
         select: {
           total: true,
-          allocations: { where: { organizationId: tenant.organizationId, createdAt: { lte: asOf } }, select: { amount: true } },
+          allocations: {
+            where: { organizationId: tenant.organizationId },
+            select: {
+              events: {
+                where: { organizationId: tenant.organizationId, effectiveAt: { lte: asOf } },
+                select: { amount: true },
+              },
+            },
+          },
         },
       }),
       tx.supplierBill.findMany({
-        where: { organizationId: tenant.organizationId, currency, status: SupplierBillStatus.ISSUED, issuedAt: { lte: asOf } },
+        where: {
+          organizationId: tenant.organizationId,
+          currency,
+          status: SupplierBillStatus.ISSUED,
+          issueDate: { lte: asOf },
+        },
         select: {
           total: true,
-          allocations: { where: { organizationId: tenant.organizationId, createdAt: { lte: asOf } }, select: { amount: true } },
+          allocations: {
+            where: { organizationId: tenant.organizationId },
+            select: { amount: true, payment: { select: { paidAt: true } } },
+          },
         },
       }),
       tx.journalEntryLine.findMany({
@@ -87,12 +104,29 @@ export async function getSubledgerControlReconciliation(
       }),
     ]);
 
-    const receivables = calculateSubledgerControlBalance({ documents: invoices, ledgerLines: receivableLines, normalBalance: "DEBIT" });
-    const payables = calculateSubledgerControlBalance({ documents: bills, ledgerLines: payableLines, normalBalance: "CREDIT" });
+    const receivables = calculateSubledgerControlBalance({
+      documents: invoices.map((invoice) => ({
+        total: invoice.total,
+        allocations: invoice.allocations.flatMap((allocation) => allocation.events),
+      })),
+      ledgerLines: receivableLines,
+      normalBalance: "DEBIT",
+    });
+    const payables = calculateSubledgerControlBalance({
+      documents: bills.map((bill) => ({
+        total: bill.total,
+        allocations: bill.allocations
+          .filter((allocation) => allocation.payment.paidAt <= asOf)
+          .map((allocation) => ({ amount: allocation.amount })),
+      })),
+      ledgerLines: payableLines,
+      normalBalance: "CREDIT",
+    });
 
     return {
       asOf,
       currency,
+      allocationHistoryCutoverAt: organization.customerAllocationEventsCutoverAt,
       accountsReceivable: { account: receivableMapping.account, ...receivables },
       accountsPayable: { account: payableMapping.account, ...payables },
     };

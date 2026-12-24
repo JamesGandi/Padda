@@ -184,6 +184,9 @@ export async function recordSupplierPayment(tenant: TenantContext, input: Record
     for (const item of requested) {
       const bill = await tx.supplierBill.findFirst({ where: { id: item.billId, organizationId: tenant.organizationId, supplierId: supplier.id, status: SupplierBillStatus.ISSUED } });
       if (!bill) throw new Error("Every allocation must target an issued bill belonging to this supplier.");
+      if (bill.issueDate && paidAt.toISOString().slice(0, 10) < bill.issueDate.toISOString().slice(0, 10)) {
+        throw new Error("Supplier payment date cannot be before the bill issue date.");
+      }
       if (bill.currency !== currency) throw new Error("Supplier payment and bill currencies must match.");
       const prior = await tx.supplierPaymentAllocation.aggregate({ where: { organizationId: tenant.organizationId, billId: bill.id }, _sum: { amount: true } });
       const outstanding = bill.total.minus(prior._sum.amount ?? new Prisma.Decimal(0));
