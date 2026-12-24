@@ -68,6 +68,11 @@ export async function createBankAccount(tenant: TenantContext, input: CreateBank
     }
     await tx.auditEvent.create({ data: { organizationId: tenant.organizationId, actorUserId: tenant.userId, action: "finance.bank_account.created", entityType: "BankAccount", entityId: bankAccount.id, metadata: { name, bankName, accountNumberLast4, currency, ledgerAccountCode: account.code, openingBalance: openingBalance.toString(), openingBalanceDate: openingBalanceDate?.toISOString() ?? null, offsetAccountCode: offsetAccount?.code ?? null } } });
     return bankAccount;
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }).catch((error) => {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2034") {
+      throw new Error("Bank account setup conflicted with another finance update. Refresh and retry.");
+    }
+    throw error;
   });
 }
 
