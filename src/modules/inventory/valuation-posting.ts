@@ -8,11 +8,14 @@ import { postOperationalJournal } from "@/modules/finance/general-ledger";
 
 
 function parseInventoryDecimal(value: string, label: string): Prisma.Decimal {
+  let decimal: Prisma.Decimal;
   try {
-    return new Prisma.Decimal(value);
+    decimal = new Prisma.Decimal(value);
   } catch {
     throw new Error(`${label} must be a valid decimal.`);
   }
+  if (!decimal.isFinite()) throw new Error(`${label} must be a valid decimal.`);
+  return decimal;
 }
 
 function assertInventoryQuantity(value: Prisma.Decimal, label: string, allowZero = false) {
