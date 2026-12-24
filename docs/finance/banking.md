@@ -43,3 +43,8 @@ Sessions cannot overlap for the same bank account. Each imported statement row i
 ## Complete review lists
 
 The banking workspace returns the full set of imported statement transactions and ledger-side unmatched exceptions for the selected account or reconciliation period. Imports are still submitted in batches of at most 500 rows, but the review screens do not silently truncate the accumulated records at an arbitrary display limit. This is important because an omitted item could otherwise be mistaken for a fully reviewed reconciliation.
+
+
+## Dedicated ledger accounts per bank account
+
+Each registered bank account must link to its own dedicated GL asset account. Account creation rejects a second bank account linked to the same asset account. The statement matching workflow also checks for duplicate links before suggesting or confirming a match, so legacy duplicate configuration cannot cause a statement row to be matched against another bank account's ledger activity. Correct duplicate configurations by assigning distinct bank asset accounts before matching. Match-date windows use UTC calendar arithmetic to avoid server-local timezone shifts.

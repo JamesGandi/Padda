@@ -49,6 +49,8 @@ export async function createBankAccount(tenant: TenantContext, input: CreateBank
       if (offsetAccount.type === "REVENUE" || offsetAccount.type === "EXPENSE") throw new Error("Opening balance offsets must use a balance-sheet account, not revenue or expense.");
       if (offsetAccount.id === account.id) throw new Error("The opening balance offset account must differ from the bank asset account.");
     }
+    const existingBankLink = await tx.bankAccount.findFirst({ where: { organizationId: tenant.organizationId, accountId: account.id }, select: { id: true } });
+    if (existingBankLink) throw new Error("Each bank account must have its own dedicated GL asset account. This asset account is already linked to another bank account.");
     const bankAccount = await tx.bankAccount.create({ data: { organizationId: tenant.organizationId, accountId: account.id, name, bankName, accountNumberLast4, currency, openingBalance } });
     if (!openingBalance.isZero() && openingBalanceDate && offsetAccount) {
       await postOperationalJournal(tx, tenant, {
