@@ -138,6 +138,9 @@ export async function allocateCustomerPayment(
         include: { allocations: { select: { amount: true } } },
       });
       if (!payment) throw new Error("Customer receipt not found in this organization.");
+      if (appliedAt.toISOString().slice(0, 10) < payment.receivedAt.toISOString().slice(0, 10)) {
+        throw new Error("Receipt application date cannot be before the customer receipt date.");
+      }
       const alreadyAllocated = payment.allocations.reduce(
         (sum, item) => sum.plus(item.amount),
         new Prisma.Decimal(0),

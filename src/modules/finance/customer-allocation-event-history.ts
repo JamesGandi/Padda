@@ -51,7 +51,7 @@ export async function initializeCustomerAllocationEventHistory(tenant: TenantCon
 
     const allocations = await tx.customerPaymentAllocation.findMany({
       where: { organizationId: tenant.organizationId },
-      select: { id: true, amount: true, payment: { select: { currency: true } }, events: { select: { amount: true } } },
+      select: { id: true, amount: true, payment: { select: { currency: true, receivedAt: true } }, invoice: { select: { issuedAt: true } }, events: { select: { amount: true, effectiveAt: true } } },
       orderBy: { id: "asc" },
     });
     const baselineEvents: Array<{
@@ -67,6 +67,12 @@ export async function initializeCustomerAllocationEventHistory(tenant: TenantCon
 
     for (const allocation of allocations) {
       const eventTotal = allocation.events.reduce((sum, event) => sum.plus(event.amount), new Prisma.Decimal(0));
+      const earliestValidDate = allocation.invoice.issuedAt && allocation.invoice.issuedAt > allocation.payment.receivedAt
+        ? allocation.invoice.issuedAt
+        : allocation.payment.receivedAt;
+      if (allocation.events.some((event) => event.effectiveAt.toISOString().slice(0, 10) < earliestValidDate.toISOString().slice(0, 10))) {
+        throw new Error("Allocation history contains an event dated before its invoice issue or receipt date for record " + allocation.id + ". No cutover was performed.");
+      }
       if (allocation.events.length > 0) {
         if (!eventTotal.equals(allocation.amount)) {
           throw new Error("Allocation history does not match the current allocation balance for record " + allocation.id + ". No cutover was performed; investigate the event history before retrying.");
@@ -80,7 +86,7 @@ export async function initializeCustomerAllocationEventHistory(tenant: TenantCon
         organizationId: tenant.organizationId,
         allocationId: allocation.id,
         amount: allocation.amount,
-        effectiveAt: cutoverAt,
+        effectiveAt: allocation.payment.receivedAt > cutoverAt ? allocation.payment.receivedAt : cutoverAt,
         actorUserId: tenant.userId,
         sourceType: "LEGACY_BASELINE",
         sourceId,
