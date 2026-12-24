@@ -89,7 +89,7 @@ export default async function SubledgerReconciliationPage({ searchParams }: Prop
         </div>
         <section className="mt-5 rounded-xl border border-slate-200 bg-white p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><h2 className="font-semibold">Inventory valuation reconciliation</h2><p className="mt-1 text-xs text-slate-500">Compares the valued stock ledger with posted inventory asset balances, including source-linked inventory journals.</p></div>
+            <div><h2 className="font-semibold">Inventory valuation reconciliation</h2><p className="mt-1 text-xs text-slate-500">Compares current valued stock balances with posted inventory asset balances, including source-linked inventory journals. Historical inventory snapshots are not yet available.</p></div>
             {inventoryReport && <span className={inventoryReport.isReconciled ? "rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800" : "rounded-full bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-800"}>{inventoryReport.isReconciled ? "Reconciled" : "Variance found"}</span>}
           </div>
           {inventoryErrorMessage && <p role="alert" className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{inventoryErrorMessage}</p>}

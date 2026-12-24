@@ -6,7 +6,7 @@ Padda's general ledger is the accounting system of record. It is tenant-scoped a
 
 - Each organization owns its account catalogue. Account codes are unique within that organization.
 - Accounts have one of five types: asset, liability, equity, revenue, or expense.
-- Parent accounts support reporting hierarchy. Control-account metadata is descriptive at this stage; automatic subledger reconciliation is not yet implemented.
+- Parent accounts support reporting hierarchy. AR/AP and inventory control accounts now have read-only subledger reconciliation reports that surface variances without creating automatic adjustments.
 - Accounts referenced by a journal must be active and belong to the current organization.
 - The starter chart includes cash, receivables, inventory, tax, payables, GRNI, customer advances, equity, revenue, COGS, and operating expenses.
 
@@ -47,9 +47,9 @@ These are initial default account-code mappings from the starter chart. Organiza
 
 ## Current boundary and next work
 
-The finance workspace supports starter chart setup, a currency-specific trial balance, journal register, two-line draft entry, explicit posting, and reversal support in the service layer. The next accounting priorities are configurable account mappings, supplier bills and accounts payable (including clearing GRNI), inventory adjustments and reconciliations, subledger-to-GL reconciliation, tax configuration, and period controls.
+The finance workspace supports starter chart setup, a currency-specific trial balance, journal register, two-line draft entry, explicit posting, and reversal support in the service layer. The next accounting priorities are immutable AR allocation history for historical reconciliation, full inventory opening-balance migration controls, tax settlement and withholding remittance workflows, and integrated close controls.
 
-Control-account metadata is descriptive for now; do not treat the current reports as a complete statutory accounting or period-close system. Tax rates are snapshotted on invoices and no statutory rate is hardcoded.
+Control-account reconciliation remains an internal control report; do not treat it as a complete statutory accounting or period-close system. Tax rates are snapshotted on invoices and no statutory rate is hardcoded.
 
 ## Financial statement reporting
 
@@ -113,3 +113,10 @@ The calculation runs in a repeatable-read transaction and keeps each requested c
 
 
 **Date limitation:** this report currently supports the current UTC date only. Customer and supplier payment allocations can be amended in place in the existing data model, so their creation timestamps do not preserve historical allocation amounts. The service rejects past and future dates rather than presenting an inaccurate historical balance. Immutable allocation-event history is required before historical reconciliation can be enabled.
+
+
+## Inventory valuation-to-GL reconciliation
+
+The finance reconciliation workspace compares the signed inventory valuation subledger with the posted inventory asset balance for one currency at a time. The calculation uses a repeatable-read database snapshot and exact Decimal arithmetic. It includes asset-side lines from inventory-origin journals (purchase receipts, sales dispatches, opening stock, internal-use issues, manual adjustments and physical-count reconciliation) so historical source postings remain visible if an organization changes its current inventory account mapping. Direct manual postings to the currently mapped inventory account are also included and therefore surface as a variance when they do not have a corresponding valuation event.
+
+The report is current-balance only; it does not offer historical inventory snapshots or automatic adjusting journals. A non-zero variance requires investigation of source transactions, manual journals, mapping changes, opening balances and any legacy unvalued stock. The report does not establish that opening stock has been fully migrated or that every historical inventory movement is valued. A production opening-balance conversion and reviewed database migration remain necessary before treating inventory values as authoritative for statutory reporting.
