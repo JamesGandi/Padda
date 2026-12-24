@@ -56,7 +56,7 @@ export default async function SubledgerReconciliationPage({ searchParams }: Prop
 
     {!canRead ? <p className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-900">Your role does not allow access to finance records.</p> : <>
       <form method="get" className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
-        <label className="grid gap-1 text-xs font-medium text-slate-600">As of date<input name="asOf" type="date" required defaultValue={asOf?.toISOString().slice(0, 10)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
+        <label className="grid gap-1 text-xs font-medium text-slate-600">As of date (today only)<input name="asOf" type="date" required min={new Date().toISOString().slice(0, 10)} max={new Date().toISOString().slice(0, 10)} defaultValue={asOf?.toISOString().slice(0, 10)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm"/></label>
         <label className="grid gap-1 text-xs font-medium text-slate-600">Currency<input name="currency" defaultValue={report?.currency ?? requestedCurrency ?? ""} maxLength={3} placeholder="Base currency" className="w-32 rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase"/></label>
         <button className="rounded-lg bg-emerald-900 px-4 py-2 text-sm font-semibold text-white">Run reconciliation</button>
       </form>

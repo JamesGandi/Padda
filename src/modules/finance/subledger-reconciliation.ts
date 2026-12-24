@@ -19,6 +19,11 @@ export async function getSubledgerControlReconciliation(
     throw new Error("Reconciliation date is invalid.");
   }
 
+  const requestedDay = input.asOf.toISOString().slice(0, 10);
+  const currentUtcDay = new Date().toISOString().slice(0, 10);
+  if (requestedDay !== currentUtcDay) {
+    throw new Error("Historical reconciliation dates are temporarily unavailable. Payment allocations are not yet stored as immutable dated events; run this report for today until allocation history is implemented.");
+  }
   const asOf = new Date(input.asOf);
   asOf.setUTCHours(23, 59, 59, 999);
 
