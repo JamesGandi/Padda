@@ -16,7 +16,10 @@ function parseInventoryDecimal(value: string, label: string): Prisma.Decimal {
 }
 
 function assertInventoryQuantity(value: Prisma.Decimal, label: string, allowZero = false) {
-  if (!value.isFinite() || (allowZero ? value.lt(0) : value.lte(0)) || value.decimalPlaces() > 4) {
+  if (!value.isFinite()) {
+    throw new Error(`${label} must be a valid decimal.`);
+  }
+  if ((allowZero ? value.lt(0) : value.lte(0)) || value.decimalPlaces() > 4) {
     throw new Error(`${label} must be ${allowZero ? "non-negative" : "positive"} and have no more than four decimal places.`);
   }
 }
