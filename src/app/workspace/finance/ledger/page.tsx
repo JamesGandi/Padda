@@ -24,7 +24,8 @@ export default async function GeneralLedgerPage({ searchParams }: Props) {
       <Link href="/workspace/finance/receivables" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Accounts receivable</Link>
       <Link href="/workspace/finance/payables" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Accounts payable</Link>
       <Link href="/workspace/finance/banking" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Banking</Link>
-      <Link href="/workspace/finance/reports" className="rounded-lg border border-emerald-800 px-3 py-2 text-sm font-semibold text-emerald-800">Financial reports</Link>\n      <Link href="/workspace/finance/taxes" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Tax management</Link>
+      <Link href="/workspace/finance/reports" className="rounded-lg border border-emerald-800 px-3 py-2 text-sm font-semibold text-emerald-800">Financial reports</Link>
+      <Link href="/workspace/finance/reconciliation" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Subledger reconciliation</Link>\n      <Link href="/workspace/finance/taxes" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700">Tax management</Link>
         <Link href="/workspace/finance/periods" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700">Accounting periods</Link>
     </header>
     {params.error === "forbidden" && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-800">Your role does not allow that operation.</p>}
